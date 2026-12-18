@@ -64,6 +64,7 @@ jobs:
           backend/tests/test_account_lifecycle_migration.py
           backend/tests/test_ai_gateway.py
           backend/tests/test_ai_connector_hub.py
+          backend/tests/test_infrastructure.py
       - name: Architecture gates
         shell: bash
         run: |
