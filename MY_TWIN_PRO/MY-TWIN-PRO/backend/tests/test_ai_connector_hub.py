@@ -8,6 +8,9 @@ from app.api.routes.twin_eye_ai import AIExecuteRequest
 
 @pytest.mark.asyncio
 async def test_single_execution_passes_user_tier_and_selected_model(monkeypatch):
+    async def allow_request(user_id, tier):
+        return True, 99
+    monkeypatch.setattr(twin_eye_ai, "check_message_limit", allow_request)
     async def fake_route(**kwargs):
         assert kwargs["user_id"] == "user-123"
         assert kwargs["tier"] == "premium"
@@ -32,6 +35,9 @@ async def test_single_execution_passes_user_tier_and_selected_model(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_parallel_execution_returns_separate_model_results(monkeypatch):
+    async def allow_request(user_id, tier):
+        return True, 99
+    monkeypatch.setattr(twin_eye_ai, "check_message_limit", allow_request)
     async def fake_route_many(**kwargs):
         assert kwargs["user_id"] == "user-456"
         assert kwargs["tier"] == "plus"
