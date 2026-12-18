@@ -4,7 +4,8 @@ Admin Routes v1.0 — للاستخدام الداخلي فقط
 تُستخدم لتصدير بيانات التدريب وإدارة النظام.
 لا تُتاح للمستخدم العادي.
 """
-from fastapi import APIRouter, HTTPException, Depends
+import hmac
+from fastapi import APIRouter, HTTPException, Depends, Header
 from typing import Optional
 import logging, os
 
@@ -15,11 +16,11 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 ADMIN_SECRET = os.getenv("SOUL_SYNC_ADMIN_KEY", "")
 
 def verify_admin(secret: str):
-    if secret != ADMIN_SECRET:
+    if not ADMIN_SECRET or not hmac.compare_digest(secret or "", ADMIN_SECRET):
         raise HTTPException(403, "Unauthorized")
 
 @router.get("/export/training")
-async def export_training_data(secret: str, format: str = "json"):
+async def export_training_data(secret: str = Header(..., alias="X-Admin-Key"), format: str = "json"):
     """تصدير بيانات التدريب (للاستخدام الداخلي فقط)"""
     verify_admin(secret)
     try:
@@ -53,7 +54,7 @@ async def export_training_data(secret: str, format: str = "json"):
         raise HTTPException(500, str(e))
 
 @router.get("/stats/training")
-async def get_training_stats(secret: str):
+async def get_training_stats(secret: str = Header(..., alias="X-Admin-Key")):
     """إحصائيات بيانات التدريب"""
     verify_admin(secret)
     try:
