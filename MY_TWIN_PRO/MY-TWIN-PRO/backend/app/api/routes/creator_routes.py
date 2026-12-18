@@ -4,11 +4,12 @@ CREATOR ROUTES v2.0 – مسارات الاستوديو الإبداعي الك�
 - جميع نقاط النهاية للمحركات العشرة
 - نماذج Pydantic محدثة
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
-router = APIRouter(prefix="/api/creator", tags=["creator"])
+router = APIRouter(prefix="/api/creator", tags=["creator"], dependencies=[Depends(enforce_user_scope)])
 
 # ============================================================
 # نماذج الطلبات
