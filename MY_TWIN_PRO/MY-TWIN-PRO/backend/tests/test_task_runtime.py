@@ -43,8 +43,6 @@ def test_dag_rejects_duplicate_step_keys():
 @pytest.mark.asyncio
 async def test_create_run_uses_server_identity_and_idempotency_rpc(monkeypatch):
     from types import SimpleNamespace
-    from app.features.tools import task_runtime as module
-
     calls = []
     class DB:
         def rpc(self, name, args):
@@ -53,8 +51,8 @@ async def test_create_run_uses_server_identity_and_idempotency_rpc(monkeypatch):
         def execute(self):
             return SimpleNamespace(data={"created": True, "run": {"id":"run-1","status":"pending"}})
 
-    monkeypatch.setattr(module, "get_db", lambda: DB())
     runtime = TaskRuntime()
+    monkeypatch.setattr(runtime, "_db", lambda: DB())
     result = await runtime.create_run("auth-user", "Test plan", valid_steps(), "request-key-001")
     assert result["id"] == "run-1"
     assert result["created"] is True
