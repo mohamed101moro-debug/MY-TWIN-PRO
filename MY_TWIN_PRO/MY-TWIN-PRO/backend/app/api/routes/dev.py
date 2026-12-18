@@ -6,14 +6,26 @@ Development Routes v2.0 – اختبار متقدم
 - فحص حالة النظام الداخلية
 """
 import os, logging
-from fastapi import APIRouter, HTTPException, Header
+import hmac
+from fastapi import APIRouter, HTTPException, Header, Depends
 from pydantic import BaseModel
 from app.infrastructure.database.supabase_client import get_db
 
 logger = logging.getLogger("dev_routes")
-router = APIRouter(prefix="/api/dev", tags=["dev"])
+DEV_SECRET = os.getenv("DEV_SECRET", "")
+APP_ENV = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "production")).lower()
 
-DEV_SECRET = os.getenv("DEV_SECRET")
+def require_dev_access(x_dev_secret: str = Header(None, alias="X-Dev-Secret")):
+    if APP_ENV not in {"development", "dev", "test"}:
+        raise HTTPException(404, "NOT_FOUND")
+    if not DEV_SECRET or not hmac.compare_digest(x_dev_secret or "", DEV_SECRET):
+        raise HTTPException(403, "DEV_ACCESS_DENIED")
+
+router = APIRouter(
+    prefix="/api/dev",
+    tags=["dev"],
+    dependencies=[Depends(require_dev_access)],
+)
 
 class DevTokenRequest(BaseModel):
     secret: str 
@@ -23,7 +35,7 @@ class DevTokenRequest(BaseModel):
 @router.post("/token")
 async def get_dev_token(body: DevTokenRequest):
     """إنشاء أو تسجيل دخول مستخدم اختبار"""
-    if not DEV_SECRET or body.secret != DEV_SECRET:
+    if not DEV_SECRET or not hmac.compare_digest(body.secret, DEV_SECRET):
         raise HTTPException(403, "Wrong dev secret")
     
     db = get_db()
