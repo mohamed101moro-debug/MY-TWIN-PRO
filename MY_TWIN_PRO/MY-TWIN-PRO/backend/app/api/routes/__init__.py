@@ -6,7 +6,7 @@ from app.api.routes import creator_routes, dream_routes, life_coach_routes
 from app.api.routes import image_lab_routes, smart_home_routes, task_manager_routes
 from app.api.routes import economy_routes, ads, billing, referral
 from app.api.routes import perception_snapshot, push, system_routes
-from app.api.routes import challenge_routes, twin_eye_ai, agent_approvals, consent_routes
+from app.api.routes import challenge_routes, twin_eye_ai, agent_approvals, consent_routes, agent_task_runs
 api_router.include_router(auth.router)
 api_router.include_router(chat.router)
 api_router.include_router(memories.router)
@@ -31,6 +31,7 @@ api_router.include_router(challenge_routes.router)
 api_router.include_router(twin_eye_ai.router)
 api_router.include_router(agent_approvals.router)
 api_router.include_router(consent_routes.router)
+api_router.include_router(agent_task_runs.router)
 
 # ── تسجيل الراوترات اليتيمة (محروس — لا يكسر الإقلاع) ──
 import logging as _lg
