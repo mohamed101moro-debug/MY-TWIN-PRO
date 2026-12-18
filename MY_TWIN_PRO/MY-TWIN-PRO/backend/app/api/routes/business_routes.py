@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
 
-router = APIRouter(prefix="/api/business", tags=["business"])
+router = APIRouter(prefix="/api/business", tags=["business"], dependencies=[Depends(enforce_user_scope)])
 
 class IdeaRequest(BaseModel):
     user_id: str; budget: float; interests: str = ""; location: str = ""; language: str = "ar"
