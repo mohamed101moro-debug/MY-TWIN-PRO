@@ -4,8 +4,6 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Set
 
-from app.infrastructure.database.supabase_client import get_db
-
 logger = logging.getLogger("twin_task_runtime")
 _STEP_KEY = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$")
 _TOOL_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$")
@@ -33,6 +31,7 @@ class TaskRuntime:
     @staticmethod
     def _db():
         try:
+            from app.infrastructure.database.supabase_client import get_db
             db = get_db()
             if db is None:
                 raise RuntimeError("database_unavailable")
