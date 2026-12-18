@@ -20,7 +20,7 @@ def install_fake_tool(monkeypatch, metadata, function):
     monkeypatch.setattr(CapabilityRegistry, "get_metadata", lambda _name: {})
     monkeypatch.setattr(CapabilityRegistry, "update_health", lambda *_args: None)
     monkeypatch.setattr(ToolRegistry, "get_tool", lambda _name: function)
-    monkeypatch.setattr(ToolRegistry, "get_metadata", lambda _name: metadata)
+    monkeypatch.setattr(ToolRegistry, "get_metadata", lambda _name: metadata, raising=False)
 
 
 @pytest.mark.asyncio
