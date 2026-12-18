@@ -13,7 +13,6 @@ import { useTwinStore } from '../store/useTwinStore';
 import { authService } from '../src/services/authService';
 import { useAppTheme } from '../engine/colors';
 import { audioMixer } from '../src/core/AudioMixer';
-import { sensorBridge } from '../src/core/SensorBridge';
 import { detectUserLanguage, SupportedLanguage } from '../src/utils/languageDetector';
 const { height } = Dimensions.get('window');
 const TEXTS: Record<SupportedLanguage, Record<string, string>> = {
@@ -68,7 +67,6 @@ export default function Genesis() {
       setShowIdentity(true);
       identityO.value = withTiming(1, { duration: 800 });
     };
-    setTimeout(() => { try { sensorBridge.start(); } catch {} }, 3000);
     seq();
     return () => { isMounted.current = false; };
   }, []);
