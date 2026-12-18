@@ -4,16 +4,23 @@ from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel, Field
 from typing import Optional
-from app.api.dependencies.auth import get_user_tier
+from app.api.dependencies.auth import get_user_tier, get_current_user_id
 logger = logging.getLogger("stt_routes")
 router = APIRouter(prefix="/api/stt", tags=["stt"], dependencies=[Depends(enforce_user_scope)])
 class STTRequest(BaseModel):
-    audio_base64: str = Field(..., min_length=10)
+    audio_base64: str = Field(..., min_length=10, max_length=12000000)
     language: str = Field(default="ar")
     user_id: Optional[str] = None
 @router.post("/transcribe")
-async def transcribe_audio(request: STTRequest, tier: str = Depends(get_user_tier)):
+async def transcribe_audio(request: STTRequest, tier: str = Depends(get_user_tier), user_id: str = Depends(get_current_user_id)):
     try:
+        from app.security.consent_service import consent_service, ConsentRequired, ConsentStoreUnavailable
+        try:
+            await consent_service.require_consent(user_id, "microphone")
+        except ConsentRequired as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ConsentStoreUnavailable as exc:
+            raise HTTPException(503, "CONSENT_STORE_UNAVAILABLE") from exc
         from app.infrastructure.ai.cloud_stt import transcribe
         from app.infrastructure.voice.voice_gateway import PAID_TIERS
         text = await transcribe(request.audio_base64, request.language)
