@@ -181,7 +181,9 @@ async def overview(uid: str = Depends(get_current_user_id)):
             if expires <= datetime.now(timezone.utc) and tier == "premium":
                 active_purchase = db.table("purchase_history").select("id").eq(
                     "user_id", uid
-                ).gt("expires_at", datetime.now(timezone.utc).isoformat()).limit(1).execute()
+                ).eq("verification_status", "verified").gt(
+                    "expires_at", datetime.now(timezone.utc).isoformat()
+                ).limit(1).execute()
                 if not active_purchase.data:
                     db.table("profiles").update({"tier": "free"}).eq("id", uid).eq("trial_used", True).execute()
                     tier = "free"
@@ -244,6 +246,8 @@ async def trial_start(uid: str = Depends(get_current_user_id)):
             "trial_used": True,
             "trial_started_at": started_at.isoformat(),
             "trial_expires_at": expires_at.isoformat(),
+            "subscription_expires": expires_at.isoformat(),
+            "subscription_id": f"trial_{uid[:8]}",
         }).eq("id", uid).eq("trial_used", False).select("id").execute()
         if not updated.data:
             raise HTTPException(409, "TRIAL_ALREADY_USED")
