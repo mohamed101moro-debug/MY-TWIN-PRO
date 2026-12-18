@@ -4,14 +4,16 @@ Unified Chat API v2.0 — نقطة الدخول الوحيدة للمحادثة
 يستبدل كل نقاط النهاية القديمة.
 يستقبل UnifiedInput ويعيد UnifiedResponse.
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 import logging
 
 logger = logging.getLogger("unified_chat_api")
 
-router = APIRouter(prefix="/api/v2", tags=["unified"])
+router = APIRouter(prefix="/api/v2", tags=["unified"], dependencies=[Depends(enforce_user_scope)])
 
 
 class PerceptionInput(BaseModel):
@@ -23,7 +25,7 @@ class PerceptionInput(BaseModel):
 
 
 class UnifiedInput(BaseModel):
-    user_id: str
+    user_id: Optional[str] = None
     message: str
     lang: str = "ar"
     perception: Optional[PerceptionInput] = None
@@ -31,7 +33,7 @@ class UnifiedInput(BaseModel):
 
 
 @router.post("/chat")
-async def unified_chat(input_data: UnifiedInput):
+async def unified_chat(input_data: UnifiedInput, user_id: str = Depends(get_current_user_id)):
     """
     نقطة النهاية الموحدة للمحادثة.
     تستبدل كل نقاط النهاية القديمة.
@@ -42,7 +44,7 @@ async def unified_chat(input_data: UnifiedInput):
         perception = input_data.perception.dict() if input_data.perception else {}
         
         result = await unified_brain.process(
-            user_id=input_data.user_id,
+            user_id=user_id,
             message=input_data.message,
             lang=input_data.lang,
             perception=perception,
