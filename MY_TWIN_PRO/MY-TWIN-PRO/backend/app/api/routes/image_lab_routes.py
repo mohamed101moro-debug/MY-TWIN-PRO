@@ -2,6 +2,7 @@
 Image Lab API Routes v2.0 — توليد وتحليل وتعديل الصور
 """
 from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.auth import get_current_user_id
 from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional
@@ -9,7 +10,7 @@ from typing import Optional
 router = APIRouter(prefix="/api/image-lab", tags=["image-lab"], dependencies=[Depends(enforce_user_scope)])
 
 class ImageRequest(BaseModel):
-    user_id: str = "test123"
+    user_id: Optional[str] = None
     prompt: str
     style: str = "realistic"
     lighting: str = ""
@@ -18,7 +19,7 @@ class ImageRequest(BaseModel):
     language: str = "ar"
 
 class EnhanceRequest(BaseModel):
-    user_id: str
+    user_id: Optional[str] = None
     prompt: str
     language: str = "ar"
 
@@ -33,18 +34,18 @@ class EditRequest(BaseModel):
     image_base64: str
 
 @router.post("/generate")
-async def generate(req: ImageRequest):
+async def generate(req: ImageRequest, user_id: str = Depends(get_current_user_id)):
     try:
         from app.features.image_lab.image_orchestrator import image_lab
-        return await image_lab.generate(req.user_id, req.prompt, req.style, req.lighting, req.camera, req.negative, req.language)
+        return await image_lab.generate(user_id, req.prompt, req.style, req.lighting, req.camera, req.negative, req.language)
     except Exception as e:
         raise HTTPException(500, str(e))
 
 @router.post("/enhance-prompt")
-async def enhance_prompt(req: EnhanceRequest):
+async def enhance_prompt(req: EnhanceRequest, user_id: str = Depends(get_current_user_id)):
     try:
         from app.features.image_lab.image_orchestrator import image_lab
-        return await image_lab.enhance_prompt(req.user_id, req.prompt)
+        return await image_lab.enhance_prompt(user_id, req.prompt)
     except Exception as e:
         raise HTTPException(500, str(e))
 
