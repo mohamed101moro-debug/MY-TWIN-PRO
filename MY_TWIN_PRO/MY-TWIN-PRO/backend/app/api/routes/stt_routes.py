@@ -1,11 +1,12 @@
 """STT Routes v2.1 — أذن سحابية + لمسة دقة للمدفوع (تصحيح Gemini بعد النسخ)."""
 import logging, os
 from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel, Field
 from typing import Optional
 from app.api.dependencies.auth import get_user_tier
 logger = logging.getLogger("stt_routes")
-router = APIRouter(prefix="/api/stt", tags=["stt"])
+router = APIRouter(prefix="/api/stt", tags=["stt"], dependencies=[Depends(enforce_user_scope)])
 class STTRequest(BaseModel):
     audio_base64: str = Field(..., min_length=10)
     language: str = Field(default="ar")
