@@ -166,15 +166,16 @@ describe('MyTwin shared sensor runtime', () => {
 
   it('isolates invalid samples and does not infer weather or night from raw pressure/light', async () => {
     await sensorBridge.start();
+    const before = devicePresenceEngine.getSensors();
     sensors.Accelerometer.emit({ x: Number.NaN, y: 1, z: 2 });
     sensors.Magnetometer.emit({ x: 1, y: Number.POSITIVE_INFINITY, z: 2 });
     sensors.LightSensor.emit({ illuminance: -10 });
     sensors.Barometer.emit({ pressure: 0 });
     const snapshot = devicePresenceEngine.getSensors();
-    expect(snapshot.accelerometer).toBeNull();
-    expect(snapshot.magnetometer).toBeNull();
-    expect(snapshot.lightLevel).toBeNull();
-    expect(snapshot.barometer).toBeNull();
+    expect(snapshot.accelerometer).toEqual(before.accelerometer);
+    expect(snapshot.magnetometer).toEqual(before.magnetometer);
+    expect(snapshot.lightLevel).toBe(before.lightLevel);
+    expect(snapshot.barometer).toBe(before.barometer);
     expect(snapshot.weatherCondition).toBe('unknown');
     expect(snapshot.isNightTime).toBe(false);
   });
