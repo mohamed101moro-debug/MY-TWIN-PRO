@@ -32,13 +32,10 @@ create policy action_approvals_select_own
     on public.action_approvals for select
     using (auth.uid() = user_id);
 
-drop policy if exists action_approvals_insert_own on public.action_approvals;
-create policy action_approvals_insert_own
-    on public.action_approvals for insert
-    with check (auth.uid() = user_id);
-
-drop policy if exists action_approvals_update_own on public.action_approvals;
-create policy action_approvals_update_own
-    on public.action_approvals for update
-    using (auth.uid() = user_id)
-    with check (auth.uid() = user_id);
+-- Clients may read their own sanitized approval metadata only.
+-- All writes and payload reads are performed by the trusted backend service role.
+revoke all on public.action_approvals from anon, authenticated;
+grant select (
+    id, user_id, tool_name, risk_level, summary, status,
+    created_at, expires_at, resolved_at, executed_at, result_summary, error_code
+) on public.action_approvals to authenticated;
