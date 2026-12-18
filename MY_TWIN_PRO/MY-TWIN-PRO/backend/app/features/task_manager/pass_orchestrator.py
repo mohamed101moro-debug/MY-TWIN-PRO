@@ -108,7 +108,7 @@ class PASSOrchestrator(BasePlugin):
         try:
             result = db.table("tasks").delete().eq(
                 "id", task_id
-            ).eq("user_id", user_id).execute()
+            ).eq("user_id", user_id).select("id").execute()
             return bool(result.data)
         except Exception as exc:
             logger.warning("PASS task delete failed (%s)", type(exc).__name__)
@@ -136,7 +136,8 @@ class PASSOrchestrator(BasePlugin):
 
         memory_saved = False
         try:
-            memory_saved = bool(await self.memory.save_task(user_id, task))
+            await self.memory.save_task(user_id, task)
+            memory_saved = True
         except Exception as exc:
             logger.warning("PASS task memory sync deferred (%s)", type(exc).__name__)
 
