@@ -13,11 +13,13 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, Query
+from fastapi import APIRouter, Body, Query, Depends
+from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger("challenge_routes")
-router = APIRouter(prefix="/api/challenges", tags=["challenges"])
+router = APIRouter(prefix="/api/challenges", tags=["challenges"], dependencies=[Depends(enforce_user_scope)])
 
 ROOMS = [
     {"id": "solo", "slug": "solo", "name": "Solo", "name_ar": "تحدي Solo", "description_ar": "تحدٍ شخصي بينك وبين توأمك", "type": "solo", "available": True},
@@ -79,7 +81,7 @@ async def _daily(user_id: str, lang: str) -> Dict[str, Any]:
 @router.get("")
 @router.get("/")
 async def list_challenges(
-    user_id: str = Query(default="anonymous"),
+    user_id: str = Depends(get_current_user_id),
     lang: str = Query(default="ar", max_length=8),
 ) -> Dict[str, Any]:
     daily = await _daily(user_id, lang)
@@ -93,26 +95,26 @@ async def list_rooms(lang: str = Query(default="ar", max_length=8)) -> Dict[str,
 
 
 @router.get("/daily")
-async def daily_challenge(user_id: str = Query(default="anonymous"), lang: str = Query(default="ar", max_length=8)) -> Dict[str, Any]:
+async def daily_challenge(user_id: str = Depends(get_current_user_id), lang: str = Query(default="ar", max_length=8)) -> Dict[str, Any]:
     return {"status": "success", "challenge": await _daily(user_id, lang)}
 
 
 @router.get("/solo")
-async def solo_challenge(user_id: str = Query(default="anonymous"), lang: str = Query(default="ar", max_length=8)) -> Dict[str, Any]:
+async def solo_challenge(user_id: str = Depends(get_current_user_id), lang: str = Query(default="ar", max_length=8)) -> Dict[str, Any]:
     return {"status": "success", "challenge": _catalog_challenge("solo", lang)}
 
 
 @router.post("/start")
-async def start_challenge(payload: ChallengeStartRequest = Body(...)) -> Dict[str, Any]:
-    attempt = {"attempt_id": str(uuid.uuid4()), "challenge_id": payload.challenge_id, "user_id": payload.user_id or "anonymous", "status": "started", "started_at": datetime.now(timezone.utc).isoformat()}
+async def start_challenge(payload: ChallengeStartRequest = Body(...), user_id: str = Depends(get_current_user_id)) -> Dict[str, Any]:
+    attempt = {"attempt_id": str(uuid.uuid4()), "challenge_id": payload.challenge_id, "user_id": user_id, "status": "started", "started_at": datetime.now(timezone.utc).isoformat()}
     async with _attempts_lock:
         _attempts.setdefault(attempt["user_id"], []).append(attempt)
     return {"status": "success", "attempt": attempt, "challenge": _catalog_challenge(payload.challenge_id, payload.lang)}
 
 
 @router.post("/complete")
-async def complete_challenge(payload: ChallengeCompleteRequest = Body(...)) -> Dict[str, Any]:
-    user_id = payload.user_id or "anonymous"
+async def complete_challenge(payload: ChallengeCompleteRequest = Body(...), user_id: str = Depends(get_current_user_id)) -> Dict[str, Any]:
+    user_id = user_id
     completed = {"result_id": str(uuid.uuid4()), "challenge_id": payload.challenge_id, "user_id": user_id, "status": "completed", "score": payload.score if payload.score is not None else 100, "completed_at": datetime.now(timezone.utc).isoformat()}
     async with _attempts_lock:
         _attempts.setdefault(user_id, []).append(completed)
@@ -120,7 +122,7 @@ async def complete_challenge(payload: ChallengeCompleteRequest = Body(...)) -> D
 
 
 @router.get("/results")
-async def challenge_results(user_id: str = Query(default="anonymous")) -> Dict[str, Any]:
+async def challenge_results(user_id: str = Depends(get_current_user_id)) -> Dict[str, Any]:
     async with _attempts_lock:
         results = [item for item in _attempts.get(user_id, []) if item.get("status") == "completed"]
     return {"status": "success", "results": results, "total": len(results)}
