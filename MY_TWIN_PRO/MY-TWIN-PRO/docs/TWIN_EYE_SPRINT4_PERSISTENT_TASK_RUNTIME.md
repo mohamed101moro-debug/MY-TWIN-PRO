@@ -70,6 +70,7 @@ When a step requests approval, its approval ID is persisted. A successful approv
 - Request fingerprints reject reuse of an idempotency key with a different plan.
 - Ready steps are claimed with \`FOR UPDATE SKIP LOCKED\`.
 - A 90-second lease and per-claim token prevent stale workers from completing a step they no longer own.
+- Cancellation is rejected while a step is actively running; pending and approval-waiting work can be cancelled, and linked pending approvals are revoked.
 - Expired leases can be reclaimed up to three attempts; exhausted leases fail the run.
 - Dependency completion is checked in the database before a step can be claimed.
 - Every read and mutation is scoped to the authenticated user.
