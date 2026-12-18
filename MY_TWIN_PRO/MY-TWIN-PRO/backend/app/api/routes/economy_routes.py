@@ -179,8 +179,12 @@ async def overview(uid: str = Depends(get_current_user_id)):
         if trial_expiry:
             expires = datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00"))
             if expires <= datetime.now(timezone.utc) and tier == "premium":
-                db.table("profiles").update({"tier": "free"}).eq("id", uid).eq("trial_used", True).execute()
-                tier = "free"
+                active_purchase = db.table("purchase_history").select("id").eq(
+                    "user_id", uid
+                ).gt("expires_at", datetime.now(timezone.utc).isoformat()).limit(1).execute()
+                if not active_purchase.data:
+                    db.table("profiles").update({"tier": "free"}).eq("id", uid).eq("trial_used", True).execute()
+                    tier = "free"
     except Exception as exc:
         logger.warning("Persistent trial status unavailable (%s)", type(exc).__name__)
     today = time.strftime("%Y-%m-%d"); used = 0; ads = 0
@@ -229,6 +233,9 @@ async def trial_start(uid: str = Depends(get_current_user_id)):
             raise HTTPException(404, "PROFILE_NOT_FOUND")
         if row.get("trial_used") or row.get("trial_started_at"):
             raise HTTPException(409, "TRIAL_ALREADY_USED")
+        current_profile = db.table("profiles").select("tier").eq("id", uid).single().execute()
+        if (current_profile.data or {}).get("tier", "free") != "free":
+            raise HTTPException(409, "TRIAL_REQUIRES_FREE_TIER")
 
         started_at = datetime.now(timezone.utc)
         expires_at = started_at + timedelta(days=TRIAL_DAYS)
