@@ -50,6 +50,7 @@ async def test_vision_denies_camera_processing_without_consent(monkeypatch):
         raise ConsentRequired("camera_consent_required")
 
     monkeypatch.setattr(vision_routes, "assert_feature", allow_tier)
+    monkeypatch.setattr(vision_routes, "_gw_db", lambda: None)
     monkeypatch.setattr(consent_service, "require_consent", deny)
     request = vision_routes.VisionRequest(image_base64="A" * 120)
     with pytest.raises(HTTPException) as error:
