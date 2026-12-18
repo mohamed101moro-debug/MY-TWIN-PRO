@@ -100,8 +100,11 @@ async def test_advance_pauses_when_step_requires_approval(monkeypatch):
     runtime = TaskRuntime()
     step = {"id":"step-1","run_id":"run-1","step_key":"device","tool_name":"device.unlock","message":"unlock","lease_token":"lease-1"}
     transitions = []
+    reads = 0
     async def get_run(user_id, run_id):
-        return {"id":run_id,"status":"waiting_approval"}
+        nonlocal reads
+        reads += 1
+        return {"id":run_id,"status":"running" if reads == 1 else "waiting_approval"}
     claim = AsyncMock(return_value=step)
     transition = AsyncMock()
     monkeypatch.setattr(runtime, "get_run", get_run)
@@ -124,8 +127,11 @@ async def test_advance_does_not_continue_after_failed_step(monkeypatch):
 
     runtime = TaskRuntime()
     step = {"id":"step-1","run_id":"run-1","step_key":"first","tool_name":"study","message":"do it","lease_token":"lease-1"}
+    reads = 0
     async def get_run(user_id, run_id):
-        return {"id":run_id,"status":"failed"}
+        nonlocal reads
+        reads += 1
+        return {"id":run_id,"status":"running" if reads == 1 else "failed"}
     claim = AsyncMock(return_value=step)
     transition = AsyncMock()
     monkeypatch.setattr(runtime, "get_run", get_run)
