@@ -1,11 +1,12 @@
 """
 Study API Routes v9.0 – مسارات الوعي التعليمي
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 
-router = APIRouter(prefix="/api/study", tags=["study"])
+router = APIRouter(prefix="/api/study", tags=["study"], dependencies=[Depends(enforce_user_scope)])
 
 class StudyRequest(BaseModel):
     user_id: str; concept: str; age_group: str = "teen"; language: str = "ar"
