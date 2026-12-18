@@ -51,7 +51,7 @@ jest.mock('expo-sensors', () => {
   const Magnetometer = createSensor();
   const LightSensor = createSensor();
   const Barometer = createSensor();
-  const Pedometer = createSensor();
+  const Pedometer: any = createSensor();
   Pedometer.getStepCountAsync = jest.fn(async () => ({ steps: 40 }));
   Pedometer.watchStepCount = jest.fn((callback: (sample: any) => void) => {
     Pedometer.listeners.push(callback);
