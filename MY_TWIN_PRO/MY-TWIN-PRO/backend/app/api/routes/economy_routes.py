@@ -166,16 +166,23 @@ async def pricing():
 
 @router.get("/overview")
 async def overview(uid: str = Depends(get_current_user_id)):
-    db = get_db(); tier = "free"; ref = ""
+    db = get_db(); tier = "free"; ref = ""; trial_expiry = None; trial_used = False
     try:
-        p = db.table("profiles").select("tier,referral_code").eq("id", uid).single().execute()
-        tier = (p.data or {}).get("tier") or "free"; ref = (p.data or {}).get("referral_code") or ""
-    except Exception: pass
-    tr = cget(f"trial:{uid}")
-    if tr and time.time() > float(tr) and tier == "premium":
-        try: db.table("profiles").update({"tier": "free"}).eq("id", uid).execute()
-        except Exception: pass
-        tier = "free"
+        p = db.table("profiles").select(
+            "tier,referral_code,trial_used,trial_expires_at"
+        ).eq("id", uid).single().execute()
+        row = p.data or {}
+        tier = row.get("tier") or "free"
+        ref = row.get("referral_code") or ""
+        trial_used = bool(row.get("trial_used"))
+        trial_expiry = row.get("trial_expires_at")
+        if trial_expiry:
+            expires = datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00"))
+            if expires <= datetime.now(timezone.utc) and tier == "premium":
+                db.table("profiles").update({"tier": "free"}).eq("id", uid).eq("trial_used", True).execute()
+                tier = "free"
+    except Exception as exc:
+        logger.warning("Persistent trial status unavailable (%s)", type(exc).__name__)
     today = time.strftime("%Y-%m-%d"); used = 0; ads = 0
     try:
         u = db.table("daily_usage").select("*").eq("user_id", uid).eq("date", today).single().execute()
@@ -188,7 +195,7 @@ async def overview(uid: str = Depends(get_current_user_id)):
         "used_today": used,
         "ads_today": ads,
         "ads_max": ADS_DAILY_MAX,
-        "trial_active": bool(tr and time.time() < float(tr)),
+        "trial_active": bool(trial_expiry and datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00")) > datetime.now(timezone.utc) and tier == "premium"),
         "catalog": PRICING,
         "current_tier": current_tier,
         "gating": current_tier["gating"],
@@ -213,14 +220,33 @@ async def ad_reward(uid: str = Depends(get_current_user_id)):
 @router.post("/trial/start")
 async def trial_start(uid: str = Depends(get_current_user_id)):
     db = get_db()
-    if cget(f"trial_used:{uid}"): raise HTTPException(409, "trial already used")
-    exp = time.time() + TRIAL_DAYS * 86400
-    cset(f"trial:{uid}", exp, TRIAL_DAYS * 86400 + 60); cset(f"trial_used:{uid}", 1, 30 * 86400)
-    try: db.table("profiles").update({"tier": "premium"}).eq("id", uid).execute()
-    except Exception: pass
-    return {"success": True, "expires_at": exp}
+    try:
+        profile = db.table("profiles").select(
+            "trial_used,trial_started_at"
+        ).eq("id", uid).single().execute()
+        row = profile.data or {}
+        if not row:
+            raise HTTPException(404, "PROFILE_NOT_FOUND")
+        if row.get("trial_used") or row.get("trial_started_at"):
+            raise HTTPException(409, "TRIAL_ALREADY_USED")
 
-logger.info("✅ Economy Routes v3 ready (strategic pricing + feature gating)")
+        started_at = datetime.now(timezone.utc)
+        expires_at = started_at + timedelta(days=TRIAL_DAYS)
+        updated = db.table("profiles").update({
+            "tier": "premium",
+            "trial_used": True,
+            "trial_started_at": started_at.isoformat(),
+            "trial_expires_at": expires_at.isoformat(),
+        }).eq("id", uid).eq("trial_used", False).select("id").execute()
+        if not updated.data:
+            raise HTTPException(409, "TRIAL_ALREADY_USED")
+        return {"success": True, "expires_at": expires_at.isoformat()}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Trial activation failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "TRIAL_STORE_UNAVAILABLE") from exc
+
 
 @router.post("/purchase/record")
 async def purchase_record(body: dict, uid: str = Depends(get_current_user_id)):
