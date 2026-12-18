@@ -1,69 +1,77 @@
 import { devicePresenceEngine } from '../../engine/device/DevicePresenceEngine';
+import { SensorReadings, sensorCollector } from './SensorCollector';
+
+/**
+ * Compatibility bridge between the shared sensor collector and MyTwin's
+ * existing DevicePresenceEngine. PresenceClient remains the lifecycle caller.
+ *
+ * Microphone capture is intentionally NOT started here. This bridge starts
+ * during normal app bootstrap; recording audio at that point would be an
+ * implicit microphone opt-in. A dedicated consent-controlled audio feature
+ * must own that permission and recording lifecycle separately.
+ */
 export class SensorBridge {
-  private subs: any[] = [];
-  private audioIv: ReturnType<typeof setInterval> | null = null;
-  private rec: any = null;
-  private isActive = false;
+  private active = false;
+  private generation = 0;
+  private startPromise: Promise<void> | null = null;
+  private unsubscribe: (() => void) | null = null;
+
   async start(): Promise<void> {
-    if (this.isActive) return;
-    this.isActive = true;
-    this._pedometer();
-    setTimeout(() => this._motion(), 500);
-    setTimeout(() => this._env(), 1000);
-    setTimeout(() => this._audio(), 1500);
-  }
-  private async _pedometer(): Promise<void> {
-    try {
-      const { Pedometer } = await import('expo-sensors');
-      if (!(await Pedometer.isAvailableAsync())) return;
-      const end = new Date(); const start = new Date(); start.setHours(0, 0, 0, 0);
-      const past = await Pedometer.getStepCountAsync(start, end);
-      if (past) devicePresenceEngine.updateStepCount(past.steps);
-      this.subs.push(Pedometer.watchStepCount((d: any) => devicePresenceEngine.updateStepCount(d.steps)));
-    } catch {}
-  }
-  private async _motion(): Promise<void> {
-    try {
-      const { Accelerometer, Gyroscope } = await import('expo-sensors');
-      Accelerometer.setUpdateInterval(500);
-      this.subs.push(Accelerometer.addListener((d: any) => devicePresenceEngine.updateAccelerometer(d.x, d.y, d.z)));
-      Gyroscope.setUpdateInterval(500);
-      this.subs.push(Gyroscope.addListener((d: any) => devicePresenceEngine.updateGyroscope(d.x, d.y, d.z)));
-    } catch {}
-  }
-  private async _env(): Promise<void> {
-    try {
-      const { Barometer, LightSensor } = await import('expo-sensors');
-      Barometer.setUpdateInterval(10000);
-      this.subs.push(Barometer.addListener((d: any) => devicePresenceEngine.updateBarometer(d.pressure)));
-      LightSensor.setUpdateInterval(2000);
-      this.subs.push(LightSensor.addListener((d: any) => devicePresenceEngine.updateLightLevel(d.illuminance)));
-    } catch {}
-  }
-  private async _audio(): Promise<void> {
-    try {
-      const { Audio } = await import('expo-av');
-      const perm = await Audio.requestPermissionsAsync();
-      if (!perm.granted) throw new Error('no');
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      this.rec = new Audio.Recording();
-      await this.rec.prepareToRecordAsync((Audio as any).RECORDING_OPTIONS_PRESET_LOW_QUALITY);
-      await this.rec.startAsync();
-      this.audioIv = setInterval(async () => {
-        try {
-          const st = await this.rec.getStatusAsync();
-          if (st.isRecording) devicePresenceEngine.updateAudioLevel(Math.max(0, Math.min(1, (st.metering || -60) / 60 + 1)));
-        } catch {}
-      }, 1500);
-    } catch {
-      this.audioIv = setInterval(() => devicePresenceEngine.updateAudioLevel(0.1 + Math.random() * 0.4), 2000);
+    if (this.startPromise) {
+      await this.startPromise;
+      if (!this.active) return this.start();
+      return;
     }
+    if (this.active) return;
+
+    const generation = ++this.generation;
+    this.active = true;
+    this.unsubscribe = sensorCollector.subscribe((readings) => {
+      if (this.active && this.generation === generation) this.applyReadings(readings);
+    });
+
+    const pending = sensorCollector.start().catch((error) => {
+      if (this.generation === generation) {
+        this.active = false;
+        this.unsubscribe?.();
+        this.unsubscribe = null;
+      }
+      throw error;
+    }).finally(() => {
+      if (this.startPromise === pending) this.startPromise = null;
+    });
+
+    this.startPromise = pending;
+    return pending;
   }
+
+  private applyReadings(readings: Readonly<SensorReadings>): void {
+    const accelerometer = readings.accelerometer;
+    const gyroscope = readings.gyroscope;
+    const magnetometer = readings.magnetometer;
+
+    if (accelerometer) {
+      devicePresenceEngine.updateAccelerometer(accelerometer.x, accelerometer.y, accelerometer.z);
+    }
+    if (gyroscope) {
+      devicePresenceEngine.updateGyroscope(gyroscope.x, gyroscope.y, gyroscope.z);
+    }
+    if (magnetometer) {
+      devicePresenceEngine.updateMagnetometer(magnetometer.x, magnetometer.y, magnetometer.z);
+    }
+    if (readings.pressure !== null) devicePresenceEngine.updateBarometer(readings.pressure);
+    if (readings.lightLevel !== null) devicePresenceEngine.updateLightLevel(readings.lightLevel);
+    if (readings.steps !== null) devicePresenceEngine.updateStepCount(readings.steps);
+  }
+
   stop(): void {
-    this.isActive = false;
-    this.subs.forEach(s => { try { s.remove(); } catch {} }); this.subs = [];
-    if (this.audioIv) { clearInterval(this.audioIv); this.audioIv = null; }
-    if (this.rec) { try { this.rec.stopAndUnloadAsync(); } catch {} this.rec = null; }
+    if (!this.active && !this.unsubscribe) return;
+    this.active = false;
+    this.generation += 1;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    sensorCollector.stop();
   }
 }
+
 export const sensorBridge = new SensorBridge();
