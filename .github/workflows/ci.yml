@@ -1,0 +1,77 @@
+name: MyTwin Production CI
+
+on:
+  push:
+    branches: ["main", "feat/**", "fix/**", "chore/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mytwin-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: MY_TWIN_PRO/MY-TWIN-PRO
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: MY_TWIN_PRO/MY-TWIN-PRO/package-lock.json
+      - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - run: npx tsc --noEmit --pretty false
+      - run: npm test -- --runInBand --passWithNoTests
+
+  backend:
+    name: Backend compile, tests, and architecture gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: MY_TWIN_PRO/MY-TWIN-PRO
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: MY_TWIN_PRO/MY-TWIN-PRO/backend/requirements-dev.txt
+      - run: pip install -q -r backend/requirements-dev.txt
+      - run: python -m compileall -q backend/app backend/main.py
+      - name: Contract and lifecycle tests
+        env:
+          PYTHONPATH: backend
+        run: >-
+          pytest -q
+          backend/tests/test_life_loop_closure.py
+          backend/tests/test_s5_5_3_production_gate_contract.py
+          backend/tests/test_s6a_entity_identity_foundation.py
+          backend/tests/test_s6v_visual_presence_policy.py
+          backend/tests/test_challenge_routes.py
+          backend/tests/test_readiness.py
+          backend/tests/test_auth_contract.py
+          backend/tests/test_account_lifecycle_migration.py
+      - name: Architecture gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          for gate in \
+            scripts/verify_reconciled_backbone.py \
+            scripts/verify_life_loop_closure.py \
+            scripts/verify_dormant_engine_safety.py \
+            scripts/verify_appstate_lifecycle.py \
+            scripts/verify_s5_5_core_hardening.py \
+            scripts/verify_s5_5_2_atomic_commit.py; do
+            python "$gate"
+          done
