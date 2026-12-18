@@ -2,11 +2,12 @@
 Relationship API v2.0 – متكاملة مع TCMA
 """
 import logging
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from typing import Dict, Any
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/relationship", tags=["relationship"])
+router = APIRouter(prefix="/api/relationship", tags=["relationship"], dependencies=[Depends(enforce_user_scope)])
 
 @router.get("/state")
 async def get_relationship_state(user_id: str = Query(...)) -> Dict[str, Any]:
