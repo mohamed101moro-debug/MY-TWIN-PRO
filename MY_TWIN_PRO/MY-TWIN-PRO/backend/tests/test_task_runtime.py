@@ -64,7 +64,6 @@ async def test_create_run_uses_server_identity_and_idempotency_rpc(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_advance_completes_ready_steps_in_order(monkeypatch):
-    from app.features.tools import task_runtime as module
     from app.features.tools.tool_executor import tool_executor
 
     runtime = TaskRuntime()
@@ -145,7 +144,7 @@ async def test_advance_does_not_continue_after_failed_step(monkeypatch):
 
 def test_migration_contains_atomic_lease_and_user_scoping():
     from pathlib import Path
-    migration = Path(__file__).parents[1] / "supabase/migrations/20261219000500_persistent_task_runtime.sql"
+    migration = Path(__file__).parents[2] / "supabase/migrations/20261219000500_persistent_task_runtime.sql"
     source = migration.read_text(encoding="utf-8")
     assert "for update skip locked" in source.lower()
     assert "lease_token=p_lease_token" in source
