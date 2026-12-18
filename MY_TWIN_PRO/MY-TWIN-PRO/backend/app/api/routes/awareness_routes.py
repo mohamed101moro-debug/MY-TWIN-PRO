@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Query, Body
+from fastapi import APIRouter, Query, Body, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timezone
 
-router = APIRouter(prefix="/api/awareness", tags=["awareness"])
+router = APIRouter(prefix="/api/awareness", tags=["awareness"], dependencies=[Depends(enforce_user_scope)])
 
 class RegisterDeviceRequest(BaseModel):
     user_id: str
