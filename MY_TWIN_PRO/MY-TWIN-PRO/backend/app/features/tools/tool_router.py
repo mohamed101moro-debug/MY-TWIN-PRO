@@ -1,5 +1,5 @@
 import logging
-from typing import Optional, Dict, Any
+from typing import Any, Optional
 
 logger = logging.getLogger("tool_router")
 
@@ -14,7 +14,7 @@ class ToolRouter:
             "مشروع": "business", "business": "business",
         }
 
-    async def route(self, message: str, user_id: str, tier: str = "free", ai_route=None) -> Optional[str]:
+    async def route(self, message: str, user_id: str, tier: str = "free", ai_route=None) -> Any:
         if not message: return None
 
         # 1. استخدام Intent Engine (AI) - مع حقن ai_route
