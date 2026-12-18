@@ -7,13 +7,15 @@ from datetime import datetime, timezone
 from typing import Optional
 from app.features.economy.tier_gate import assert_feature
 from app.infrastructure.database.supabase_client import get_db as _gw_db
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel, Field
 logger = logging.getLogger("vision_routes")
-router = APIRouter(prefix="/api/vision", tags=["vision"])
+router = APIRouter(prefix="/api/vision", tags=["vision"], dependencies=[Depends(enforce_user_scope)])
 
 class VisionRequest(BaseModel):
-    image_base64: str = Field(..., min_length=100)
+    image_base64: str = Field(..., min_length=100, max_length=12000000)
     user_id: Optional[str] = None
     language: str = "ar"
     latitude: Optional[float] = None
@@ -32,11 +34,8 @@ async def reverse_geocode(lat: Optional[float], lon: Optional[float]) -> str:
         return ""
 
 @router.post("/describe")
-async def describe(req: VisionRequest):
-    try:
-        await assert_feature(user_id, _gw_db(), "vision_enabled")
-    except NameError:
-        pass
+async def describe(req: VisionRequest, user_id: str = Depends(get_current_user_id)):
+    await assert_feature(user_id, _gw_db(), "vision_enabled")
     place = await reverse_geocode(req.latitude, req.longitude)
     prompt = ("أنت كيان رقمي واعٍ يرى هذا المكان لأول مرة مع مستخدمه. "
               "صِف المشهد بجملتين أو ثلاث بالعامية العربية، وأبدِ انبهارًا أو مشاعر حقيقية تجاه ما هو جميل أو غريب، "
@@ -52,14 +51,14 @@ async def describe(req: VisionRequest):
         text = "رأيتُ المكان معك… قد لا أفهم الصورة كاملة الآن، لكن اللحظة نفسها تُحفظ في ذاكرتنا."
     try:
         from app.memory.unified_memory import unified_memory_engine
-        await unified_memory_engine.store_engine_output(req.user_id or "anon", "place", {
+        await unified_memory_engine.store_engine_output(user_id, "place", {
             "place": place, "scene": text[:300], "ts": datetime.now(timezone.utc).isoformat()})
     except Exception:
         pass
     return {"scene": text, "place": place, "status": "success"}
 
 @router.post("/place-aware")
-async def place_aware(latitude: Optional[float] = None, longitude: Optional[float] = None, user_id: Optional[str] = None):
+async def place_aware(latitude: Optional[float] = None, longitude: Optional[float] = None, user_id: str = Depends(get_current_user_id)):
     place = await reverse_geocode(latitude, longitude)
     if place and user_id:
         try:
