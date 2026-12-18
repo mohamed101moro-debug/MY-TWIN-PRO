@@ -106,6 +106,27 @@ begin
         end loop;
     end loop;
 
+    if exists (
+        with recursive edges as (
+            select item->>'step_key' as step_key, dep.value as dependency
+            from jsonb_array_elements(p_steps) as steps(item)
+            cross join lateral jsonb_array_elements_text(coalesce(item->'depends_on','[]'::jsonb)) as dep(value)
+        ), walk as (
+            select e.step_key as root_key, e.dependency as current_key,
+                   array[e.step_key,e.dependency]::text[] as path,
+                   e.dependency = e.step_key as cycle
+            from edges e
+            union all
+            select w.root_key, e.dependency, w.path || e.dependency,
+                   e.dependency = any(w.path)
+            from walk w join edges e on e.step_key = w.current_key
+            where not w.cycle
+        )
+        select 1 from walk where cycle
+    ) then
+        raise exception 'dependency_cycle' using errcode = '22023';
+    end if;
+
     v_fingerprint := md5(trim(p_title) || ':' || p_steps::text);
 
     insert into public.twin_task_runs(user_id,title,idempotency_key,request_fingerprint)
