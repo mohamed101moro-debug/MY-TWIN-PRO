@@ -44,33 +44,23 @@ def _verify_google(product: str, token: str):
         logger.warning(f"verify failed: {e}"); return None
 @router.post("/economy/purchase/verify")
 async def purchase_verify(body: dict, uid: str = Depends(get_current_user_id)):
-    sku = str(body.get("sku") or ""); token = str(body.get("token") or ""); tier = str(body.get("tier") or "plus")
-    if tier not in ("plus", "premium", "pro", "yearly"): raise HTTPException(400, "bad tier")
-    db = get_db()
-    verified = None
-    if token and not token.startswith("sandbox"):
-        verified = await asyncio.to_thread(_verify_google, sku, token)
-    if verified is False: raise HTTPException(402, "purchase verification failed")
-    try: db.table("profiles").update({"tier": tier}).eq("id", uid).execute()
-    except Exception: pass
-    try: db.table("user_devices").update({"purchase_token": token}).eq("user_id", uid).execute()
-    except Exception: pass
-    return {"success": True, "verified": bool(verified), "tier": tier}
+    sku = str(body.get("sku") or "")
+    token = str(body.get("token") or "")
+    if not sku or not token or token.startswith("sandbox"):
+        raise HTTPException(402, "PURCHASE_NOT_VERIFIED")
+    # Reuse the single canonical verifier; client-supplied tier is never trusted.
+    from app.api.routes.billing import PurchaseRequest, verify_purchase
+    return await verify_purchase(
+        PurchaseRequest(product_id=sku, purchase_token=token),
+        uid,
+    )
+
+
 @router.post("/billing/rtdn")
 async def rtdn(request: Request):
-    """Pub/Sub push من Google — تجديد/إلغاء/انتهاء."""
-    try:
-        body = await request.json()
-        msg = json.loads(base64.b64decode(body.get("message", {}).get("data", "")))
-        n = msg.get("subscriptionNotification") or {}
-        token, ptype = n.get("purchaseToken", ""), int(n.get("notificationType", 0))
-        if not token: return {"ok": True}
-        db = get_db()
-        if ptype in (1, 2, 4, 7, 13):
-            db.table("profiles").update({"tier": "premium"}).eq("purchase_token", token).execute()
-        elif ptype in (3, 5, 12):
-            db.table("profiles").update({"tier": "free"}).eq("purchase_token", token).execute()
-        return {"ok": True}
-    except Exception as e:
-        logger.warning(f"rtdn: {e}"); return {"ok": False}
+    # Disabled until Pub/Sub OIDC verification and token-to-purchase reconciliation
+    # are configured. Unauthenticated push payloads must never change account tiers.
+    raise HTTPException(501, "RTDN_HANDLER_NOT_CONFIGURED")
+
+
 logger.info("✅ Billing Routes ready (verify + RTDN)")
