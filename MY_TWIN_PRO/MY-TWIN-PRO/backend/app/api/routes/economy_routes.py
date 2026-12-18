@@ -224,13 +224,17 @@ logger.info("✅ Economy Routes v3 ready (strategic pricing + feature gating)")
 
 @router.post("/purchase/record")
 async def purchase_record(body: dict, uid: str = Depends(get_current_user_id)):
-    tier = str(body.get("tier") or "plus"); token = str(body.get("token") or ""); sku = str(body.get("sku") or "")
-    if tier not in ("plus","premium","pro","yearly"): raise HTTPException(400, "bad tier")
-    db = get_db()
-    # TODO(production): تحقق خادمي من token عبر Google Android Publisher قبل التفعيل.
-    try: db.table("profiles").update({"tier": tier}).eq("id", uid).execute()
-    except Exception: pass
-    return {"success": True, "tier": tier, "verified": token not in ("", "sandbox")}
+    sku = str(body.get("sku") or "")
+    token = str(body.get("token") or "")
+    if not sku or not token or token.startswith("sandbox"):
+        raise HTTPException(402, "PURCHASE_NOT_VERIFIED")
+    # The product ID determines the tier after server-side verification.
+    from app.api.routes.billing import PurchaseRequest, verify_purchase
+    return await verify_purchase(
+        PurchaseRequest(product_id=sku, purchase_token=token),
+        uid,
+    )
+
 
 @router.post("/push-token")
 async def push_token(body: dict, uid: str = Depends(get_current_user_id)):
@@ -238,8 +242,11 @@ async def push_token(body: dict, uid: str = Depends(get_current_user_id)):
     if not tok: raise HTTPException(400, "no token")
     db = get_db()
     try:
-        db.table("user_devices").upsert({"user_id": uid, "device_id": tok[-12:], "push_token": tok}, on_conflict="user_id,device_id").execute()
-    except Exception:
-        try: db.table("user_devices").insert({"user_id": uid, "device_id": tok[-12:], "push_token": tok}).execute()
-        except Exception: pass
+        db.table("user_devices").upsert(
+            {"user_id": uid, "device_id": tok[-12:], "push_token": tok},
+            on_conflict="user_id,device_id",
+        ).execute()
+    except Exception as exc:
+        logger.warning("Push token persistence failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "PUSH_TOKEN_STORE_UNAVAILABLE") from exc
     return {"success": True}
