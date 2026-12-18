@@ -133,6 +133,18 @@ begin
     if p_lease_seconds not between 15 and 300 then
         raise exception 'invalid_lease_duration' using errcode='22023';
     end if;
+    update public.twin_task_steps set status='failed', error_code='lease_retry_exhausted',
+        lease_token=null, lease_until=null, finished_at=now()
+    where run_id=p_run_id and user_id=p_user_id and status='running'
+      and lease_until < now() and attempts >= 3;
+
+    if exists(select 1 from public.twin_task_steps where run_id=p_run_id and status='failed') then
+        update public.twin_task_runs set status='failed', error_code='step_retry_exhausted',
+            updated_at=now(), completed_at=now()
+        where id=p_run_id and user_id=p_user_id;
+        return null;
+    end if;
+
     update public.twin_task_runs set status='running', started_at=coalesce(started_at,now()),
         updated_at=now()
     where id=p_run_id and user_id=p_user_id and status in ('pending','running');
@@ -253,13 +265,21 @@ language plpgsql security definer set search_path = public, pg_temp
 as $$
 declare v_count integer;
 begin
-    update public.twin_task_runs set status='cancelled',updated_at=now(),completed_at=now()
-     where id=p_run_id and user_id=p_user_id and status in ('pending','running','waiting_approval');
-    if not found then return false; end if;
+    if not exists(select 1 from public.twin_task_runs where id=p_run_id and user_id=p_user_id
+                  and status in ('pending','running','waiting_approval')) then
+        return false;
+    end if;
+    update public.action_approvals set status='denied', resolved_at=now()
+     where user_id=p_user_id and id in (
+        select approval_id from public.twin_task_steps
+        where run_id=p_run_id and user_id=p_user_id and approval_id is not null
+     ) and status in ('pending','approved');
     update public.twin_task_steps set status='cancelled',lease_token=null,lease_until=null,
         finished_at=now(),approval_id=null
      where run_id=p_run_id and user_id=p_user_id
        and status in ('pending','running','waiting_approval');
+    update public.twin_task_runs set status='cancelled',updated_at=now(),completed_at=now()
+     where id=p_run_id and user_id=p_user_id;
     return true;
 end;
 $$;
