@@ -9,8 +9,9 @@ from app.api.dependencies.auth import get_current_user_id
 def _collect_user_ids(value: Any, found: Set[str]) -> None:
     if isinstance(value, dict):
         for key, item in value.items():
-            if key == "user_id" and isinstance(item, str) and item:
-                found.add(item)
+            if key == "user_id":
+                if item is not None:
+                    found.add(item if isinstance(item, str) else "__invalid_user_id_type__")
             else:
                 _collect_user_ids(item, found)
     elif isinstance(value, list):
