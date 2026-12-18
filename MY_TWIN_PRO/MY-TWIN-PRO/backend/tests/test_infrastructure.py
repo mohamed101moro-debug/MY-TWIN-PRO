@@ -31,8 +31,9 @@ class TestCache:
 
     def test_cached_response(self):
         from app.infrastructure.cache.cache_service import set_cached_response, get_cached_response
-        set_cached_response("مرحباً", "MyTwin", "ar", "أهلاً بك", 60)
-        assert get_cached_response("مرحباً", "MyTwin", "ar") == "أهلاً بك"
+        set_cached_response("مرحباً", "MyTwin", "ar", "أهلاً بك", 60, user_id="cache-test-user")
+        assert get_cached_response("مرحباً", "MyTwin", "ar", user_id="cache-test-user") == "أهلاً بك"
+        assert get_cached_response("مرحباً", "MyTwin", "ar", user_id="another-user") is None
 
 class TestSecurity:
     """الأمان"""
