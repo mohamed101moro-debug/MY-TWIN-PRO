@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from typing import Optional
 
-router = APIRouter(prefix="/api", tags=["projects"])
+router = APIRouter(prefix="/api", tags=["projects"], dependencies=[Depends(enforce_user_scope)])
 
 @router.get("/projects")
 async def get_projects(
