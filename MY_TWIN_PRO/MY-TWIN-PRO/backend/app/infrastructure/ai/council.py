@@ -103,7 +103,7 @@ class LLMCouncil:
                 except:
                     pass
             
-            self._cache_response(message, reply)
+            self._cache_response(message, reply, user_id)
             return reply, prov
         
         # ========== معقد: تخطيط ← توليد ← مراجعة ← تحسين ==========
@@ -136,7 +136,7 @@ class LLMCouncil:
                             reply = improved
                             prov = f"council/{prov}"
                 
-                self._cache_response(message, reply)
+                self._cache_response(message, reply, user_id)
                 return reply, prov
                 
             except Exception as e:
