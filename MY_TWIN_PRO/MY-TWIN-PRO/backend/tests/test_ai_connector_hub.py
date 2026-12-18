@@ -93,3 +93,22 @@ async def test_catalog_exposes_availability_without_provider_secrets(monkeypatch
     result = await twin_eye_ai.get_ai_catalog(task="general", user_id="user-abc", tier="free")
     assert result["models"][0]["available"] is True
     assert "key" not in result["models"][0]
+
+
+@pytest.mark.asyncio
+async def test_daily_message_limit_blocks_connector_execution(monkeypatch):
+    async def deny_request(user_id, tier):
+        return False, 0
+
+    async def should_not_execute(**kwargs):
+        raise AssertionError("gateway must not run after quota denial")
+
+    monkeypatch.setattr(twin_eye_ai, "check_message_limit", deny_request)
+    monkeypatch.setattr(twin_eye_ai.ai_gateway, "route", should_not_execute)
+    with pytest.raises(HTTPException) as error:
+        await twin_eye_ai.execute_ai(
+            AIExecuteRequest(prompt="Blocked request.", task="general", mode="single"),
+            user_id="user-over-limit",
+            tier="free",
+        )
+    assert error.value.status_code == 429
