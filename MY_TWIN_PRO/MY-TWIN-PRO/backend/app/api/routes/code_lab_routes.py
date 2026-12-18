@@ -4,11 +4,12 @@ CODE LAB ROUTES – مسارات موحدة (Code Lab + Engineering Brain)
 - تحليل الأفكار، بدء المشاريع، مراجعة الكود، اتخاذ القرارات
 - Startup Mode، DevOps، Performance، Project Health
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
-router = APIRouter(prefix="/api/code-lab", tags=["code-lab"])
+router = APIRouter(prefix="/api/code-lab", tags=["code-lab"], dependencies=[Depends(enforce_user_scope)])
 
 # ============================================================
 # نماذج الطلبات
