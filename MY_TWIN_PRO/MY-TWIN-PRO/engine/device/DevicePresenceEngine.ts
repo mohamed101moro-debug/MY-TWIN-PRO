@@ -1,10 +1,6 @@
 import { EventBus } from '../../src/core/EventBus';
 
-export interface DeviceVector {
-  x: number;
-  y: number;
-  z: number;
-}
+export interface DeviceVector { x: number; y: number; z: number; }
 
 export interface DeviceSensors {
   accelerometer: DeviceVector | null;
@@ -37,33 +33,18 @@ const validVector = (x: number, y: number, z: number): DeviceVector | null =>
 
 export class DevicePresenceEngine {
   private sensors: DeviceSensors = {
-    accelerometer: null,
-    gyroscope: null,
-    magnetometer: null,
-    barometer: null,
-    proximity: null,
-    lightLevel: null,
-    audioLevel: 0,
-    weatherCondition: 'unknown',
-    stepCount: 0,
-    deviceBattery: null,
-    isBatteryLow: false,
-    isCharging: false,
-    isCameraReady: false,
-    isMicrophoneReady: false,
-    hasUserPermission: false,
-    faceDetected: false,
-    faceBounds: null,
-    userWalking: false,
-    userRunning: false,
-    userStationary: true,
-    isNightTime: false,
-    isQuietTime: false,
+    accelerometer: null, gyroscope: null, magnetometer: null,
+    barometer: null, proximity: null, lightLevel: null, audioLevel: 0,
+    weatherCondition: 'unknown', isCharging: false, stepCount: 0,
+    deviceBattery: null, isBatteryLow: false,
+    isCameraReady: false, isMicrophoneReady: false, hasUserPermission: false,
+    faceDetected: false, faceBounds: null,
+    userWalking: false, userRunning: false, userStationary: true,
+    isNightTime: false, isQuietTime: false,
   };
 
   private _isActive = false;
   get isActive(): boolean { return this._isActive; }
-
   start(): void { this._isActive = true; }
   stop(): void { this._isActive = false; }
 
@@ -71,11 +52,16 @@ export class DevicePresenceEngine {
     this.sensors.hasUserPermission = granted === true;
   }
 
+  updateCharging(isCharging: boolean): void {
+    this.sensors.isCharging = isCharging === true;
+  }
+
   updateBattery(level: number): void {
     if (!finite(level) || level < 0 || level > 100) return;
+    const wasLow = this.sensors.isBatteryLow;
     this.sensors.deviceBattery = level;
     this.sensors.isBatteryLow = level < 20;
-    if (this.sensors.isBatteryLow) EventBus.emit('DEVICE_BATTERY_LOW', { level });
+    if (!wasLow && this.sensors.isBatteryLow) EventBus.emit('DEVICE_BATTERY_LOW', { level });
   }
 
   updateAccelerometer(x: number, y: number, z: number): void {
@@ -96,14 +82,13 @@ export class DevicePresenceEngine {
   updateBarometer(pressure: number): void {
     if (!finite(pressure) || pressure <= 0) return;
     this.sensors.barometer = pressure;
-    // Absolute pressure alone cannot reliably identify local weather without
-    // altitude and a calibrated reference; leave weatherCondition to its owner.
+    // Pressure without altitude/calibration is not enough to infer local weather.
   }
 
   updateLightLevel(illuminance: number): void {
     if (!finite(illuminance) || illuminance < 0) return;
     this.sensors.lightLevel = illuminance;
-    // Low illuminance means darkness, not necessarily night or quiet hours.
+    // Darkness is not proof of night or quiet hours.
   }
 
   updateAudioLevel(level: number): void {
