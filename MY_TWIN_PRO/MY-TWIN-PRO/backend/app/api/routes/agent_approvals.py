@@ -30,12 +30,15 @@ async def approve_action(
     if not approved:
         raise HTTPException(status_code=409, detail="approval_not_pending_or_expired")
 
-    result = await execution_gateway.resume(
-        approval_id=approval_id,
-        user_id=user_id,
-        tier=tier,
-        executor=tool_executor._execute_registered,
-    )
+    try:
+        result = await execution_gateway.resume(
+            approval_id=approval_id,
+            user_id=user_id,
+            tier=tier,
+            executor=tool_executor._execute_registered,
+        )
+    except ApprovalStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="approval_store_unavailable") from exc
     if result.get("status") in {"failed", "denied"}:
         raise HTTPException(status_code=409, detail=result)
     return result
