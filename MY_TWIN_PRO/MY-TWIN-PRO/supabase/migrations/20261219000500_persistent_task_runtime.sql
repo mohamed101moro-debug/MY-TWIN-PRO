@@ -7,6 +7,7 @@ create table if not exists public.twin_task_runs (
     status text not null default 'pending'
         check (status in ('pending','running','waiting_approval','completed','failed','cancelled')),
     idempotency_key text not null,
+    request_fingerprint text not null,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     started_at timestamptz,
@@ -14,6 +15,8 @@ create table if not exists public.twin_task_runs (
     error_code text,
     unique (user_id, idempotency_key)
 );
+
+alter table public.twin_task_runs add column if not exists request_fingerprint text;
 
 create table if not exists public.twin_task_steps (
     id uuid primary key default gen_random_uuid(),
@@ -72,6 +75,7 @@ declare
     v_count integer;
     v_keys text[];
     v_dep text;
+    v_fingerprint text;
 begin
     if p_user_id is null or p_title is null or char_length(trim(p_title)) not between 1 and 180
        or p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 128
@@ -102,14 +106,19 @@ begin
         end loop;
     end loop;
 
-    insert into public.twin_task_runs(user_id,title,idempotency_key)
-    values(p_user_id,trim(p_title),p_idempotency_key)
+    v_fingerprint := md5(trim(p_title) || ':' || p_steps::text);
+
+    insert into public.twin_task_runs(user_id,title,idempotency_key,request_fingerprint)
+    values(p_user_id,trim(p_title),p_idempotency_key,v_fingerprint)
     on conflict(user_id,idempotency_key) do nothing
     returning * into v_run;
 
     if v_run.id is null then
         select * into v_run from public.twin_task_runs
         where user_id=p_user_id and idempotency_key=p_idempotency_key;
+        if v_run.request_fingerprint is distinct from v_fingerprint then
+            raise exception 'idempotency_key_reused_with_different_request' using errcode='23505';
+        end if;
         return jsonb_build_object('created',false,'run',to_jsonb(v_run));
     end if;
 
