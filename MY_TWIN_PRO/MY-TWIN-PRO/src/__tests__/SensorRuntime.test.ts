@@ -1,3 +1,50 @@
+jest.mock('expo-battery', () => {
+  const levelListeners: Array<(event: any) => void> = [];
+  const stateListeners: Array<(event: any) => void> = [];
+  const BatteryState = { UNKNOWN: 0, UNPLUGGED: 1, CHARGING: 2, FULL: 3 };
+  const subscription = (listeners: Array<(event: any) => void>, callback: (event: any) => void) => {
+    listeners.push(callback);
+    let active = true;
+    return { remove: jest.fn(() => {
+      if (!active) return;
+      active = false;
+      const index = listeners.indexOf(callback);
+      if (index >= 0) listeners.splice(index, 1);
+    }) };
+  };
+  return {
+    BatteryState,
+    levelListeners,
+    stateListeners,
+    getBatteryLevelAsync: jest.fn(async () => 0.73),
+    getBatteryStateAsync: jest.fn(async () => BatteryState.CHARGING),
+    addBatteryLevelListener: jest.fn((callback: (event: any) => void) => subscription(levelListeners, callback)),
+    addBatteryStateListener: jest.fn((callback: (event: any) => void) => subscription(stateListeners, callback)),
+  };
+  it('projects battery fraction correctly and owns its timer through the authenticated lifecycle', async () => {
+    await presenceClient.start();
+    expect(stateBus.getState().batteryLevel).toBeCloseTo(0.73);
+    expect(stateBus.getState().isCharging).toBe(true);
+    presenceClient.stop();
+    expect(sensorCollector.isRunning).toBe(false);
+  });
+
+  it('does not create a projection timer when startup is stopped while awaiting a sensor', async () => {
+    let resolveAvailability!: (available: boolean) => void;
+    sensors.Accelerometer.isAvailableAsync.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => { resolveAvailability = resolve; }),
+    );
+    const intervalSpy = jest.spyOn(global, 'setInterval');
+    const startup = presenceClient.start();
+    presenceClient.stop();
+    resolveAvailability(true);
+    await startup;
+    expect(intervalSpy).not.toHaveBeenCalled();
+    intervalSpy.mockRestore();
+  });
+
+});
+
 jest.mock('expo-sensors', () => {
   const createSensor = () => {
     const listeners: Array<(sample: any) => void> = [];
@@ -47,8 +94,11 @@ jest.mock('expo-sensors', () => {
 import { sensorBridge } from '../core/SensorBridge';
 import { sensorCollector } from '../core/SensorCollector';
 import { DevicePresenceEngine, devicePresenceEngine } from '../../engine/device/DevicePresenceEngine';
+import { presenceClient } from '../core/PresenceClient';
+import { stateBus } from '../core/StateBus';
 
 const sensors = jest.requireMock('expo-sensors') as any;
+const battery = jest.requireMock('expo-battery') as any;
 const allSensors = [
   sensors.Accelerometer,
   sensors.Gyroscope,
@@ -60,6 +110,7 @@ const allSensors = [
 
 describe('MyTwin shared sensor runtime', () => {
   beforeEach(() => {
+    presenceClient.stop();
     sensorBridge.stop();
     sensorCollector.stop();
     allSensors.forEach((sensor) => {
@@ -70,9 +121,16 @@ describe('MyTwin shared sensor runtime', () => {
     });
     sensors.Pedometer.getStepCountAsync.mockReset().mockResolvedValue({ steps: 40 });
     sensors.Pedometer.watchStepCount.mockClear();
+    battery.levelListeners.length = 0;
+    battery.stateListeners.length = 0;
+    battery.getBatteryLevelAsync.mockReset().mockResolvedValue(0.73);
+    battery.getBatteryStateAsync.mockReset().mockResolvedValue(battery.BatteryState.CHARGING);
+    battery.addBatteryLevelListener.mockClear();
+    battery.addBatteryStateListener.mockClear();
   });
 
   afterEach(() => {
+    presenceClient.stop();
     sensorBridge.stop();
     sensorCollector.stop();
   });
@@ -105,12 +163,16 @@ describe('MyTwin shared sensor runtime', () => {
     expect(snapshot.lightLevel).toBe(120);
     expect(snapshot.barometer).toBe(1013);
     expect(snapshot.stepCount).toBe(43);
+    expect(snapshot.deviceBattery).toBe(73);
+    expect(snapshot.isCharging).toBe(true);
     expect(listener).toHaveBeenCalled();
 
     unsubscribe();
     sensorBridge.stop();
     expect(sensorCollector.isRunning).toBe(false);
     allSensors.forEach((sensor) => expect(sensor.listeners).toHaveLength(0));
+    expect(battery.levelListeners).toHaveLength(0);
+    expect(battery.stateListeners).toHaveLength(0);
   });
 
   it('does not attach a late hardware listener after stop invalidates startup', async () => {
