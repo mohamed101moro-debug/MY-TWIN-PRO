@@ -62,6 +62,8 @@ export class SensorBridge {
     if (readings.pressure !== null) devicePresenceEngine.updateBarometer(readings.pressure);
     if (readings.lightLevel !== null) devicePresenceEngine.updateLightLevel(readings.lightLevel);
     if (readings.steps !== null) devicePresenceEngine.updateStepCount(readings.steps);
+    if (readings.batteryLevel !== null) devicePresenceEngine.updateBattery(readings.batteryLevel * 100);
+    if (readings.isCharging !== null) devicePresenceEngine.updateCharging(readings.isCharging);
   }
 
   stop(): void {
