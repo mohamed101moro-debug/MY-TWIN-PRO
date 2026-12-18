@@ -1,11 +1,12 @@
 """
 Image Lab API Routes v2.0 — توليد وتحليل وتعديل الصور
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional
 
-router = APIRouter(prefix="/api/image-lab", tags=["image-lab"])
+router = APIRouter(prefix="/api/image-lab", tags=["image-lab"], dependencies=[Depends(enforce_user_scope)])
 
 class ImageRequest(BaseModel):
     user_id: str = "test123"
