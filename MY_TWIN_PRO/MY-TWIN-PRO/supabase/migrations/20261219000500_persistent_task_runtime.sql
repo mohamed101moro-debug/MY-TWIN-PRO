@@ -89,7 +89,7 @@ begin
 
     select array_agg(value->>'step_key') into v_keys from jsonb_array_elements(p_steps);
     if cardinality(v_keys) <> v_count or array_position(v_keys, null) is not null
-       or (select count(distinct x) from unnest(v_keys) x) <> v_count then
+       or (select count(distinct item) from unnest(v_keys) as u(item)) <> v_count then
         raise exception 'invalid_or_duplicate_step_keys' using errcode = '22023';
     end if;
 
@@ -123,9 +123,9 @@ begin
     end if;
 
     insert into public.twin_task_steps(run_id,user_id,step_key,tool_name,message,depends_on)
-    select v_run.id,p_user_id,x->>'step_key',x->>'tool_name',x->>'message',
-           array(select jsonb_array_elements_text(coalesce(x->'depends_on','[]'::jsonb)))
-    from jsonb_array_elements(p_steps) x;
+    select v_run.id,p_user_id,item->>'step_key',item->>'tool_name',item->>'message',
+           array(select jsonb_array_elements_text(coalesce(item->'depends_on','[]'::jsonb)))
+    from jsonb_array_elements(p_steps) as steps(item);
 
     return jsonb_build_object('created',true,'run',to_jsonb(v_run));
 end;
@@ -276,6 +276,10 @@ declare v_count integer;
 begin
     if not exists(select 1 from public.twin_task_runs where id=p_run_id and user_id=p_user_id
                   and status in ('pending','running','waiting_approval')) then
+        return false;
+    end if;
+    if exists(select 1 from public.twin_task_steps where run_id=p_run_id and user_id=p_user_id
+              and status='running') then
         return false;
     end if;
     update public.action_approvals set status='denied', resolved_at=now()
