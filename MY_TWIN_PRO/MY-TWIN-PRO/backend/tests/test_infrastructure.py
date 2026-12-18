@@ -17,7 +17,7 @@ class TestProviderRouter:
         from app.infrastructure.ai.provider_router_internal import generate_with_fallback
         response, provider = await generate_with_fallback("مرحباً", "ar", False, "general")
         assert isinstance(response, str)
-        assert provider in ["external_api", "fallback"]
+        assert provider in ["fallback", "local", "groq", "gemini", "openrouter", "huggingface"]
 
 class TestCache:
     """خدمة التخزين المؤقت"""
@@ -95,12 +95,12 @@ class TestVoiceProfile:
     """ملف الصوت"""
 
     def test_voice_personality(self):
-        from utils.voice_profiles import get_voice_personality
+        from app.voice.voice_personality import get_voice_personality
         result = get_voice_personality("mentor", "male")
         assert "pitch" in result
         assert "rate" in result
 
     def test_voice_genders(self):
-        from utils.voice_profiles import get_available_genders
+        from app.voice.voice_personality import get_available_genders
         genders = get_available_genders()
         assert len(genders) >= 2
