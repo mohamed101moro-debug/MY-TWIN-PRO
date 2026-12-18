@@ -38,14 +38,16 @@ class ApprovalService:
     ) -> Dict[str, Any]:
         if not user_id or not tool_name:
             raise ValueError("approval_identity_required")
+        now = datetime.now(timezone.utc)
         normalized_payload = {
             "message": str(payload.get("message", ""))[:12000],
             "tier": str(payload.get("tier", "free")),
         }
         encoded = json.dumps(normalized_payload, ensure_ascii=False, sort_keys=True)
         payload_hash = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        time_bucket = int(now.timestamp() // APPROVAL_TTL_SECONDS)
         idempotency_key = hashlib.sha256(
-            f"{user_id}:{tool_name}:{payload_hash}".encode("utf-8")
+            f"{user_id}:{tool_name}:{payload_hash}:{time_bucket}".encode("utf-8")
         ).hexdigest()
         db = self._db()
 
@@ -59,7 +61,6 @@ class ApprovalService:
         if existing:
             return existing
 
-        now = datetime.now(timezone.utc)
         row = {
             "user_id": user_id,
             "tool_name": tool_name,
@@ -78,7 +79,6 @@ class ApprovalService:
                 raise RuntimeError("approval_insert_returned_no_record")
             return created
         except Exception as exc:
-            # Resolve an insert race by returning the already-created pending record.
             existing = self._first(
                 db.table("action_approvals").select("*")
                 .eq("user_id", user_id)
@@ -97,19 +97,22 @@ class ApprovalService:
             .eq("id", approval_id).eq("user_id", user_id).limit(1).execute()
         )
 
+    async def expire(self, approval_id: str, user_id: str) -> None:
+        self._db().table("action_approvals").update({"status": "expired"}).eq(
+            "id", approval_id
+        ).eq("user_id", user_id).in_("status", ["pending", "approved"]).execute()
+
     async def approve(self, approval_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         record = await self.get(approval_id, user_id)
         if not record or record.get("status") != "pending":
             return None
-        if datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00")) <= datetime.now(timezone.utc):
-            self._db().table("action_approvals").update({"status": "expired"}).eq(
-                "id", approval_id
-            ).eq("user_id", user_id).eq("status", "pending").execute()
+        expires_at = datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+        if expires_at <= datetime.now(timezone.utc):
+            await self.expire(approval_id, user_id)
             return None
-        now = datetime.now(timezone.utc).isoformat()
         return self._first(
             self._db().table("action_approvals").update({
-                "status": "approved", "resolved_at": now,
+                "status": "approved", "resolved_at": datetime.now(timezone.utc).isoformat(),
             }).eq("id", approval_id).eq("user_id", user_id).eq("status", "pending").select("*").execute()
         )
 
@@ -126,21 +129,22 @@ class ApprovalService:
             ).eq("user_id", user_id).eq("status", "approved").select("*").execute()
         )
 
-    async def complete(self, approval_id: str, user_id: str, result_summary: str) -> None:
-        self._db().table("action_approvals").update({
+    async def complete(self, approval_id: str, user_id: str, result_summary: str) -> bool:
+        result = self._db().table("action_approvals").update({
             "status": "executed",
             "executed_at": datetime.now(timezone.utc).isoformat(),
             "result_summary": result_summary[:500],
         }).eq("id", approval_id).eq("user_id", user_id).eq("status", "executing").execute()
+        return bool(getattr(result, "data", None))
 
-    async def fail(self, approval_id: str, user_id: str, error_code: str) -> None:
-        self._db().table("action_approvals").update({
+    async def fail(self, approval_id: str, user_id: str, error_code: str) -> bool:
+        result = self._db().table("action_approvals").update({
             "status": "failed", "error_code": error_code[:80],
         }).eq("id", approval_id).eq("user_id", user_id).eq("status", "executing").execute()
+        return bool(getattr(result, "data", None))
 
     async def list_pending(self, user_id: str) -> List[Dict[str, Any]]:
-        db = self._db()
-        result = db.table("action_approvals").select(
+        result = self._db().table("action_approvals").select(
             "id,tool_name,risk_level,summary,status,created_at,expires_at"
         ).eq("user_id", user_id).eq("status", "pending").order(
             "created_at", desc=True
