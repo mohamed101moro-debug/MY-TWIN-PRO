@@ -29,7 +29,7 @@ _request_counts: Dict[str, list] = {}  # IP -> [timestamps]
 # المراجع (Regex Patterns)
 # ============================================================
 SQL_INJECTION_PATTERNS = [
-    r"(?i)^\\s*SELECT\\s+.+\\s+FROM\\s+\\S+",
+    r"(?i)^\s*SELECT\s+.+\s+FROM\s+\S+",
     r"(?i)(\bUNION\b.*\bSELECT\b)",
     r"(?i)(\bDROP\s+TABLE\b)",
     r"(?i)(\bINSERT\s+INTO\b)",
