@@ -106,3 +106,11 @@ def test_admin_route_fails_closed_when_secret_is_missing(monkeypatch):
 def test_image_lab_has_no_shared_test_user_default():
     from app.api.routes.image_lab_routes import ImageRequest
     assert ImageRequest.__fields__["user_id"].default is None
+
+
+@pytest.mark.asyncio
+async def test_user_scope_rejects_non_string_identity_payload():
+    body = b'{"user_id":12345,"prompt":"test"}'
+    with pytest.raises(HTTPException) as error:
+        await enforce_user_scope(make_request(method="POST", body=body), "user-a")
+    assert error.value.status_code == 403
