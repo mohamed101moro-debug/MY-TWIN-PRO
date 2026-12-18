@@ -7,11 +7,12 @@ Recommendations API v3.0 – محرك التوصيات الموحّد
 """
 
 import logging
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from typing import Dict, Any, List
 
 logger = logging.getLogger("recommendations_routes")
-router = APIRouter(prefix="/api/recommendations", tags=["recommendations"])
+router = APIRouter(prefix="/api/recommendations", tags=["recommendations"], dependencies=[Depends(enforce_user_scope)])
 
 # ============================================================
 # توصيات يومية
