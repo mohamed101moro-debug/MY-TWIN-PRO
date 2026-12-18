@@ -67,7 +67,7 @@ class ToolExecutor:
             metadata = CapabilityRegistry.get_metadata(tool_name)
         cacheable = metadata.get("side_effects") is False and metadata.get("cacheable", True) is True
 
-        cache_material = "\\0".join((user_id, tool_name, tier, message))
+        cache_material = "\0".join((user_id, tool_name, tier, message))
         cache_key = hashlib.sha256(cache_material.encode("utf-8")).hexdigest()
         if cacheable:
             found, cached_result = _cache_get(cache_key)
