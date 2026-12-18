@@ -139,20 +139,25 @@ def set_semantic_cached(query: str, response: str, ttl: int = 0) -> None:
     set(f"semantic:{_semantic_hash(query)}", response, ttl)
     logger.debug(f"💾 Semantic cache stored (TTL: {ttl}s)")
 
-def _make_response_key(message: str, twin_name: str, lang: str) -> str:
-    raw = f"{message.strip().lower()}|{twin_name}|{lang}"
-    return f"resp:{hashlib.md5(raw.encode()).hexdigest()}"
+def _make_response_key(message: str, twin_name: str, lang: str, user_id: str) -> str:
+    raw = "\\0".join((user_id, message.strip().lower(), twin_name, lang))
+    return f"resp:{hashlib.sha256(raw.encode('utf-8')).hexdigest()}"
 
-def get_cached_response(message: str, twin_name: str, lang: str) -> Optional[str]:
-    result, score = get_semantic_cached(message)
-    if result and score >= 0.85:
-        _cache_stats["api_calls_saved"] += 1
-        return result
-    return get(_make_response_key(message, twin_name, lang))
+def get_cached_response(
+    message: str, twin_name: str, lang: str, user_id: Optional[str] = None
+) -> Optional[str]:
+    # Conversation responses contain private context; never use cross-user semantic matching.
+    if not user_id:
+        return None
+    return get(_make_response_key(message, twin_name, lang, user_id))
 
-def set_cached_response(message: str, twin_name: str, lang: str, reply: str, ttl: int = 300) -> None:
-    set(_make_response_key(message, twin_name, lang), reply, ttl)
-    set_semantic_cached(message, reply, ttl)
+def set_cached_response(
+    message: str, twin_name: str, lang: str, reply: str, ttl: int = 300,
+    user_id: Optional[str] = None
+) -> None:
+    if not user_id:
+        return
+    set(_make_response_key(message, twin_name, lang, user_id), reply, ttl)
 
 def cache_user_context(user_id: str, context: dict, ttl: int = 600) -> None:
     set(f"context:{user_id}", context, ttl)
@@ -167,15 +172,12 @@ def get_emotional_state(user_id: str) -> Optional[dict]:
     return get(f"emotion:{user_id}")
 
 def cache_ai_response(query: str, response: str, ttl: int = 300) -> None:
-    set(f"ai_response:{hashlib.md5(query.encode()).hexdigest()}", response, ttl)
-    set_semantic_cached(query, response, ttl)
+    key = hashlib.sha256(query.encode("utf-8")).hexdigest()
+    set(f"ai_response:{key}", response, ttl)
 
 def get_ai_response(query: str) -> Optional[str]:
-    result, score = get_semantic_cached(query)
-    if result and score >= 0.85:
-        _cache_stats["api_calls_saved"] += 1
-        return result
-    return get(f"ai_response:{hashlib.md5(query.encode()).hexdigest()}")
+    key = hashlib.sha256(query.encode("utf-8")).hexdigest()
+    return get(f"ai_response:{key}")
 
 def get_stats() -> Dict:
     total = _cache_stats["hits"] + _cache_stats["misses"]
