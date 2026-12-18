@@ -44,7 +44,7 @@ class ExecutionGateway:
         return await executor(tool_name=tool_name, message=message, user_id=user_id, tier=tier)
 
     async def resume(
-        self, approval_id: str, user_id: str, executor: ToolExecutorCallback,
+        self, approval_id: str, user_id: str, tier: str, executor: ToolExecutorCallback,
     ) -> Dict[str, Any]:
         record = await approval_service.get(approval_id, user_id)
         if not record:
@@ -66,7 +66,7 @@ class ExecutionGateway:
 
         payload = claimed.get("payload") or {}
         tool_name = claimed.get("tool_name", "")
-        tier = str(payload.get("tier", "free"))
+        tier = str(tier or "free")
         message = str(payload.get("message", ""))
 
         from app.features.tools.tool_registry import ToolRegistry
