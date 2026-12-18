@@ -1,7 +1,7 @@
 """Authenticated approval inbox and resolution endpoints."""
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.auth import get_current_user_id, get_user_tier
 from app.features.tools.approval_service import approval_service, ApprovalStoreUnavailable
 from app.features.tools.execution_gateway import execution_gateway
 from app.features.tools.tool_executor import tool_executor
@@ -18,7 +18,11 @@ async def list_pending_approvals(user_id: str = Depends(get_current_user_id)):
 
 
 @router.post("/{approval_id}/approve")
-async def approve_action(approval_id: str, user_id: str = Depends(get_current_user_id)):
+async def approve_action(
+    approval_id: str,
+    user_id: str = Depends(get_current_user_id),
+    tier: str = Depends(get_user_tier),
+):
     try:
         approved = await approval_service.approve(approval_id, user_id)
     except ApprovalStoreUnavailable as exc:
@@ -29,6 +33,7 @@ async def approve_action(approval_id: str, user_id: str = Depends(get_current_us
     result = await execution_gateway.resume(
         approval_id=approval_id,
         user_id=user_id,
+        tier=tier,
         executor=tool_executor._execute_registered,
     )
     if result.get("status") in {"failed", "denied"}:
