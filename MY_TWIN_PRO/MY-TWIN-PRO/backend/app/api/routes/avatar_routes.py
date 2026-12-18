@@ -1,11 +1,12 @@
 """
 Avatar Routes v3.0 – دعم استرجاع الأفاتار حسب الجنس
 """
-from fastapi import APIRouter, Query, Body
+from fastapi import APIRouter, Query, Body, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional
 
-router = APIRouter(prefix="/api/avatar", tags=["avatar"])
+router = APIRouter(prefix="/api/avatar", tags=["avatar"], dependencies=[Depends(enforce_user_scope)])
 
 class AvatarRequest(BaseModel):
     user_id: str
