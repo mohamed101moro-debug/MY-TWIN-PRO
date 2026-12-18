@@ -1,3 +1,4 @@
+import * as Battery from 'expo-battery';
 import {
   Accelerometer,
   Barometer,
@@ -13,11 +14,6 @@ export interface SensorVector {
   z: number;
 }
 
-/**
- * Stable sensor contract shared by the presence and perception layers.
- * steps is the local-calendar-day total when the platform can provide it.
- * Audio capture is deliberately excluded; it requires a separate consent flow.
- */
 export interface SensorReadings {
   accelerometer: SensorVector | null;
   gyroscope: SensorVector | null;
@@ -25,6 +21,8 @@ export interface SensorReadings {
   lightLevel: number | null;
   pressure: number | null;
   steps: number | null;
+  batteryLevel: number | null;
+  isCharging: boolean | null;
   lastMotionTs: number;
 }
 
@@ -58,12 +56,12 @@ class SensorCollector {
     lightLevel: null,
     pressure: null,
     steps: null,
+    batteryLevel: null,
+    isCharging: null,
     lastMotionTs: 0,
   };
 
-  get isRunning(): boolean {
-    return this.running;
-  }
+  get isRunning(): boolean { return this.running; }
 
   getReadings(): SensorReadings {
     return {
@@ -87,11 +85,7 @@ class SensorCollector {
     if (!this.isCurrent(generation)) return;
     const snapshot = this.getReadings();
     for (const listener of this.listeners) {
-      try {
-        listener(snapshot);
-      } catch {
-        // An individual consumer must not interrupt sensor collection.
-      }
+      try { listener(snapshot); } catch { /* Isolate individual consumers. */ }
     }
   }
 
@@ -110,7 +104,7 @@ class SensorCollector {
       }
       this.subscriptions.push(subscription);
     } catch {
-      // Hardware capability and permission differences are non-fatal per sensor.
+      // A missing sensor or unsupported platform capability is non-fatal.
     }
   }
 
@@ -137,100 +131,105 @@ class SensorCollector {
   }
 
   private async startSensors(generation: number): Promise<void> {
-    await this.attach(
-      generation,
-      () => Accelerometer.isAvailableAsync(),
-      () => {
-        Accelerometer.setUpdateInterval(100);
-        return Accelerometer.addListener((sample) => {
-          const value = toVector(sample);
-          if (!value || !this.isCurrent(generation)) return;
-          this.readings.accelerometer = value;
-          this.readings.lastMotionTs = Date.now();
-          this.notify(generation);
-        });
-      },
-    );
-
-    await this.attach(
-      generation,
-      () => Gyroscope.isAvailableAsync(),
-      () => {
-        Gyroscope.setUpdateInterval(150);
-        return Gyroscope.addListener((sample) => {
-          const value = toVector(sample);
-          if (!value || !this.isCurrent(generation)) return;
-          this.readings.gyroscope = value;
-          this.notify(generation);
-        });
-      },
-    );
-
-    await this.attach(
-      generation,
-      () => Magnetometer.isAvailableAsync(),
-      () => {
-        Magnetometer.setUpdateInterval(200);
-        return Magnetometer.addListener((sample) => {
-          const value = toVector(sample);
-          if (!value || !this.isCurrent(generation)) return;
-          this.readings.magnetometer = value;
-          this.notify(generation);
-        });
-      },
-    );
-
-    await this.attach(
-      generation,
-      () => LightSensor.isAvailableAsync(),
-      () => {
-        LightSensor.setUpdateInterval(1000);
-        return LightSensor.addListener((sample) => {
-          const value = (sample as { illuminance?: unknown } | null)?.illuminance;
-          if (!isFiniteNumber(value) || value < 0 || !this.isCurrent(generation)) return;
-          this.readings.lightLevel = value;
-          this.notify(generation);
-        });
-      },
-    );
-
-    await this.attach(
-      generation,
-      () => Barometer.isAvailableAsync(),
-      () => {
-        Barometer.setUpdateInterval(1000);
-        return Barometer.addListener((sample) => {
-          const value = (sample as { pressure?: unknown } | null)?.pressure;
-          if (!isFiniteNumber(value) || value <= 0 || !this.isCurrent(generation)) return;
-          this.readings.pressure = value;
-          this.notify(generation);
-        });
-      },
-    );
-
-    await this.attach(
-      generation,
-      () => Pedometer.isAvailableAsync(),
-      async () => {
-        const now = new Date();
-        const dayStart = new Date(now);
-        dayStart.setHours(0, 0, 0, 0);
-        const baseline = await Pedometer.getStepCountAsync(dayStart, now);
-        if (!this.isCurrent(generation) || !baseline || !isFiniteNumber(baseline.steps)) return null;
-
-        let lastSessionSteps = 0;
-        this.readings.steps = Math.max(0, baseline.steps);
+    await this.attach(generation, () => Accelerometer.isAvailableAsync(), () => {
+      Accelerometer.setUpdateInterval(100);
+      return Accelerometer.addListener((sample) => {
+        const value = toVector(sample);
+        if (!value || !this.isCurrent(generation)) return;
+        this.readings.accelerometer = value;
+        this.readings.lastMotionTs = Date.now();
         this.notify(generation);
-        return Pedometer.watchStepCount((sample) => {
-          if (!this.isCurrent(generation) || !isFiniteNumber(sample?.steps)) return;
-          const sessionSteps = Math.max(0, sample.steps);
-          if (sessionSteps < lastSessionSteps) return;
-          lastSessionSteps = sessionSteps;
-          this.readings.steps = Math.max(0, baseline.steps) + sessionSteps;
-          this.notify(generation);
-        });
-      },
-    );
+      });
+    });
+
+    await this.attach(generation, () => Gyroscope.isAvailableAsync(), () => {
+      Gyroscope.setUpdateInterval(150);
+      return Gyroscope.addListener((sample) => {
+        const value = toVector(sample);
+        if (!value || !this.isCurrent(generation)) return;
+        this.readings.gyroscope = value;
+        this.notify(generation);
+      });
+    });
+
+    await this.attach(generation, () => Magnetometer.isAvailableAsync(), () => {
+      Magnetometer.setUpdateInterval(200);
+      return Magnetometer.addListener((sample) => {
+        const value = toVector(sample);
+        if (!value || !this.isCurrent(generation)) return;
+        this.readings.magnetometer = value;
+        this.notify(generation);
+      });
+    });
+
+    await this.attach(generation, () => LightSensor.isAvailableAsync(), () => {
+      LightSensor.setUpdateInterval(1000);
+      return LightSensor.addListener((sample) => {
+        const value = (sample as { illuminance?: unknown } | null)?.illuminance;
+        if (!isFiniteNumber(value) || value < 0 || !this.isCurrent(generation)) return;
+        this.readings.lightLevel = value;
+        this.notify(generation);
+      });
+    });
+
+    await this.attach(generation, () => Barometer.isAvailableAsync(), () => {
+      Barometer.setUpdateInterval(1000);
+      return Barometer.addListener((sample) => {
+        const value = (sample as { pressure?: unknown } | null)?.pressure;
+        if (!isFiniteNumber(value) || value <= 0 || !this.isCurrent(generation)) return;
+        this.readings.pressure = value;
+        this.notify(generation);
+      });
+    });
+
+    await this.attach(generation, async () => true, async () => {
+      const [level, state] = await Promise.all([
+        Battery.getBatteryLevelAsync(),
+        Battery.getBatteryStateAsync(),
+      ]);
+      if (!this.isCurrent(generation)) return null;
+      this.readings.batteryLevel = isFiniteNumber(level) && level >= 0 && level <= 1 ? level : null;
+      this.readings.isCharging = state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL;
+      this.notify(generation);
+
+      const levelSubscription = Battery.addBatteryLevelListener(({ batteryLevel }) => {
+        if (!this.isCurrent(generation)) return;
+        this.readings.batteryLevel = isFiniteNumber(batteryLevel) && batteryLevel >= 0 && batteryLevel <= 1
+          ? batteryLevel : null;
+        this.notify(generation);
+      });
+      const stateSubscription = Battery.addBatteryStateListener(({ batteryState }) => {
+        if (!this.isCurrent(generation)) return;
+        this.readings.isCharging = batteryState === Battery.BatteryState.CHARGING || batteryState === Battery.BatteryState.FULL;
+        this.notify(generation);
+      });
+      return {
+        remove: () => {
+          levelSubscription.remove();
+          stateSubscription.remove();
+        },
+      };
+    });
+
+    await this.attach(generation, () => Pedometer.isAvailableAsync(), async () => {
+      const now = new Date();
+      const dayStart = new Date(now);
+      dayStart.setHours(0, 0, 0, 0);
+      const baseline = await Pedometer.getStepCountAsync(dayStart, now);
+      if (!this.isCurrent(generation) || !baseline || !isFiniteNumber(baseline.steps)) return null;
+
+      let lastSessionSteps = 0;
+      this.readings.steps = Math.max(0, baseline.steps);
+      this.notify(generation);
+      return Pedometer.watchStepCount((sample) => {
+        if (!this.isCurrent(generation) || !isFiniteNumber(sample?.steps)) return;
+        const sessionSteps = Math.max(0, sample.steps);
+        if (sessionSteps < lastSessionSteps) return;
+        lastSessionSteps = sessionSteps;
+        this.readings.steps = Math.max(0, baseline.steps) + sessionSteps;
+        this.notify(generation);
+      });
+    });
   }
 
   stop(): void {
@@ -239,11 +238,7 @@ class SensorCollector {
     const subscriptions = this.subscriptions;
     this.subscriptions = [];
     for (const subscription of subscriptions) {
-      try {
-        subscription.remove();
-      } catch {
-        // Continue removing remaining hardware subscriptions.
-      }
+      try { subscription.remove(); } catch { /* Continue cleanup. */ }
     }
   }
 }
