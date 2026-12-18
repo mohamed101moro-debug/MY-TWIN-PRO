@@ -2,10 +2,11 @@
 Graph Routes - تحليل الرسم البياني للذاكرة
 ===========================================
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from typing import Dict, Any
 
-router = APIRouter(prefix="/api/graph", tags=["graph"])
+router = APIRouter(prefix="/api/graph", tags=["graph"], dependencies=[Depends(enforce_user_scope)])
 
 @router.post("/mine-patterns")
 async def mine_patterns(user_id: str = Query(...)) -> Dict[str, Any]:
