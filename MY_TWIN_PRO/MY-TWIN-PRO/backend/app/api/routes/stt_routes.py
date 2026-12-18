@@ -40,9 +40,11 @@ async def transcribe_audio(request: STTRequest, tier: str = Depends(get_user_tie
         if text:
             return {"text": text, "language": request.language, "status": "success", "engine": "cloud", "polished": tier in PAID_TIERS}
         return {"text": "", "language": request.language, "status": "empty"}
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"STT failed: {e}")
-        raise HTTPException(500, f"STT failed: {str(e)}")
+        logger.error("STT failed (%s)", type(e).__name__)
+        raise HTTPException(500, "STT_FAILED") from e
 @router.get("/health")
 async def health():
     return {"groq": bool(os.getenv("GROQ_API_KEY") or os.getenv("GROQ_API_KEY_2")), "gemini": bool(os.getenv("GEMINI_API_KEY")), "elevenlabs": bool(os.getenv("ELEVENLABS_API_KEY"))}
