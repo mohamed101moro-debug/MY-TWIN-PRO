@@ -3,10 +3,11 @@ Relationship Economy Routes v1.0 – API لاقتصاد العلاقة
 ===========================================================
 - GET /api/relationship/economy → ثقة، حميمية، احترام، صحة العلاقة
 """
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from app.twin_state.relationship_economy import relationship_economy
 
-router = APIRouter(prefix="/api/relationship", tags=["relationship_economy"])
+router = APIRouter(prefix="/api/relationship", tags=["relationship_economy"], dependencies=[Depends(enforce_user_scope)])
 
 @router.get("/economy")
 async def get_relationship_economy(user_id: str = Query(...)):
