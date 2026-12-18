@@ -1,6 +1,6 @@
 """Mandatory policy and approval gate before tool side effects."""
 import logging
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict
 
 from app.features.tools.execution_policy import execution_policy
 from app.features.tools.approval_service import approval_service, ApprovalStoreUnavailable
@@ -16,6 +16,8 @@ class ExecutionGateway:
     ) -> Any:
         from app.features.tools.tool_registry import ToolRegistry
 
+        if not user_id or not isinstance(message, str) or len(message) > 12000:
+            return {"status": "denied", "reason": "invalid_execution_context"}
         metadata = ToolRegistry.get_metadata(tool_name)
         decision = execution_policy.evaluate(tool_name, metadata, tier)
         if decision["decision"] == "deny":
@@ -30,7 +32,7 @@ class ExecutionGateway:
                     summary=summary,
                     payload={"message": message, "tier": tier},
                 )
-            except (ApprovalStoreUnavailable, Exception) as exc:
+            except Exception as exc:
                 logger.warning("Sensitive action blocked because approval persistence failed (%s)", type(exc).__name__)
                 return {"status": "blocked", "reason": "approval_store_unavailable"}
             return {
@@ -51,6 +53,12 @@ class ExecutionGateway:
             return {"status": "approval_pending"}
         if record.get("status") != "approved":
             return {"status": record.get("status", "not_executable")}
+
+        from datetime import datetime, timezone
+        expires_at = datetime.fromisoformat(record["expires_at"].replace("Z", "+00:00"))
+        if expires_at <= datetime.now(timezone.utc):
+            await approval_service.expire(approval_id, user_id)
+            return {"status": "expired"}
 
         claimed = await approval_service.claim(approval_id, user_id)
         if not claimed:
@@ -76,7 +84,8 @@ class ExecutionGateway:
                 await approval_service.fail(approval_id, user_id, "tool_execution_failed")
                 return {"status": "failed", "reason": "tool_execution_failed"}
             summary = str(result) if not isinstance(result, dict) else str(result.get("status", "completed"))
-            await approval_service.complete(approval_id, user_id, summary)
+            if not await approval_service.complete(approval_id, user_id, summary):
+                return {"status": "executed_audit_pending", "result": result}
             return {"status": "executed", "result": result}
         except Exception as exc:
             await approval_service.fail(approval_id, user_id, type(exc).__name__)
