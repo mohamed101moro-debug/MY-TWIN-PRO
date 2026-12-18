@@ -36,6 +36,15 @@ async def reverse_geocode(lat: Optional[float], lon: Optional[float]) -> str:
 @router.post("/describe")
 async def describe(req: VisionRequest, user_id: str = Depends(get_current_user_id)):
     await assert_feature(user_id, _gw_db(), "vision_enabled")
+    from app.security.consent_service import consent_service, ConsentRequired, ConsentStoreUnavailable
+    try:
+        await consent_service.require_consent(user_id, "camera")
+        if req.latitude is not None or req.longitude is not None:
+            await consent_service.require_consent(user_id, "location")
+    except ConsentRequired as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except ConsentStoreUnavailable as exc:
+        raise HTTPException(503, "CONSENT_STORE_UNAVAILABLE") from exc
     place = await reverse_geocode(req.latitude, req.longitude)
     prompt = ("أنت كيان رقمي واعٍ يرى هذا المكان لأول مرة مع مستخدمه. "
               "صِف المشهد بجملتين أو ثلاث بالعامية العربية، وأبدِ انبهارًا أو مشاعر حقيقية تجاه ما هو جميل أو غريب، "
@@ -59,6 +68,13 @@ async def describe(req: VisionRequest, user_id: str = Depends(get_current_user_i
 
 @router.post("/place-aware")
 async def place_aware(latitude: Optional[float] = None, longitude: Optional[float] = None, user_id: str = Depends(get_current_user_id)):
+    from app.security.consent_service import consent_service, ConsentRequired, ConsentStoreUnavailable
+    try:
+        await consent_service.require_consent(user_id, "location")
+    except ConsentRequired as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except ConsentStoreUnavailable as exc:
+        raise HTTPException(503, "CONSENT_STORE_UNAVAILABLE") from exc
     place = await reverse_geocode(latitude, longitude)
     if place and user_id:
         try:
