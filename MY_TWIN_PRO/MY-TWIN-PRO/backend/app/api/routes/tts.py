@@ -8,12 +8,13 @@ import base64
 import tempfile
 import os
 import asyncio
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.auth import get_current_user_id
 from pydantic import BaseModel, Field
 from typing import Optional, Dict
 
 logger = logging.getLogger("tts_route")
-router = APIRouter(prefix="/api/tts-legacy", tags=["tts"])
+router = APIRouter(prefix="/api/tts-legacy", tags=["tts"], dependencies=[Depends(get_current_user_id)])
 
 # ============================================================
 # Voice Mapping
