@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes import challenge_routes
+from app.api.dependencies.auth import get_current_user_id
 
 
 @pytest.fixture
@@ -17,6 +18,7 @@ def client(monkeypatch):
 
     monkeypatch.setattr(challenge_routes, "_daily", deterministic_daily)
     app = FastAPI()
+    app.dependency_overrides[get_current_user_id] = lambda: "test"
     app.include_router(challenge_routes.router)
     return TestClient(app)
 
