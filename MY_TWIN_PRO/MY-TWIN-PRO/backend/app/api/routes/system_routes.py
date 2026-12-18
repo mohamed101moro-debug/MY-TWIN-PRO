@@ -1,6 +1,7 @@
 """System Routes — نقطة الـ Cron للتوطيد."""
 import os, logging
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Depends
+from app.api.dependencies.auth import get_current_user_id
 logger = logging.getLogger("system_routes")
 router = APIRouter(prefix="/api/system", tags=["system"])
 @router.post("/consolidate")
@@ -41,7 +42,7 @@ async def system_status():
     return out
 
 @router.get("/snapshot")
-async def user_snapshot(user_id: str = ""):
+async def user_snapshot(user_id: str = Depends(get_current_user_id)):
     out = {"ok": True, "state": None}
     if not user_id: return out
     try:
