@@ -2,7 +2,7 @@ jest.mock('expo-battery', () => {
   const levelListeners: Array<(event: any) => void> = [];
   const stateListeners: Array<(event: any) => void> = [];
   const BatteryState = { UNKNOWN: 0, UNPLUGGED: 1, CHARGING: 2, FULL: 3 };
-  const subscription = (listeners: Array<(event: any) => void>, callback: (event: any) => void) => {
+  const makeSubscription = (listeners: Array<(event: any) => void>, callback: (event: any) => void) => {
     listeners.push(callback);
     let active = true;
     return { remove: jest.fn(() => {
@@ -18,31 +18,9 @@ jest.mock('expo-battery', () => {
     stateListeners,
     getBatteryLevelAsync: jest.fn(async () => 0.73),
     getBatteryStateAsync: jest.fn(async () => BatteryState.CHARGING),
-    addBatteryLevelListener: jest.fn((callback: (event: any) => void) => subscription(levelListeners, callback)),
-    addBatteryStateListener: jest.fn((callback: (event: any) => void) => subscription(stateListeners, callback)),
+    addBatteryLevelListener: jest.fn((callback: (event: any) => void) => makeSubscription(levelListeners, callback)),
+    addBatteryStateListener: jest.fn((callback: (event: any) => void) => makeSubscription(stateListeners, callback)),
   };
-  it('projects battery fraction correctly and owns its timer through the authenticated lifecycle', async () => {
-    await presenceClient.start();
-    expect(stateBus.getState().batteryLevel).toBeCloseTo(0.73);
-    expect(stateBus.getState().isCharging).toBe(true);
-    presenceClient.stop();
-    expect(sensorCollector.isRunning).toBe(false);
-  });
-
-  it('does not create a projection timer when startup is stopped while awaiting a sensor', async () => {
-    let resolveAvailability!: (available: boolean) => void;
-    sensors.Accelerometer.isAvailableAsync.mockImplementationOnce(
-      () => new Promise<boolean>((resolve) => { resolveAvailability = resolve; }),
-    );
-    const intervalSpy = jest.spyOn(global, 'setInterval');
-    const startup = presenceClient.start();
-    presenceClient.stop();
-    resolveAvailability(true);
-    await startup;
-    expect(intervalSpy).not.toHaveBeenCalled();
-    intervalSpy.mockRestore();
-  });
-
 });
 
 jest.mock('expo-sensors', () => {
@@ -87,7 +65,6 @@ jest.mock('expo-sensors', () => {
       }),
     };
   });
-
   return { Accelerometer, Gyroscope, Magnetometer, LightSensor, Barometer, Pedometer };
 });
 
@@ -138,7 +115,6 @@ describe('MyTwin shared sensor runtime', () => {
   it('routes all supported readings into the existing presence engine and removes subscriptions', async () => {
     const listener = jest.fn();
     const unsubscribe = sensorCollector.subscribe(listener);
-
     await Promise.all([sensorBridge.start(), sensorBridge.start()]);
 
     expect(sensorCollector.isRunning).toBe(true);
@@ -180,23 +156,20 @@ describe('MyTwin shared sensor runtime', () => {
     sensors.Accelerometer.isAvailableAsync.mockImplementationOnce(
       () => new Promise<boolean>((resolve) => { resolveAvailability = resolve; }),
     );
-
     const startup = sensorCollector.start();
     sensorCollector.stop();
     resolveAvailability(true);
     await startup;
-
     expect(sensors.Accelerometer.addListener).not.toHaveBeenCalled();
     expect(sensorCollector.isRunning).toBe(false);
   });
 
-  it('isolates invalid sensor samples and does not infer weather or night from raw pressure/light', async () => {
+  it('isolates invalid samples and does not infer weather or night from raw pressure/light', async () => {
     await sensorBridge.start();
     sensors.Accelerometer.emit({ x: Number.NaN, y: 1, z: 2 });
     sensors.Magnetometer.emit({ x: 1, y: Number.POSITIVE_INFINITY, z: 2 });
     sensors.LightSensor.emit({ illuminance: -10 });
     sensors.Barometer.emit({ pressure: 0 });
-
     const snapshot = devicePresenceEngine.getSensors();
     expect(snapshot.accelerometer).toBeNull();
     expect(snapshot.magnetometer).toBeNull();
@@ -218,5 +191,27 @@ describe('MyTwin shared sensor runtime', () => {
     const snapshot = engine.getSensors();
     snapshot.magnetometer!.x = 99;
     expect(engine.getSensors().magnetometer).toEqual({ x: 1, y: 2, z: 3 });
+  });
+
+  it('projects battery fraction correctly and owns its timer through the authenticated lifecycle', async () => {
+    await presenceClient.start();
+    expect(stateBus.getState().batteryLevel).toBeCloseTo(0.73);
+    expect(stateBus.getState().isCharging).toBe(true);
+    presenceClient.stop();
+    expect(sensorCollector.isRunning).toBe(false);
+  });
+
+  it('does not create a projection timer when startup is stopped while awaiting a sensor', async () => {
+    let resolveAvailability!: (available: boolean) => void;
+    sensors.Accelerometer.isAvailableAsync.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => { resolveAvailability = resolve; }),
+    );
+    const intervalSpy = jest.spyOn(global, 'setInterval');
+    const startup = presenceClient.start();
+    presenceClient.stop();
+    resolveAvailability(true);
+    await startup;
+    expect(intervalSpy).not.toHaveBeenCalled();
+    intervalSpy.mockRestore();
   });
 });
