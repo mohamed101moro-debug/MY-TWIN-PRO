@@ -1,122 +1,250 @@
-import { Accelerometer, Gyroscope, LightSensor, Barometer, Magnetometer, Pedometer } from 'expo-sensors';
+import {
+  Accelerometer,
+  Barometer,
+  Gyroscope,
+  LightSensor,
+  Magnetometer,
+  Pedometer,
+} from 'expo-sensors';
+
+export interface SensorVector {
+  x: number;
+  y: number;
+  z: number;
+}
+
 /**
- * SensorCollector v2.0 — جامع الحساسات المُدار (إصلاح تسريب الإنتاج)
- * ==================================================================
- * المشكلة التاريخية (ملاحظة #5): addListener بدون حفظ الـ subscriptions
- * ⇒ مع إعادة التشغيل تتراكم listeners مكررة وتسرب موارد.
- * الحل الجذري:
- * - كل اشتراك يُدفع في this.subs ويُزال في stop() دائمًا (remove() آمن).
- * - كل حساس محروس بـ isAvailableAsync ⇒ جهاز بلا حساس ≠ كراش.
- * - فواصل تحديث مضبوطة (بطارية): حركة 100ms / ضوء 1s / ضغط 1s / خطوات 5s.
- * - عقد ثابت للمستهلكين: getReadings()/subscribe()/start()/stop()
- *   (DevicePresenceEngine يقرأ lightLevel/accelerometer/pressure/steps…).
+ * Stable sensor contract shared by the presence and perception layers.
+ * steps is the local-calendar-day total when the platform can provide it.
+ * Audio capture is deliberately excluded; it requires a separate consent flow.
  */
 export interface SensorReadings {
-  accelerometer: { x: number; y: number; z: number } | null;
-  gyroscope: { x: number; y: number; z: number } | null;
-  magnetometer: { x: number; y: number; z: number } | null;
-  lightLevel: number | null;   // lux (illuminance)
-  pressure: number | null;     // hPa
-  steps: number | null;        // تراكمي
+  accelerometer: SensorVector | null;
+  gyroscope: SensorVector | null;
+  magnetometer: SensorVector | null;
+  lightLevel: number | null;
+  pressure: number | null;
+  steps: number | null;
   lastMotionTs: number;
 }
-type Sub = { remove?: () => void };
+
+type SensorSubscription = { remove: () => void };
+type SensorListener = (readings: Readonly<SensorReadings>) => void;
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+const toVector = (value: unknown): SensorVector | null => {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Record<string, unknown>;
+  if (
+    !isFiniteNumber(candidate.x) ||
+    !isFiniteNumber(candidate.y) ||
+    !isFiniteNumber(candidate.z)
+  ) return null;
+  return { x: candidate.x, y: candidate.y, z: candidate.z };
+};
 
 class SensorCollector {
-  private subs: Sub[] = [];
+  private subscriptions: SensorSubscription[] = [];
+  private listeners = new Set<SensorListener>();
   private running = false;
-  private listeners = new Set<(r: SensorReadings) => void>();
+  private generation = 0;
+  private startPromise: Promise<void> | null = null;
   private readings: SensorReadings = {
-    accelerometer: null, gyroscope: null, magnetometer: null,
-    lightLevel: null, pressure: null, steps: null, lastMotionTs: 0,
+    accelerometer: null,
+    gyroscope: null,
+    magnetometer: null,
+    lightLevel: null,
+    pressure: null,
+    steps: null,
+    lastMotionTs: 0,
   };
 
-  get isRunning(): boolean { return this.running; }
-  getReadings(): SensorReadings { return { ...this.readings }; }
-  subscribe(fn: (r: SensorReadings) => void): () => void {
-    this.listeners.add(fn);
-    return () => { this.listeners.delete(fn); };
+  get isRunning(): boolean {
+    return this.running;
   }
-  private notify(): void {
-    const snap = this.getReadings();
-    this.listeners.forEach((l) => { try { l(snap); } catch {} });
+
+  getReadings(): SensorReadings {
+    return {
+      ...this.readings,
+      accelerometer: this.readings.accelerometer ? { ...this.readings.accelerometer } : null,
+      gyroscope: this.readings.gyroscope ? { ...this.readings.gyroscope } : null,
+      magnetometer: this.readings.magnetometer ? { ...this.readings.magnetometer } : null,
+    };
+  }
+
+  subscribe(listener: SensorListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private isCurrent(generation: number): boolean {
+    return this.running && this.generation === generation;
+  }
+
+  private notify(generation: number): void {
+    if (!this.isCurrent(generation)) return;
+    const snapshot = this.getReadings();
+    for (const listener of this.listeners) {
+      try {
+        listener(snapshot);
+      } catch {
+        // An individual consumer must not interrupt sensor collection.
+      }
+    }
+  }
+
+  private async attach(
+    generation: number,
+    isAvailable: () => Promise<boolean>,
+    createSubscription: () => SensorSubscription | null | Promise<SensorSubscription | null>,
+  ): Promise<void> {
+    try {
+      if (!this.isCurrent(generation) || !(await isAvailable()) || !this.isCurrent(generation)) return;
+      const subscription = await createSubscription();
+      if (!subscription) return;
+      if (!this.isCurrent(generation)) {
+        subscription.remove();
+        return;
+      }
+      this.subscriptions.push(subscription);
+    } catch {
+      // Hardware capability and permission differences are non-fatal per sensor.
+    }
   }
 
   async start(): Promise<void> {
+    if (this.startPromise) {
+      await this.startPromise;
+      if (!this.running) return this.start();
+      return;
+    }
     if (this.running) return;
-    this.running = true;
-    const attach = async (
-      isAvail: () => Promise<boolean>,
-      wire: () => Sub | null
-    ) => {
-      try {
-        if (await isAvail()) {
-          const s = wire();
-          if (s) this.subs.push(s); // ← يُحفظ دائمًا ⇒ يُزال دائمًا
-        }
-      } catch {}
-    };
 
-    await attach(
+    this.running = true;
+    const generation = ++this.generation;
+    const pending = this.startSensors(generation)
+      .catch((error) => {
+        if (this.generation === generation) this.stop();
+        throw error;
+      })
+      .finally(() => {
+        if (this.startPromise === pending) this.startPromise = null;
+      });
+    this.startPromise = pending;
+    return pending;
+  }
+
+  private async startSensors(generation: number): Promise<void> {
+    await this.attach(
+      generation,
       () => Accelerometer.isAvailableAsync(),
       () => {
         Accelerometer.setUpdateInterval(100);
-        return Accelerometer.addListener((d) => {
-          this.readings.accelerometer = d;
+        return Accelerometer.addListener((sample) => {
+          const value = toVector(sample);
+          if (!value || !this.isCurrent(generation)) return;
+          this.readings.accelerometer = value;
           this.readings.lastMotionTs = Date.now();
-          this.notify();
+          this.notify(generation);
         });
-      }
+      },
     );
-    await attach(
+
+    await this.attach(
+      generation,
       () => Gyroscope.isAvailableAsync(),
       () => {
         Gyroscope.setUpdateInterval(150);
-        return Gyroscope.addListener((d) => { this.readings.gyroscope = d; });
-      }
+        return Gyroscope.addListener((sample) => {
+          const value = toVector(sample);
+          if (!value || !this.isCurrent(generation)) return;
+          this.readings.gyroscope = value;
+          this.notify(generation);
+        });
+      },
     );
-    await attach(
+
+    await this.attach(
+      generation,
       () => Magnetometer.isAvailableAsync(),
       () => {
         Magnetometer.setUpdateInterval(200);
-        return Magnetometer.addListener((d) => { this.readings.magnetometer = d; });
-      }
+        return Magnetometer.addListener((sample) => {
+          const value = toVector(sample);
+          if (!value || !this.isCurrent(generation)) return;
+          this.readings.magnetometer = value;
+          this.notify(generation);
+        });
+      },
     );
-    await attach(
+
+    await this.attach(
+      generation,
       () => LightSensor.isAvailableAsync(),
       () => {
         LightSensor.setUpdateInterval(1000);
-        return LightSensor.addListener((d: any) => {
-          this.readings.lightLevel = typeof d?.illuminance === 'number' ? d.illuminance : null;
-          this.notify();
+        return LightSensor.addListener((sample) => {
+          const value = (sample as { illuminance?: unknown } | null)?.illuminance;
+          if (!isFiniteNumber(value) || value < 0 || !this.isCurrent(generation)) return;
+          this.readings.lightLevel = value;
+          this.notify(generation);
         });
-      }
+      },
     );
-    await attach(
+
+    await this.attach(
+      generation,
       () => Barometer.isAvailableAsync(),
       () => {
         Barometer.setUpdateInterval(1000);
-        return Barometer.addListener((d: any) => {
-          this.readings.pressure = typeof d?.pressure === 'number' ? d.pressure : null;
+        return Barometer.addListener((sample) => {
+          const value = (sample as { pressure?: unknown } | null)?.pressure;
+          if (!isFiniteNumber(value) || value <= 0 || !this.isCurrent(generation)) return;
+          this.readings.pressure = value;
+          this.notify(generation);
         });
-      }
+      },
     );
-    await attach(
+
+    await this.attach(
+      generation,
       () => Pedometer.isAvailableAsync(),
-      () => {
-        try { (Pedometer as any).setUpdateInterval?.(5000); } catch {}
-        const addL = (Pedometer as any).addListener; if (!addL) return null; return addL.call(Pedometer, (d: any) => {
-          if (typeof d?.steps === 'number') this.readings.steps = d.steps;
+      async () => {
+        const now = new Date();
+        const dayStart = new Date(now);
+        dayStart.setHours(0, 0, 0, 0);
+        const baseline = await Pedometer.getStepCountAsync(dayStart, now);
+        if (!this.isCurrent(generation) || !baseline || !isFiniteNumber(baseline.steps)) return null;
+
+        let lastSessionSteps = 0;
+        this.readings.steps = Math.max(0, baseline.steps);
+        this.notify(generation);
+        return Pedometer.watchStepCount((sample) => {
+          if (!this.isCurrent(generation) || !isFiniteNumber(sample?.steps)) return;
+          const sessionSteps = Math.max(0, sample.steps);
+          if (sessionSteps < lastSessionSteps) return;
+          lastSessionSteps = sessionSteps;
+          this.readings.steps = Math.max(0, baseline.steps) + sessionSteps;
+          this.notify(generation);
         });
-      }
+      },
     );
   }
 
-  /** إزالة كل الاشتراكات — لا تسريب ممكن بعد الآن */
   stop(): void {
     this.running = false;
-    this.subs.forEach((s) => { try { s?.remove?.(); } catch {} });
-    this.subs = [];
+    this.generation += 1;
+    const subscriptions = this.subscriptions;
+    this.subscriptions = [];
+    for (const subscription of subscriptions) {
+      try {
+        subscription.remove();
+      } catch {
+        // Continue removing remaining hardware subscriptions.
+      }
+    }
   }
 }
 
