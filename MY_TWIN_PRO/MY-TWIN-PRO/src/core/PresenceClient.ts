@@ -17,14 +17,38 @@ const clamp01 = (n: unknown, fallback = 0) => {
 class PresenceClient {
   private projectionTimer: ReturnType<typeof setInterval> | null = null;
   private active = false;
+  private generation = 0;
+  private startPromise: Promise<void> | null = null;
   private lastPresentTs = 0;
 
   async start(): Promise<void> {
+    if (this.startPromise) {
+      await this.startPromise;
+      if (!this.active) return this.start();
+      return;
+    }
     if (this.active) return;
+
     this.active = true;
-    await sensorBridge.start();
-    this.projectNow();
-    this.projectionTimer = setInterval(() => this.projectNow(), 250);
+    const generation = ++this.generation;
+    const pending = (async () => {
+      try {
+        await sensorBridge.start();
+        if (!this.active || this.generation !== generation) {
+          sensorBridge.stop();
+          return;
+        }
+        this.projectNow();
+        this.projectionTimer = setInterval(() => this.projectNow(), 250);
+      } catch (error) {
+        if (this.generation === generation) this.active = false;
+        throw error;
+      }
+    })().finally(() => {
+      if (this.startPromise === pending) this.startPromise = null;
+    });
+    this.startPromise = pending;
+    return pending;
   }
 
   private projectNow(): void {
@@ -35,7 +59,9 @@ class PresenceClient {
     const magnitude = acc ? Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z) : 1;
     const present = Boolean(sensors.faceDetected);
     if (present) this.lastPresentTs = Date.now();
-    const battery = clamp01(sensors.deviceBattery, Number(current.batteryLevel ?? 1));
+    const battery = sensors.deviceBattery == null
+      ? clamp01(current.batteryLevel, 1)
+      : clamp01(sensors.deviceBattery / 100, Number(current.batteryLevel ?? 1));
 
     stateBus.patch({
       movement: clamp01(Math.abs(magnitude - 1) * 2.2, Number(current.movement ?? 0)),
@@ -53,6 +79,7 @@ class PresenceClient {
 
   stop(): void {
     this.active = false;
+    this.generation += 1;
     if (this.projectionTimer) clearInterval(this.projectionTimer);
     this.projectionTimer = null;
     sensorBridge.stop();
