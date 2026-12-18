@@ -7,11 +7,12 @@ Reports API v2.0 – تقارير MyTwin المتكاملة
 - تكامل كامل مع TCMA
 """
 import logging
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from typing import Dict, Any
 
 logger = logging.getLogger("reports_routes")
-router = APIRouter(prefix="/api/reports", tags=["reports"])
+router = APIRouter(prefix="/api/reports", tags=["reports"], dependencies=[Depends(enforce_user_scope)])
 
 @router.get("/weekly")
 async def get_weekly_report(user_id: str = Query(...)) -> Dict[str, Any]:
