@@ -1,0 +1,114 @@
+"""Subscription expiry and purchase replay regression tests."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from app.api.routes import billing
+from app.domain.billing import subscription_service
+
+
+class FakeQuery:
+    def __init__(self, data=None, filters=None, table_name=""):
+        self.data = data
+        self.filters = filters or []
+        self.table_name = table_name
+        self.update_values = None
+
+    def select(self, *_args, **_kwargs): return self
+    def eq(self, key, value):
+        self.filters.append((key, value))
+        return self
+    def gt(self, key, value):
+        self.filters.append((key, value))
+        return self
+    def order(self, *_args, **_kwargs): return self
+    def limit(self, *_args, **_kwargs): return self
+    def single(self): return self
+    def update(self, values):
+        self.update_values = values
+        return self
+    def execute(self):
+        if self.update_values is not None:
+            return SimpleNamespace(data=[{"id": "user-a"}])
+        return SimpleNamespace(data=self.data)
+
+
+class FakeDB:
+    def __init__(self, query_factory):
+        self.query_factory = query_factory
+        self.calls = []
+    def table(self, name):
+        self.calls.append(name)
+        return self.query_factory(name)
+
+
+@pytest.mark.asyncio
+async def test_expired_paid_subscription_effectively_becomes_free(monkeypatch):
+    expired = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    db = FakeDB(lambda name: FakeQuery(
+        data={"tier": "premium", "subscription_expires": expired, "subscription_id": "sub-1"},
+        table_name=name,
+    ))
+    monkeypatch.setattr(subscription_service, "get_db", lambda: db)
+    result = await subscription_service.get_user_subscription("user-a")
+    assert result["tier"] == "free"
+    assert result["stored_tier"] == "premium"
+    assert result["is_active"] is False
+    assert "profiles" in db.calls
+
+
+@pytest.mark.asyncio
+async def test_expired_cache_cannot_override_effective_free_tier(monkeypatch):
+    from app.api.dependencies import auth
+    async def expired_subscription(user_id):
+        return {"tier": "free", "is_active": False}
+    monkeypatch.setattr(subscription_service, "get_user_subscription", expired_subscription)
+    monkeypatch.setattr(auth, "CACHE_AVAILABLE", False)
+    assert await auth.get_user_tier("user-a") == "free"
+
+
+@pytest.mark.asyncio
+async def test_verified_purchase_token_replay_does_not_extend_subscription(monkeypatch):
+    from app.domain.billing import play_verifier
+    expiry = (datetime.now(timezone.utc) + timedelta(days=12)).isoformat()
+    db = FakeDB(lambda name: FakeQuery(
+        data=[{
+            "id": "purchase-1",
+            "user_id": "user-a",
+            "tier": "plus",
+            "expires_at": expiry,
+            "verification_status": "verified",
+        }],
+        table_name=name,
+    ))
+    monkeypatch.setattr(billing, "get_db", lambda: db)
+    monkeypatch.setattr(play_verifier, "verify_subscription", AsyncMock(return_value=True))
+    upgrade = AsyncMock(return_value=True)
+    monkeypatch.setattr(subscription_service, "upgrade_subscription", upgrade)
+    result = await billing.verify_purchase(
+        billing.PurchaseRequest(product_id="mytwin_plus_monthly", purchase_token="purchase-token-123"),
+        user_id="user-a",
+    )
+    assert result["already_processed"] is True
+    assert result["expires_at"] == expiry
+    upgrade.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_restore_uses_original_expiry_without_extending(monkeypatch):
+    expiry = (datetime.now(timezone.utc) + timedelta(days=9)).isoformat()
+    db = FakeDB(lambda name: FakeQuery(
+        data=[{"tier": "plus", "expires_at": expiry, "product_id": "mytwin_plus_monthly"}]
+        if name == "purchase_history" else [{"id": "user-a"}],
+        table_name=name,
+    ))
+    monkeypatch.setattr(billing, "get_db", lambda: db)
+    upgrade = AsyncMock(return_value=True)
+    monkeypatch.setattr(subscription_service, "upgrade_subscription", upgrade)
+    result = await billing.restore_purchases("user-a")
+    assert result["success"] is True
+    assert result["expires_at"] == expiry
+    assert "without extending" in result["message"]
+    upgrade.assert_not_awaited()
