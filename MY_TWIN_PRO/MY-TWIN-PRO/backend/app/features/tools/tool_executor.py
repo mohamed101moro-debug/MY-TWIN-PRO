@@ -4,11 +4,35 @@ import hashlib
 import inspect
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("tool_executor")
 _cache: Dict[str, Dict[str, Any]] = {}
 CACHE_TTL_SECONDS = 300
+MAX_CACHE_ENTRIES = 2048
+
+
+def _cache_get(key: str) -> Tuple[bool, Any]:
+    entry = _cache.get(key)
+    if entry is None:
+        return False, None
+    if time.monotonic() - entry["time"] >= CACHE_TTL_SECONDS:
+        _cache.pop(key, None)
+        return False, None
+    return True, entry["result"]
+
+
+def _cache_set(key: str, result: Any) -> None:
+    now = time.monotonic()
+    expired = [
+        cache_key for cache_key, entry in _cache.items()
+        if now - entry["time"] >= CACHE_TTL_SECONDS
+    ]
+    for cache_key in expired:
+        _cache.pop(cache_key, None)
+    while len(_cache) >= MAX_CACHE_ENTRIES and key not in _cache:
+        _cache.pop(next(iter(_cache)))
+    _cache[key] = {"result": result, "time": now}
 
 
 class ToolExecutor:
@@ -36,11 +60,19 @@ class ToolExecutor:
             logger.warning("Registered tool function not found: %s", tool_name)
             return None
 
-        cache_material = "\0".join((user_id, tool_name, tier, message))
+        # The tool registry is authoritative for side-effect classification.
+        # Unknown tools default to non-cacheable: a cache hit must never skip an action.
+        metadata = ToolRegistry.get_metadata(tool_name)
+        if not metadata:
+            metadata = CapabilityRegistry.get_metadata(tool_name)
+        cacheable = metadata.get("side_effects") is False and metadata.get("cacheable", True) is True
+
+        cache_material = "\\0".join((user_id, tool_name, tier, message))
         cache_key = hashlib.sha256(cache_material.encode("utf-8")).hexdigest()
-        cached = _cache.get(cache_key)
-        if cached and time.monotonic() - cached["time"] < CACHE_TTL_SECONDS:
-            return cached["result"]
+        if cacheable:
+            found, cached_result = _cache_get(cache_key)
+            if found:
+                return cached_result
 
         started = time.monotonic()
         try:
@@ -49,7 +81,8 @@ class ToolExecutor:
             if result is None:
                 CapabilityRegistry.update_health(tool_name, (time.monotonic() - started) * 1000, False)
                 return None
-            _cache[cache_key] = {"result": result, "time": time.monotonic()}
+            if cacheable:
+                _cache_set(cache_key, result)
             await self._save_to_history(user_id, tool_name, str(result)[:500])
             elapsed = (time.monotonic() - started) * 1000
             CapabilityRegistry.update_health(tool_name, elapsed, True)
