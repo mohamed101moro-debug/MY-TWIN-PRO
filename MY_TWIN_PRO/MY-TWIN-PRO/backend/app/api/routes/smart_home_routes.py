@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 
-router = APIRouter(prefix="/api/smart-home", tags=["smart-home"])
+router = APIRouter(prefix="/api/smart-home", tags=["smart-home"], dependencies=[Depends(enforce_user_scope)])
 
 class CommandRequest(BaseModel):
     user_id: str; command: str; lang: str = "ar"
