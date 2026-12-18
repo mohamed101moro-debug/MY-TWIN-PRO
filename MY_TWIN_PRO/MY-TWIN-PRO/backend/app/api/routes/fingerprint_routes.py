@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 
-router = APIRouter(prefix="/api/fingerprint", tags=["fingerprint"])
+router = APIRouter(prefix="/api/fingerprint", tags=["fingerprint"], dependencies=[Depends(enforce_user_scope)])
 
 @router.post("/generate")
 async def generate(user_id: str = Query(...), lang: str = "ar"):
