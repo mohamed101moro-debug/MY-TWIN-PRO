@@ -1,10 +1,11 @@
 """
 Consciousness Routes v3.0 – عرض بيانات الوعي والمحركات كاملة
 """
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from typing import Dict, Any
 
-router = APIRouter(prefix="/api/consciousness", tags=["consciousness"])
+router = APIRouter(prefix="/api/consciousness", tags=["consciousness"], dependencies=[Depends(enforce_user_scope)])
 
 @router.get("/status")
 async def consciousness_status(
