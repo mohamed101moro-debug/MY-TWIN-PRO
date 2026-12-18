@@ -70,7 +70,7 @@ class LLMCouncil:
         if use_cache:
             try:
                 from app.infrastructure.cache.cache_service import get_cached_response
-                cached = get_cached_response(message[:200], "twin", "ar")
+                cached = get_cached_response(message[:200], "twin", "ar", user_id=user_id)
                 if cached:
                     logger.info("⚡ مجلس: استُخدم الكاش")
                     return cached, "cache"
@@ -83,7 +83,7 @@ class LLMCouncil:
         if complexity == "simple":
             self.daily_simple += 1
             reply, prov = await self._route(prompt, task, user_id)
-            self._cache_response(message, reply)
+            self._cache_response(message, reply, user_id)
             return reply, prov
         
         # ========== متوسط: توليد ← تحسين ==========
@@ -155,11 +155,13 @@ class LLMCouncil:
         except Exception:
             return "أنا هنا معك 💜", "fallback"
 
-    def _cache_response(self, message: str, reply: str) -> None:
-        """تخزين الرد في الكاش"""
+    def _cache_response(self, message: str, reply: str, user_id: Optional[str]) -> None:
+        """Store private conversation responses only inside the owning user's cache namespace."""
+        if not user_id:
+            return
         try:
             from app.infrastructure.cache.cache_service import set_cached_response
-            set_cached_response(message[:200], "twin", "ar", reply[:500], ttl=3600)
+            set_cached_response(message[:200], "twin", "ar", reply, ttl=3600, user_id=user_id)
         except Exception:
             pass
 
