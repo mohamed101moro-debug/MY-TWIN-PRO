@@ -39,8 +39,25 @@ async def approve_action(
         )
     except ApprovalStoreUnavailable as exc:
         raise HTTPException(status_code=503, detail="approval_store_unavailable") from exc
-    if result.get("status") in {"failed", "denied"}:
+    if result.get("status") == "executed":
+        from app.features.tools.task_runtime import task_runtime
+        await task_runtime.resolve_approval(
+            user_id, approval_id, True, output=result.get("result"),
+        )
+    elif result.get("status") in {"failed", "denied", "not_found", "expired"}:
+        from app.features.tools.task_runtime import task_runtime
+        await task_runtime.resolve_approval(
+            user_id, approval_id, False, output=result,
+            error_code=str(result.get("reason") or result.get("status") or "approval_failed"),
+        )
         raise HTTPException(status_code=409, detail=result)
+    elif result.get("status") == "executed_audit_pending":
+        from app.features.tools.task_runtime import task_runtime
+        await task_runtime.resolve_approval(
+            user_id, approval_id, False, output={"status": "executed_audit_pending"},
+            error_code="approval_audit_pending_no_retry",
+        )
+        raise HTTPException(status_code=503, detail=result)
     return result
 
 
@@ -52,4 +69,9 @@ async def deny_action(approval_id: str, user_id: str = Depends(get_current_user_
         raise HTTPException(status_code=503, detail="approval_store_unavailable") from exc
     if not denied:
         raise HTTPException(status_code=409, detail="approval_not_pending_or_expired")
+    from app.features.tools.task_runtime import task_runtime
+    await task_runtime.resolve_approval(
+        user_id, approval_id, False,
+        output={"status": "denied"}, error_code="approval_denied",
+    )
     return {"status": "denied", "approval_id": approval_id}
