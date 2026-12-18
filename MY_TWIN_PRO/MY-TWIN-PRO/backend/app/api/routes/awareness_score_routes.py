@@ -2,7 +2,8 @@
 Awareness Score Routes – API للاستعلام عن درجة الوعي
 =======================================================
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel, Field
 from typing import Optional
 from app.twin_state.awareness_score import (
@@ -11,7 +12,7 @@ from app.twin_state.awareness_score import (
     should_send_notification,
 )
 
-router = APIRouter(prefix="/api/awareness-score", tags=["awareness_score"])
+router = APIRouter(prefix="/api/awareness-score", tags=["awareness_score"], dependencies=[Depends(enforce_user_scope)])
 
 class AwarenessRequest(BaseModel):
     user_id: str = Field(...)
