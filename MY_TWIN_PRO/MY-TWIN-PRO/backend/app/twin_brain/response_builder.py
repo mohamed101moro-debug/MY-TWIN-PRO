@@ -90,6 +90,7 @@ async def build_response(
     memory_context: Dict[str, Any],
     strategy: Dict[str, Any],
     lang: str = "ar",
+    tier: str = "free",
 ) -> str:
     """بناء الرد النهائي للكيان."""
     try:
@@ -127,8 +128,9 @@ async def build_response(
         from app.infrastructure.ai.ai_gateway import ai_gateway
         reply, provider = await ai_gateway.route(
             prompt=prompt,
-            task="general",
-            user_id=user_id
+            task=strategy.get("task", "general"),
+            user_id=user_id,
+            tier=tier,
         )
         if reply and len(reply.strip()) > 5:
             logger.info(f"تم توليد الرد عبر {provider}")
