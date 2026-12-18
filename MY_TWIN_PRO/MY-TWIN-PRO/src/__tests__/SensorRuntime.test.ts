@@ -1,0 +1,160 @@
+jest.mock('expo-sensors', () => {
+  const createSensor = () => {
+    const listeners: Array<(sample: any) => void> = [];
+    return {
+      listeners,
+      isAvailableAsync: jest.fn(async () => true),
+      setUpdateInterval: jest.fn(),
+      addListener: jest.fn((callback: (sample: any) => void) => {
+        listeners.push(callback);
+        let active = true;
+        return {
+          remove: jest.fn(() => {
+            if (!active) return;
+            active = false;
+            const index = listeners.indexOf(callback);
+            if (index >= 0) listeners.splice(index, 1);
+          }),
+        };
+      }),
+      emit: (sample: any) => listeners.slice().forEach((callback) => callback(sample)),
+    };
+  };
+
+  const Accelerometer = createSensor();
+  const Gyroscope = createSensor();
+  const Magnetometer = createSensor();
+  const LightSensor = createSensor();
+  const Barometer = createSensor();
+  const Pedometer = createSensor();
+  Pedometer.getStepCountAsync = jest.fn(async () => ({ steps: 40 }));
+  Pedometer.watchStepCount = jest.fn((callback: (sample: any) => void) => {
+    Pedometer.listeners.push(callback);
+    let active = true;
+    return {
+      remove: jest.fn(() => {
+        if (!active) return;
+        active = false;
+        const index = Pedometer.listeners.indexOf(callback);
+        if (index >= 0) Pedometer.listeners.splice(index, 1);
+      }),
+    };
+  });
+
+  return { Accelerometer, Gyroscope, Magnetometer, LightSensor, Barometer, Pedometer };
+});
+
+import { sensorBridge } from '../core/SensorBridge';
+import { sensorCollector } from '../core/SensorCollector';
+import { DevicePresenceEngine, devicePresenceEngine } from '../../engine/device/DevicePresenceEngine';
+
+const sensors = jest.requireMock('expo-sensors') as any;
+const allSensors = [
+  sensors.Accelerometer,
+  sensors.Gyroscope,
+  sensors.Magnetometer,
+  sensors.LightSensor,
+  sensors.Barometer,
+  sensors.Pedometer,
+];
+
+describe('MyTwin shared sensor runtime', () => {
+  beforeEach(() => {
+    sensorBridge.stop();
+    sensorCollector.stop();
+    allSensors.forEach((sensor) => {
+      sensor.listeners.length = 0;
+      sensor.isAvailableAsync.mockReset().mockResolvedValue(true);
+      sensor.setUpdateInterval.mockClear();
+      sensor.addListener.mockClear();
+    });
+    sensors.Pedometer.getStepCountAsync.mockReset().mockResolvedValue({ steps: 40 });
+    sensors.Pedometer.watchStepCount.mockClear();
+  });
+
+  afterEach(() => {
+    sensorBridge.stop();
+    sensorCollector.stop();
+  });
+
+  it('routes all supported readings into the existing presence engine and removes subscriptions', async () => {
+    const listener = jest.fn();
+    const unsubscribe = sensorCollector.subscribe(listener);
+
+    await Promise.all([sensorBridge.start(), sensorBridge.start()]);
+
+    expect(sensorCollector.isRunning).toBe(true);
+    expect(sensors.Accelerometer.addListener).toHaveBeenCalledTimes(1);
+    expect(sensors.Gyroscope.addListener).toHaveBeenCalledTimes(1);
+    expect(sensors.Magnetometer.addListener).toHaveBeenCalledTimes(1);
+    expect(sensors.LightSensor.addListener).toHaveBeenCalledTimes(1);
+    expect(sensors.Barometer.addListener).toHaveBeenCalledTimes(1);
+    expect(sensors.Pedometer.watchStepCount).toHaveBeenCalledTimes(1);
+
+    sensors.Accelerometer.emit({ x: 1, y: 2, z: 3 });
+    sensors.Gyroscope.emit({ x: 4, y: 5, z: 6 });
+    sensors.Magnetometer.emit({ x: 7, y: 8, z: 9 });
+    sensors.LightSensor.emit({ illuminance: 120 });
+    sensors.Barometer.emit({ pressure: 1013 });
+    sensors.Pedometer.emit({ steps: 3 });
+
+    const snapshot = devicePresenceEngine.getSensors();
+    expect(snapshot.accelerometer).toEqual({ x: 1, y: 2, z: 3 });
+    expect(snapshot.gyroscope).toEqual({ x: 4, y: 5, z: 6 });
+    expect(snapshot.magnetometer).toEqual({ x: 7, y: 8, z: 9 });
+    expect(snapshot.lightLevel).toBe(120);
+    expect(snapshot.barometer).toBe(1013);
+    expect(snapshot.stepCount).toBe(43);
+    expect(listener).toHaveBeenCalled();
+
+    unsubscribe();
+    sensorBridge.stop();
+    expect(sensorCollector.isRunning).toBe(false);
+    allSensors.forEach((sensor) => expect(sensor.listeners).toHaveLength(0));
+  });
+
+  it('does not attach a late hardware listener after stop invalidates startup', async () => {
+    let resolveAvailability!: (available: boolean) => void;
+    sensors.Accelerometer.isAvailableAsync.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => { resolveAvailability = resolve; }),
+    );
+
+    const startup = sensorCollector.start();
+    sensorCollector.stop();
+    resolveAvailability(true);
+    await startup;
+
+    expect(sensors.Accelerometer.addListener).not.toHaveBeenCalled();
+    expect(sensorCollector.isRunning).toBe(false);
+  });
+
+  it('isolates invalid sensor samples and does not infer weather or night from raw pressure/light', async () => {
+    await sensorBridge.start();
+    sensors.Accelerometer.emit({ x: Number.NaN, y: 1, z: 2 });
+    sensors.Magnetometer.emit({ x: 1, y: Number.POSITIVE_INFINITY, z: 2 });
+    sensors.LightSensor.emit({ illuminance: -10 });
+    sensors.Barometer.emit({ pressure: 0 });
+
+    const snapshot = devicePresenceEngine.getSensors();
+    expect(snapshot.accelerometer).toBeNull();
+    expect(snapshot.magnetometer).toBeNull();
+    expect(snapshot.lightLevel).toBeNull();
+    expect(snapshot.barometer).toBeNull();
+    expect(snapshot.weatherCondition).toBe('unknown');
+    expect(snapshot.isNightTime).toBe(false);
+  });
+
+  it('validates battery, audio, and defensive snapshot values', () => {
+    const engine = new DevicePresenceEngine();
+    engine.updateBattery(17);
+    expect(engine.getSensors().isBatteryLow).toBe(true);
+    engine.updateBattery(170);
+    expect(engine.getSensors().deviceBattery).toBe(17);
+    engine.updateAudioLevel(2);
+    expect(engine.getSensors().audioLevel).toBe(1);
+    engine.updateMagnetometer(1, 2, 3);
+    const snapshot = engine.getSensors();
+    snapshot.magnetometer!.x = 99;
+    expect(engine.getSensors().magnetometer).toEqual({ x: 1, y: 2, z: 3 });
+  });
+});
