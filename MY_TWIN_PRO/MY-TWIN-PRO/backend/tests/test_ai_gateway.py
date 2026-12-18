@@ -81,3 +81,23 @@ async def test_ai_gateway_general_falls_back_without_configured_keys():
     text, provider = await gateway.route(prompt="What is a digital entity?", task="general")
     assert isinstance(text, str) and len(text) > 5
     assert provider == "local" or provider == "fallback"
+
+
+def test_conversation_response_cache_is_isolated_by_user():
+    from app.infrastructure.cache.cache_service import set_cached_response, get_cached_response
+
+    set_cached_response(
+        "private message",
+        "MyTwin",
+        "ar",
+        "private answer A",
+        ttl=60,
+        user_id="cache-user-a",
+    )
+    assert get_cached_response(
+        "private message", "MyTwin", "ar", user_id="cache-user-a"
+    ) == "private answer A"
+    assert get_cached_response(
+        "private message", "MyTwin", "ar", user_id="cache-user-b"
+    ) is None
+    assert get_cached_response("private message", "MyTwin", "ar") is None
