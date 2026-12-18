@@ -75,8 +75,8 @@ def get_tier_features(tier: str) -> Dict[str, bool]:
         "dreams": config.get("dreams_feature", False),
         "coaching": config.get("coaching", False),
         "study": config.get("study", True),
-        "code_lab": config.get("code_lab", False),
-        "business": config.get("business", False),
+        "code_lab": get_feature_limit(tier, "code_lab") > 0,
+        "business": get_feature_limit(tier, "business") > 0,
     }
 
 logger.info("✅ Tier Service v3.1 initialized")
