@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Query
-router = APIRouter(prefix="/api/meta", tags=["meta"])
+from fastapi import APIRouter, Query, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
+router = APIRouter(prefix="/api/meta", tags=["meta"], dependencies=[Depends(enforce_user_scope)])
 
 @router.get("/relationship-health")
 async def relationship_health(user_id: str = Query(...)):
