@@ -107,9 +107,7 @@ async def get_current_user(
         if context.get("authenticated"):
             await _require_active_profile(context.get("user_id"))
             try:
-                _live = await _db_tier(context.get("user_id"))
-                if _live:
-                    context["tier"] = _live
+                context["tier"] = await get_user_tier(context.get("user_id"))
             except Exception:
                 pass
             return context
@@ -126,7 +124,7 @@ async def get_current_user(
                 "authenticated": True,
                 "user_id": user.id,
                 "email": getattr(user, 'email', ''),
-                "tier": (await _db_tier(user.id)) or getattr(user, 'user_metadata', {}).get('tier', 'free'),
+                "tier": await get_user_tier(user.id),
                 "role": getattr(user, 'role', 'authenticated'),
             }
     except Exception as e:
@@ -138,23 +136,19 @@ async def get_current_user(
 async def get_user_tier(
     user_id: str = Depends(get_current_user_id)
 ) -> str:
-    """استخراج باقة المستخدم - مصدر الحقيقة: الـ DB أولًا، الكاش احتياط."""
+    """Return the effective unexpired tier; never trust stale cache for entitlements."""
     try:
-        from app.infrastructure.database.supabase_client import get_db
-        db = get_db()
-        profile = db.table("profiles").select("tier").eq("id", user_id).single().execute()
-        if profile.data and profile.data.get("tier"):
-            tier = profile.data["tier"]
-            if CACHE_AVAILABLE:
-                cache_set(f"tier:{user_id}", tier, 600)
-            return tier
-    except Exception as e:
-        logger.warning(f"Failed to fetch tier: {e}")
-    if CACHE_AVAILABLE:
-        cached_tier = cache_get(f"tier:{user_id}")
-        if cached_tier:
-            return cached_tier
-    return "free"
+        from app.domain.billing.subscription_service import get_user_subscription
+        subscription = await get_user_subscription(user_id)
+        tier = subscription.get("tier", "free") if subscription.get("is_active") else "free"
+        if tier not in {"free", "plus", "premium", "pro", "yearly"}:
+            tier = "free"
+        if CACHE_AVAILABLE:
+            cache_set(f"tier:{user_id}", tier, 300)
+        return tier
+    except Exception as exc:
+        logger.warning("Effective tier lookup failed closed (%s)", type(exc).__name__)
+        return "free"
 
 
 def require_tier(minimum_tier: str):
