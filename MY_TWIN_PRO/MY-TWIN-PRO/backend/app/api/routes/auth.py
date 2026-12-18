@@ -3,7 +3,8 @@
 import os, logging
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.auth import get_current_user_id
 from pydantic import BaseModel
 from supabase import create_client
 from app.infrastructure.database.supabase_client import get_db, get_service_role_db
@@ -97,12 +98,8 @@ async def forgot_password(body: ForgotBody):
     return {"success": True, "message": "إن كان البريد مسجلًا فستصلك رسالة الاستعادة."}
 
 @router.get("/verify-token")
-async def verify_token(user_id: str):
-    try:
-        r = get_db().table("profiles").select("id").eq("id", user_id).limit(1).execute()
-        return {"valid": bool(r.data), "user_id": user_id}
-    except Exception:
-        return {"valid": True, "user_id": user_id}
+async def verify_token(user_id: str = Depends(get_current_user_id)):
+    return {"valid": True, "user_id": user_id}
 
 @router.post("/google")
 async def google():
