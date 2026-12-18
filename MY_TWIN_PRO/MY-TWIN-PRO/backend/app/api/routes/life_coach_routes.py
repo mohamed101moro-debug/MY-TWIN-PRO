@@ -3,11 +3,12 @@ LIFE COACH ROUTES v2.0 – مسارات كاملة للمنظومة
 =================================================
 - جميع نقاط النهاية للمحركات الجديدة
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
-router = APIRouter(prefix="/api/life-coach", tags=["life-coach"])
+router = APIRouter(prefix="/api/life-coach", tags=["life-coach"], dependencies=[Depends(enforce_user_scope)])
 
 # ============================================================
 # نماذج الطلبات
