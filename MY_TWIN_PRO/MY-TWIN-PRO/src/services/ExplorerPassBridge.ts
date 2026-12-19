@@ -21,8 +21,16 @@ export class ExplorerPassBridge {
   }
   async activateViaAd(capability: string): Promise<boolean> {
     const res = await economyEngine.claimCapabilityAd(capability);
-    if (!res.success || !res.expiresAt) return false;
-    this.setExpiry(new Date(res.expiresAt).getTime(), capability);
+    return res.success && res.expiresAt
+      ? this.acceptServerGrant(res.expiresAt, capability)
+      : false;
+  }
+
+  /** Accept only a future expiry issued by the authenticated backend. */
+  acceptServerGrant(expiresAt: string, capability: string): boolean {
+    const expiry = Date.parse(expiresAt);
+    if (!Number.isFinite(expiry) || expiry <= Date.now()) return false;
+    this.setExpiry(expiry, capability);
     return true;
   }
   private setExpiry(exp: number, capability: string): void {
