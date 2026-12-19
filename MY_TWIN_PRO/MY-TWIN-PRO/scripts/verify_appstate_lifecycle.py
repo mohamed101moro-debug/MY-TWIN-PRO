@@ -9,9 +9,9 @@ hook = (root / 'src/hooks/useVoicePresence.ts').read_text()
 living_world = (root / 'app/living-world.tsx').read_text()
 
 checks = {
-    'presence projection is owned by PresenceClient': 'presenceClient.start();' in bridge and 'if (!this.active) return;' in presence_client and 'this.projectionTimer = setInterval' in presence_client,
+    'presence projection is owned by PresenceClient': 'presenceClient.start({ activityConsent: this.hasActiveActivityConsent() });' in bridge and 'if (!this.active) return;' in presence_client and 'this.projectionTimer = setInterval' in presence_client,
     'presence projection stops on background': 'presenceClient.stop(); presenceEngine.stop();' in bridge and 'if (this.projectionTimer) clearInterval(this.projectionTimer);' in presence_client,
-    'presence projection restarts on active': "if (next === 'active') {\n      presenceEngine.start(); void presenceClient.start();" in bridge,
+    'presence projection restarts on active': "if (next === 'active') {\n      presenceEngine.start(); void presenceClient.start({ activityConsent: this.hasActiveActivityConsent() });" in bridge,
     'inactive is not treated as background': "next === 'background' || next === 'inactive'" not in bridge,
     'screen-owned recording explicitly stops on background': "if (next === 'background') void stopRecording();" in hook,
     'screen recording AppState listener is removed': 'sub.remove();' in hook,
