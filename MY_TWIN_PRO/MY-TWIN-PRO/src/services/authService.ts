@@ -123,7 +123,19 @@ export class AuthService {
       }
     } catch (error: any) {
       const message = String(error?.message || error).toLowerCase();
-      if (message.includes('network') || message.includes('timeout') || message.includes('fetch failed') || message.includes('انتهت مهلة الاتصال') || message.includes('لا يوجد اتصال') || /http 5\d\d/.test(message)) {
+      const status = Number(error?.status);
+      // Infrastructure, throttling, and transient upstream failures must not
+      // erase a valid local session. Only explicit auth rejection invalidates it.
+      if (
+        (status >= 500 && status <= 599) ||
+        status === 408 || status === 425 || status === 429 ||
+        message.includes('network') ||
+        message.includes('timeout') ||
+        message.includes('fetch failed') ||
+        message.includes('انتهت مهلة الاتصال') ||
+        message.includes('لا يوجد اتصال') ||
+        /http 5\d\d/.test(message)
+      ) {
         return { canRestore: false, reason: 'temporarily_unavailable' };
       }
     }
