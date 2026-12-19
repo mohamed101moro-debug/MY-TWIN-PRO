@@ -24,7 +24,7 @@ from app.api.routes import auth, chat, memories, profile
 from app.api.routes import study_routes, code_lab_routes, business_routes
 from app.api.routes import creator_routes, dream_routes, life_coach_routes
 from app.api.routes import image_lab_routes, smart_home_routes, task_manager_routes
-from app.api.routes import economy_routes, ads, billing, referral
+from app.api.routes import economy_routes, ads, billing, billing_routes, referral
 from app.api.routes import perception_snapshot, push, system_routes
 from app.api.routes import challenge_routes, twin_eye_ai, agent_approvals, consent_routes, agent_task_runs
 
