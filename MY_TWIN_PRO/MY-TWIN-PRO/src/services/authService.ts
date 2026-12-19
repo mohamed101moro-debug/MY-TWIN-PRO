@@ -3,6 +3,7 @@
 import { apiPost, apiGet, setToken, setRefreshToken, removeToken, getStoredToken } from '../../lib/httpClient';
 import { googleLogin } from '../../lib/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTwinCoreStore, useCreditsStore, useCapabilityStore, useConversationStore, useRelationshipStore, useAwarenessStore } from '../../store/useTwinStore';
 
 const KEYS = { USER: 'mytwin-user', LAST_SESSION: 'mytwin-last-session' };
 
@@ -14,10 +15,36 @@ export interface SessionRestoreResult {
   canRestore: boolean; token?: string; user_id?: string; reason?: string;
 }
 
+function resetAccountState(): void {
+  useTwinCoreStore.getState().reset();
+  useCreditsStore.getState().setTier('free');
+  useCreditsStore.getState().resetDaily();
+  useCapabilityStore.getState().reset();
+  useConversationStore.getState().clearHistory();
+  useRelationshipStore.getState().reset();
+  useAwarenessStore.getState().reset();
+}
+
+async function hydrateAccountState(userId: string): Promise<void> {
+  const core = useTwinCoreStore.getState();
+  if (core.userId !== userId) resetAccountState();
+  useTwinCoreStore.getState().setAuth(userId);
+  try {
+    const status = await apiGet('/api/billing/status');
+    const tier = status?.tier || 'free';
+    useTwinCoreStore.getState().setTier(tier as any);
+    useCreditsStore.getState().setTier(tier as any);
+  } catch {
+    useTwinCoreStore.getState().setTier('free');
+    useCreditsStore.getState().setTier('free');
+  }
+}
+
 async function persistSession(token: string, userId: string, refreshToken?: string): Promise<void> {
   await setToken(token);
   if (refreshToken) await setRefreshToken(refreshToken);
   await AsyncStorage.setItem(KEYS.USER, userId);
+  await hydrateAccountState(userId);
 }
 
 export class AuthService {
@@ -60,6 +87,7 @@ export class AuthService {
   async logout(): Promise<void> {
     await removeToken();
     await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]).catch(() => {});
+    resetAccountState();
   }
 
   async getUserId(): Promise<string | null> { return AsyncStorage.getItem(KEYS.USER); }
@@ -79,7 +107,10 @@ export class AuthService {
     if (!token || !userId) return { canRestore: false, reason: 'no_session' };
     try {
       const data = await apiGet(`/api/auth/verify-token?user_id=${userId}`);
-      if (data?.valid) return { canRestore: true, token, user_id: userId };
+      if (data?.valid) {
+        await hydrateAccountState(userId);
+        return { canRestore: true, token, user_id: userId };
+      }
     } catch {}
     return { canRestore: false, reason: 'invalid_session' };
   }
