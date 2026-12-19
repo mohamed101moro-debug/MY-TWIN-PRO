@@ -150,15 +150,27 @@ export default function LivingWorld() {
 
   useEffect(() => {
     if (!userId) return;
-    let ws: WebSocket | null = null; let alive = true; let retry: any = null;
-    const connect = () => { try {
-      ws = new WebSocket(`${API_WS_URL}/ws/live?user_id=${encodeURIComponent(userId)}`);
-      ws.onmessage = (e) => { try { const d = JSON.parse(String(e.data)); if (d?.type === 'presence' && typeof d.energy === 'number') stateBus.patch({ energy: clamp01(d.energy) }); } catch {} };
-      ws.onclose = () => { if (alive) retry = setTimeout(connect, 15000); };
-      ws.onerror = () => { try { ws?.close(); } catch {} };
-    } catch {} };
-    connect();
-    return () => { alive = false; clearTimeout(retry); try { ws?.close(); } catch {} };
+    let alive = true;
+    // The production API exposes authenticated REST energy status, not a
+    // /ws/live endpoint. Poll the supported contract using the bearer token
+    // rather than opening an unauthenticated WebSocket with a user_id query.
+    const refreshEnergy = async () => {
+      try {
+        const result: any = await apiGet('/api/economy/energy/status');
+        const energy = Number(result?.energy);
+        if (alive && Number.isFinite(energy)) {
+          stateBus.patch({ energy: clamp01(energy) });
+        }
+      } catch {
+        // The screen remains usable when the optional presence refresh is unavailable.
+      }
+    };
+    void refreshEnergy();
+    const interval = setInterval(() => { void refreshEnergy(); }, 30000);
+    return () => {
+      alive = false;
+      clearInterval(interval);
+    };
   }, [userId]);
 
   useEffect(() => {
