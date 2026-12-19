@@ -4,8 +4,9 @@
  */
 
 import * as SecureStore from 'expo-secure-store';
+import { API_BASE_URL } from './apiConfig';
 
-const BASE_URL = 'https://live-game-show-production-317b.up.railway.app';
+const BASE_URL = API_BASE_URL;
 
 // ================================================================
 // الإعدادات
