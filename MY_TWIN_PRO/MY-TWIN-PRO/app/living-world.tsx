@@ -276,7 +276,7 @@ export default function LivingWorld() {
         const r = await safeShareVision(userId, lang);
         if (r) {
           try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
-          setMessages(prev => [...prev, { id: Date.now().toString(), sender: 'twin', text: `👁 ${r.scene}${r.place ? `\\n📍 ${r.place}` : ''}` }]);
+          setMessages(prev => [...prev, { id: Date.now().toString(), sender: 'twin', text: `👁 ${r.scene}${r.place ? `\n📍 ${r.place}` : ''}` }]);
           light('intuition'); light('memory');
           try { getVoice()?.speak?.(r.scene, 'curious'); } catch {}
         }
