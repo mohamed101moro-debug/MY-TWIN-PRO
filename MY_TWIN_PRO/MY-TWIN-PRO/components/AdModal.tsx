@@ -23,11 +23,29 @@ export function AdModal({ visible, onClose, mode = 'energy', capability = 'gener
 
   useEffect(() => {
     if (!visible) return;
-    setInfo(''); setAdLoaded(false);
-    economyEngine.refresh().then(s => setLeft({
-      energy: s?.energyAdsLeft ?? 0, capability: s?.capabilityAdsLeft ?? 0, available: !!s?.adsAvailable,
-    }));
-    if (left.available) adService.loadAd().then(() => setAdLoaded(adService.isReady())).catch(() => setAdLoaded(false));
+    let active = true;
+    setInfo('');
+    setAdLoaded(false);
+    const loadStatus = async () => {
+      try {
+        const state = await economyEngine.refresh();
+        if (!active) return;
+        const available = state?.adsAvailable === true;
+        setLeft({
+          energy: state?.energyAdsLeft ?? 0,
+          capability: state?.capabilityAdsLeft ?? 0,
+          available,
+        });
+        if (available) {
+          await adService.loadAd();
+          if (active) setAdLoaded(adService.isReady());
+        }
+      } catch {
+        if (active) setAdLoaded(false);
+      }
+    };
+    void loadStatus();
+    return () => { active = false; };
   }, [visible]);
 
   const remaining = mode === 'energy' ? left.energy : left.capability;
@@ -63,8 +81,8 @@ export function AdModal({ visible, onClose, mode = 'energy', capability = 'gener
           <TouchableOpacity onPress={onClose} style={st.closeBtn}><X size={20} stroke={colors.subtext} /></TouchableOpacity>
           <Text style={[st.title, { color: colors.text }]}>{t('طاقتي تحتاج لحظة', 'My energy needs a moment')}</Text>
           <Text style={[st.body, { color: colors.subtext }]}>
-            {t('يمكنني أن أرتاح قليلًا، أو أنتعش بمشاهدة إعلان، أو أفتح ساعة قدرات.',
-               'I can rest, refresh with an ad, or open a capability hour.')}
+            {t('يمكنني أن أرتاح قليلًا حتى أستعيد جزءًا من طاقتي.',
+               'I can take a short rest to recover some energy.')}
           </Text>
           {left.available && remaining > 0 && (
             <TouchableOpacity style={[st.btn, { backgroundColor: adLoaded ? colors.accent : colors.border }]}
