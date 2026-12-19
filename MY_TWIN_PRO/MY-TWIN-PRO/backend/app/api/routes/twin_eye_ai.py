@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import List, Literal, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.dependencies.auth import get_current_user_id, get_user_tier
@@ -28,6 +28,12 @@ class AIExecuteRequest(BaseModel):
     use_mytwin_context: bool = True
     lang: Literal["ar", "en"] = "ar"
 
+
+
+class TwinEyeContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(..., min_length=1, max_length=2000)
+    lang: Literal["ar", "en"] = "ar"
 
 class TwinEyeMemoryEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -66,15 +72,14 @@ async def get_ai_catalog(
     }
 
 
-@router.get("/context")
+@router.post("/context")
 async def get_mytwin_context(
-    query: str = Query(..., min_length=1, max_length=2000),
-    lang: Literal["ar", "en"] = "ar",
+    request: TwinEyeContextRequest,
     user_id: str = Depends(get_current_user_id),
 ):
     try:
         return await mytwin_context_bridge.get_context(
-            user_id=user_id, query=query, lang=lang, memory_limit=5,
+            user_id=user_id, query=request.query, lang=request.lang, memory_limit=5,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
