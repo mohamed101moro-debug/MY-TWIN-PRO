@@ -990,7 +990,6 @@
 ./lib/tierConfig.ts
 ./lib/useFeatureColors.ts
 ./lib/useRTL.ts
-./lib/useStreamingChat.ts
 ./metro.config.js
 ./nixpacks.toml
 ./package-lock.json
