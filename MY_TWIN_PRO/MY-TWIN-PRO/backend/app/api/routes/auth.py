@@ -1,12 +1,11 @@
 """Auth Routes v6 — Email-only, token-first, profile best-effort.
 القاعدة: الدخول/التسجيل يُرجعان توكن بأي حال؛ تجهيز البروفايل لا يحجب أبدًا."""
-import os, logging
+import logging
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.auth import get_current_user_id
 from pydantic import BaseModel
-from supabase import create_client
 from app.infrastructure.database.supabase_client import get_db, get_service_role_db
 logger = logging.getLogger("auth")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -31,21 +30,28 @@ def _profile_payload(user_id, email, twin_name, lang):
             "last_active": _now(), "updated_at": _now()}
 
 def _ensure_profile_best_effort(service_db, token, user_id, email, twin_name, lang):
-    """يحاول بالخدمة ثم بتوكن المستخدم ثم يصمت — لا يرمي أبدًا."""
-    payload = _profile_payload(user_id, email, twin_name, lang)
+    """Create a profile only when absent; never overwrite a returning user's state."""
+    if service_db is None:
+        return False
     try:
-        if service_db is not None:
-            service_db.table("profiles").upsert(payload, on_conflict="id").execute()
+        existing = service_db.table("profiles").select("id").eq("id", user_id).limit(1).execute()
+        if existing.data:
             return True
-    except Exception as e:
-        logger.warning(f"profile via service skipped: {e}")
-    try:
-        if token:
-            create_client(os.getenv("SUPABASE_URL", ""), token).table("profiles").upsert(payload, on_conflict="id").execute()
-            return True
-    except Exception as e:
-        logger.warning(f"profile via token skipped: {e}")
-    return False
+        service_db.table("profiles").insert(
+            _profile_payload(user_id, email, twin_name, lang)
+        ).execute()
+        confirmed = service_db.table("profiles").select("id").eq("id", user_id).limit(1).execute()
+        return bool(confirmed.data)
+    except Exception as exc:
+        # A concurrent signup/login may have created the same row; verify before failing.
+        try:
+            confirmed = service_db.table("profiles").select("id").eq("id", user_id).limit(1).execute()
+            if confirmed.data:
+                return True
+        except Exception:
+            pass
+        logger.error("profile initialization failed (%s)", type(exc).__name__)
+        return False
 
 @router.post("/signup")
 async def signup(body: SignupBody):
@@ -70,7 +76,8 @@ async def signup(body: SignupBody):
             session = None
     if not user_id:
         raise HTTPException(400, "هذا البريد مسجل بالفعل — استخدم تسجيل الدخول.")
-    _ensure_profile_best_effort(service_db, session.access_token if session else None, user_id, email, body.twin_name, body.lang)
+    if not _ensure_profile_best_effort(service_db, session.access_token if session else None, user_id, email, body.twin_name, body.lang):
+        raise HTTPException(503, "تعذر تجهيز ملف الحساب. حاول مرة أخرى.")
     if not session:
         return {"status": "pending", "requires_email_confirmation": True, "user_id": user_id, "token": None}
     logger.info(f"signup ok: {email}")
@@ -86,7 +93,8 @@ async def login(body: LoginBody):
         raise HTTPException(400, "بيانات الدخول غير صحيحة.")
     if not lr.session or not lr.user:
         raise HTTPException(400, "بيانات الدخول غير صحيحة.")
-    _ensure_profile_best_effort(service_db, lr.session.access_token, lr.user.id, email, None, None)
+    if not _ensure_profile_best_effort(service_db, lr.session.access_token, lr.user.id, email, None, None):
+        raise HTTPException(503, "تعذر تجهيز ملف الحساب. حاول مرة أخرى.")
     return {"token": lr.session.access_token, "user_id": lr.user.id, "onboarded": False}
 
 @router.post("/forgot-password")
