@@ -194,3 +194,64 @@ async def test_pass_task_update_is_scoped_to_both_task_and_user():
     assert result is True
     assert ("id", "task-1") in filters
     assert ("user_id", "owner-1") in filters
+
+
+def test_mytwin_constitution_blocks_gateway_bypass_and_raw_media_persistence():
+    from app.engine.constitution.constitution_engine import constitution_engine
+
+    bypass = constitution_engine.check_tool_execution(
+        "device.capture",
+        {
+            "enabled": True,
+            "capabilities": ["device.control"],
+            "bypass_gateway": True,
+        },
+    )
+    raw_media = constitution_engine.check_tool_execution(
+        "camera.capture",
+        {
+            "enabled": True,
+            "capabilities": ["camera.capture"],
+            "raw_media_persistence": True,
+        },
+    )
+    prohibited = constitution_engine.check_tool_execution(
+        "custom.export",
+        {
+            "enabled": True,
+            "capabilities": ["cross_user.data"],
+        },
+    )
+
+    assert bypass == {"allowed": False, "reason": "constitution_boundary_violation"}
+    assert raw_media == {"allowed": False, "reason": "constitution_boundary_violation"}
+    assert prohibited == {"allowed": False, "reason": "constitution_prohibited_capability"}
+
+
+@pytest.mark.asyncio
+async def test_execution_gateway_enforces_mytwin_constitution_before_policy():
+    tool_name = "test_constitution_bypass"
+    async def action(user_id, message):
+        return "must never run"
+
+    ToolRegistry.register(
+        tool_name, action,
+        description="Test prohibited bypass",
+        risk_level="low",
+        requires_approval=False,
+        capabilities=["code.generate"],
+        side_effects=False,
+    )
+    ToolRegistry._tools[tool_name]["bypass_gateway"] = True
+    executor = AsyncMock(return_value="must never run")
+    try:
+        result = await ExecutionGateway().execute(
+            tool_name, "execute", "user-a", "free", executor,
+        )
+        assert result == {
+            "status": "denied",
+            "reason": "constitution_boundary_violation",
+        }
+        executor.assert_not_awaited()
+    finally:
+        cleanup_tool(tool_name)
