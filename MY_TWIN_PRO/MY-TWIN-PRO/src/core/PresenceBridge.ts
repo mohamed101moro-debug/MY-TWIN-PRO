@@ -11,12 +11,13 @@ class PresenceBridge {
   private appStateSub: { remove: () => void } | null = null;
   private touchTimer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
+  private activityConsentGranted = false;
 
   start(): void {
     if (this.active) return;
     this.active = true;
     presenceEngine.start();
-    void presenceClient.start();
+    void presenceClient.start({ activityConsent: this.activityConsentGranted });
     this.appStateSub = AppState.addEventListener('change', (state) => this.handleAppState(state));
     this.unsubs.push(EventBus.on('AI_START_THINKING', () => stateBus.patch({ thinking: true, focus: Math.max(Number(stateBus.getState().focus ?? 0.5), 0.72) })));
     this.unsubs.push(EventBus.on('AI_FINISH_THINKING', () => stateBus.patch({ thinking: false })));
@@ -40,7 +41,7 @@ class PresenceBridge {
     // `inactive` is a transient iOS state (Control Center, notification shade,
     // interruptions). Keep the runtime alive; only suspend on actual background.
     if (next === 'active') {
-      presenceEngine.start(); void presenceClient.start();
+      presenceEngine.start(); void presenceClient.start({ activityConsent: this.activityConsentGranted });
     } else if (next === 'background') {
         // Backgrounding is a real interruption boundary: stop active media/recording and
       // let VoiceEngine emit lifecycle END events before suspending presence sensors.
@@ -49,6 +50,16 @@ class PresenceBridge {
       presenceClient.stop(); presenceEngine.stop();
       stateBus.patch({ thinking: false, listening: false, speaking: false });
     }
+  }
+
+  /**
+   * Apply only after the authenticated /api/consent update has succeeded.
+   * Activity collection is off by default and is restarted immediately on revoke.
+   */
+  async applyActivityConsent(granted: boolean): Promise<void> {
+    this.activityConsentGranted = granted === true;
+    if (!this.active) return;
+    await presenceClient.start({ activityConsent: this.activityConsentGranted });
   }
 
   touch(): void {
