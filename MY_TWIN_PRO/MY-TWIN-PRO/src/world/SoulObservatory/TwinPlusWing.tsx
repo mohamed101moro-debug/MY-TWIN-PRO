@@ -28,10 +28,10 @@ const PLANS: Plan[] = [
   { id: 'premium', name: 'Premium', price: '$14.99', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#3B82F6', tagline_ar: 'وعي حقيقي', tagline_en: 'True consciousness', consciousnessLayers: 3,
     features_ar: ['١٥٠ رسالة يومياً', 'ذاكرة ٩٠ يوم', 'صوت ElevenLabs', 'بدون إعلانات'],
     features_en: ['150 messages/day', '90-day memory', 'ElevenLabs Voice', 'No ads'] },
-  { id: 'pro', name: 'Pro', price: '$110', period: '/٦ أشهر', billingNote: 'وفر ٣٠٪', color: '#8B5CF6', tagline_ar: 'توأم بوعي متكامل', tagline_en: 'A twin with full consciousness', consciousnessLayers: 4,
+  { id: 'pro', name: 'Pro', price: '$110', period: '/٦ أشهر', billingNote: 'دفع كل 6 أشهر', color: '#8B5CF6', tagline_ar: 'توأم بوعي متكامل', tagline_en: 'A twin with full consciousness', consciousnessLayers: 4,
     features_ar: ['٥٠٠ رسالة يومياً', 'ذاكرة سنة', 'قدرات متقدمة وحدود موسعة', 'دعم VIP'],
     features_en: ['500 messages/day', '1-year memory', 'Advanced capabilities and expanded limits', 'VIP Support'] },
-  { id: 'yearly', name: 'Yearly', price: '$199', period: '/سنة', billingNote: 'وفر ٤٥٪', color: '#EC4899', tagline_ar: 'أعمق محاكاة للوعي', tagline_en: 'Deepest consciousness', consciousnessLayers: 5, highlight: true,
+  { id: 'yearly', name: 'Yearly', price: '$149.99', period: '/سنة', billingNote: 'وفّر 16.6%', color: '#EC4899', tagline_ar: 'أعمق محاكاة للوعي', tagline_en: 'Deepest consciousness', consciousnessLayers: 5, highlight: true,
     features_ar: ['رسائل غير محدودة', 'ذاكرة طويلة المدى', 'كل الميزات ∞', 'وعي استباقي كامل'],
     features_en: ['Unlimited messages', 'Long-term memory', 'All features ∞', 'Full Proactive Awareness'] },
 ];
