@@ -3,6 +3,7 @@ Image Lab API Routes v2.0 — توليد وتحليل وتعديل الصور
 """
 from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.user_scope import enforce_user_scope
 from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
@@ -34,7 +35,7 @@ class EditRequest(BaseModel):
     operation: str
     image_base64: str
 
-@router.post("/generate")
+@router.post("/generate", dependencies=[Depends(require_daily_feature("image_lab"))])
 async def generate(req: ImageRequest, user_id: str = Depends(get_current_user_id)):
     try:
         from app.features.image_lab.image_orchestrator import image_lab
@@ -42,7 +43,7 @@ async def generate(req: ImageRequest, user_id: str = Depends(get_current_user_id
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/enhance-prompt")
+@router.post("/enhance-prompt", dependencies=[Depends(require_daily_feature("image_lab"))])
 async def enhance_prompt(req: EnhanceRequest, user_id: str = Depends(get_current_user_id)):
     try:
         from app.features.image_lab.image_orchestrator import image_lab
@@ -50,7 +51,7 @@ async def enhance_prompt(req: EnhanceRequest, user_id: str = Depends(get_current
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/analyze")
+@router.post("/analyze", dependencies=[Depends(require_daily_feature("image_lab"))])
 async def analyze(req: AnalyzeRequest):
     try:
         from app.features.image_lab.image_orchestrator import image_lab
@@ -58,7 +59,7 @@ async def analyze(req: AnalyzeRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/edit")
+@router.post("/edit", dependencies=[Depends(require_daily_feature("image_lab"))])
 async def edit(req: EditRequest):
     try:
         from app.features.image_lab.image_orchestrator import image_lab
