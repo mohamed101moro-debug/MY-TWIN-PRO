@@ -91,6 +91,7 @@ describe('MyTwin shared sensor runtime', () => {
     presenceClient.stop();
     sensorBridge.stop();
     sensorCollector.stop();
+    devicePresenceEngine.clearActivityReadings();
     // Reset persisted in-memory consent state between isolated tests.
     await sensorCollector.start({ activityConsent: false });
     sensorCollector.stop();
@@ -238,6 +239,9 @@ describe('MyTwin shared sensor runtime', () => {
 
     expect(sensors.Pedometer.listeners).toHaveLength(0);
     expect(sensors.Pedometer.getStepCountAsync).toHaveBeenCalledTimes(1);
+    expect(devicePresenceEngine.getSensors().accelerometer).toBeNull();
+    expect(devicePresenceEngine.getSensors().gyroscope).toBeNull();
+    expect(devicePresenceEngine.getSensors().stepCount).toBe(0);
   });
 
 });
