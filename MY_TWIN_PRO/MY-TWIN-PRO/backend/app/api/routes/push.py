@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, timezone
 from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.capabilities import require_feature_flag
 from app.infrastructure.database.supabase_client import get_db
 logger = logging.getLogger("push_routes")
@@ -45,7 +46,7 @@ async def update_push_settings(body: PushSettingsBody, user_id: str = Depends(ge
         return {"status": "ok"}
     except Exception as e:
         raise HTTPException(500, str(e))
-@router.post("/send-proactive", dependencies=[Depends(require_feature_flag("proactive_enabled"))])
+@router.post("/send-proactive", dependencies=[Depends(require_feature_flag("proactive_enabled")), Depends(require_daily_feature("proactive"))])
 async def send_proactive_notification(user_id: str = Depends(get_current_user_id)):
     p = get_db().table("profiles").select("push_token").eq("id", user_id).single().execute()
     if not p.data or not p.data.get("push_token"):
