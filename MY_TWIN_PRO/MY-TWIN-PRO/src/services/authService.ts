@@ -1,6 +1,6 @@
 /** AuthService v3 — توكن موحد (mytwin-token) + أخطاء حية + استعادة كريمة.
  * يغلق فجوة تعدد أماكن حفظ التوكن بين httpClient وبقية الطبقات. */
-import { apiPost, apiGet, setToken, removeToken } from '../../lib/httpClient';
+import { apiPost, apiGet, setToken, removeToken, getStoredToken } from '../../lib/httpClient';
 import { googleLogin } from '../../lib/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -69,7 +69,7 @@ export class AuthService {
   }
 
   async getToken(): Promise<string | null> {
-    try { return await AsyncStorage.getItem('mytwin-token'); } catch { return null; }
+    try { return await getStoredToken(); } catch { return null; }
   }
 
   async checkSessionRestore(): Promise<SessionRestoreResult> {
