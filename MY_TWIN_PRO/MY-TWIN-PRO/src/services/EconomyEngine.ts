@@ -46,6 +46,15 @@ export class EconomyEngine {
     } catch { return this.state; }
   }
   getState(): EconomyState | null { return this.state; }
+  async takeRest(): Promise<{ success: boolean; livingMessage: string }> {
+    const result = await apiPost('/api/economy/rest', {});
+    await this.refresh();
+    return {
+      success: result?.success === true,
+      livingMessage: result?.living_message || 'تمت استعادة جزء من الطاقة.',
+    };
+  }
+
   async claimEnergyAd(): Promise<{ success: boolean; livingMessage: string }> {
     const res = await apiPost('/api/economy/ad-reward', { ad_type: 'energy' });
     await this.refresh();
