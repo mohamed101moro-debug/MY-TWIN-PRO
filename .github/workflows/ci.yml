@@ -53,6 +53,8 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools;platforms;android-35;build-tools;35.0.0
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npx expo prebuild --platform android --no-install --clean
       - name: Compile generated Android app and BillingModule
@@ -114,6 +116,7 @@ jobs:
             scripts/verify_dormant_engine_safety.py \
             scripts/verify_appstate_lifecycle.py \
             scripts/verify_s5_5_core_hardening.py \
-            scripts/verify_s5_5_2_atomic_commit.py \\\n            scripts/verify_iap_native_contract.py; do
+            scripts/verify_s5_5_2_atomic_commit.py \
+            scripts/verify_iap_native_contract.py; do
             python "$gate"
           done
