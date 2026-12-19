@@ -204,6 +204,7 @@ async def overview(uid: str = Depends(get_current_user_id)):
         "ads_enabled": False,
         "billing_enabled": _billing_ready(),
         "trial_active": bool(trial_expiry and datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00")) > datetime.now(timezone.utc) and tier == "premium"),
+        "trial_used": trial_used,
         "catalog": PRICING,
         "current_tier": current_tier,
         "gating": current_tier["gating"],
