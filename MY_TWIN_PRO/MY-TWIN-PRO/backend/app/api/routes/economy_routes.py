@@ -155,6 +155,7 @@ PRICING = [
             "voice_provider": "elevenlabs",
             "vision_enabled": True,
             "dreams_enabled": True,
+            "coaching_enabled": True,
             "prediction_enabled": True,
             "proactive_enabled": True,
             "ads_in_chat": False,
