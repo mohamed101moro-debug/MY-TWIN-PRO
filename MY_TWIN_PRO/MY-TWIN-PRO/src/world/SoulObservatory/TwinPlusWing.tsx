@@ -29,11 +29,11 @@ const PLANS: Plan[] = [
     features_ar: ['١٥٠ رسالة يومياً', 'ذاكرة ٩٠ يوم', 'صوت ElevenLabs', 'بدون إعلانات'],
     features_en: ['150 messages/day', '90-day memory', 'ElevenLabs Voice', 'No ads'] },
   { id: 'pro', name: 'Pro', price: '$110', period: '/٦ أشهر', billingNote: 'وفر ٣٠٪', color: '#8B5CF6', tagline_ar: 'توأم بوعي متكامل', tagline_en: 'A twin with full consciousness', consciousnessLayers: 4,
-    features_ar: ['٥٠٠ رسالة يومياً', 'ذاكرة سنة', 'كل الميزات بلا حدود', 'دعم VIP'],
-    features_en: ['500 messages/day', '1-year memory', 'All features unlimited', 'VIP Support'] },
+    features_ar: ['٥٠٠ رسالة يومياً', 'ذاكرة سنة', 'قدرات متقدمة وحدود موسعة', 'دعم VIP'],
+    features_en: ['500 messages/day', '1-year memory', 'Advanced capabilities and expanded limits', 'VIP Support'] },
   { id: 'yearly', name: 'Yearly', price: '$199', period: '/سنة', billingNote: 'وفر ٤٥٪', color: '#EC4899', tagline_ar: 'أعمق محاكاة للوعي', tagline_en: 'Deepest consciousness', consciousnessLayers: 5, highlight: true,
-    features_ar: ['رسائل غير محدودة', 'ذاكرة دائمة', 'كل الميزات ∞', 'وعي استباقي كامل'],
-    features_en: ['Unlimited messages', 'Permanent memory', 'All features ∞', 'Full Proactive Awareness'] },
+    features_ar: ['رسائل غير محدودة', 'ذاكرة طويلة المدى', 'كل الميزات ∞', 'وعي استباقي كامل'],
+    features_en: ['Unlimited messages', 'Long-term memory', 'All features ∞', 'Full Proactive Awareness'] },
 ];
 
 const LANDING_PAGE = 'https://sirmarket7-cloud.github.io/Soul-Sync/subscribe.html';
@@ -132,7 +132,7 @@ export default function TwinPlusWing() {
 
   const handleDailyLogin = async () => {
     if (!userId) return;
-    const newTotal = await economyEngine.claimDailyLogin(userId);
+    if (await economyEngine.isDailyLoginClaimedToday()) {\n      Alert.alert('☀️', rtl.isRTL ? 'حصلت على مكافأة اليوم بالفعل.' : 'Daily reward already claimed.');\n      return;\n    }\n    const newTotal = await economyEngine.claimDailyLogin(userId);
     
     Alert.alert('☀️', rtl.isRTL ? `+5 Soul Points! الرصيد: ${newTotal}` : `+5 Soul Points! Balance: ${newTotal}`);
     setSoulBalance(economyEngine.getBalance());
