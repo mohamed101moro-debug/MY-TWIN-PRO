@@ -29,7 +29,7 @@ export async function removeToken(): Promise<void> {
   catch (e) { console.warn('[HTTP] removeToken failed:', e); }
 }
 
-async function getToken(): Promise<string | null> {
+export async function getStoredToken(): Promise<string | null> {
   try { return await SecureStore.getItemAsync(TOKEN_KEY); }
   catch { return null; }
 }
@@ -94,7 +94,7 @@ async function request(
   retries = RETRY_COUNT,
   timeoutMs = TIMEOUT_MS,
 ): Promise<any> {
-  const token = await getToken();
+  const token = await getStoredToken();
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -241,7 +241,7 @@ export async function apiStream(
   onDone: () => void,
   onError: (err: string) => void,
 ): Promise<void> {
-  const token = await getToken();
+  const token = await getStoredToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Accept': 'text/event-stream',
@@ -310,7 +310,7 @@ export async function apiUpload(
   file: { uri: string; name: string; type: string },
   timeoutMs = 60000,
 ): Promise<any> {
-  const token = await getToken();
+  const token = await getStoredToken();
   if (!token) throw new Error('AUTHENTICATION_REQUIRED');
 
   const form = new FormData();
