@@ -14,8 +14,8 @@ const env = typeof process !== 'undefined' ? process.env : {};
 
 export const ADMOB: AdMobConfig = {
   useTest: isDevBuild,
-  androidAppId: 'ca-app-pub-3940256099942544~3347511713',
-  iosAppId: 'ca-app-pub-3940256099942544~1458002511',
+  androidAppId: env.EXPO_PUBLIC_ADMOB_ANDROID_APP_ID || (isDevBuild ? 'ca-app-pub-3940256099942544~3347511713' : ''),
+  iosAppId: env.EXPO_PUBLIC_ADMOB_IOS_APP_ID || (isDevBuild ? 'ca-app-pub-3940256099942544~1458002511' : ''),
   androidInterstitial: env.EXPO_PUBLIC_ADMOB_ANDROID_INTERSTITIAL || '',
   androidRewarded: env.EXPO_PUBLIC_ADMOB_ANDROID_REWARDED || '',
   iosInterstitial: env.EXPO_PUBLIC_ADMOB_IOS_INTERSTITIAL || '',
