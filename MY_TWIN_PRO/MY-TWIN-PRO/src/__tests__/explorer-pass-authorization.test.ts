@@ -1,36 +1,20 @@
-jest.mock('../services/EconomyEngine', () => ({
-  economyEngine: {
-    claimCapabilityAd: jest.fn(),
-  },
-}));
-
-import { economyEngine } from '../services/EconomyEngine';
 import { explorerPassBridge } from '../services/ExplorerPassBridge';
 
-describe('Explorer Pass authorization', () => {
+describe('Explorer Pass server grant projection', () => {
   afterEach(() => {
     explorerPassBridge.deactivatePass();
-    jest.clearAllMocks();
   });
 
-  it('does not create a local entitlement when the server rejects a reward', async () => {
-    (economyEngine.claimCapabilityAd as jest.Mock).mockResolvedValue({
-      success: false,
-      livingMessage: 'Rewards are disabled',
-    });
-
-    await expect(explorerPassBridge.activatePass('user-a')).resolves.toBe(false);
+  it('rejects missing, malformed, and expired server expiries', () => {
+    expect(explorerPassBridge.acceptServerGrant('', 'general')).toBe(false);
+    expect(explorerPassBridge.acceptServerGrant('not-a-date', 'general')).toBe(false);
+    expect(explorerPassBridge.acceptServerGrant(new Date(Date.now() - 1000).toISOString(), 'general')).toBe(false);
     expect(explorerPassBridge.isPassActive()).toBe(false);
   });
 
-  it('activates only the expiry returned by the server', async () => {
+  it('projects a future expiry returned by the backend', () => {
     const expiresAt = new Date(Date.now() + 60_000).toISOString();
-    (economyEngine.claimCapabilityAd as jest.Mock).mockResolvedValue({
-      success: true,
-      expiresAt,
-    });
-
-    await expect(explorerPassBridge.activatePass('user-a')).resolves.toBe(true);
+    expect(explorerPassBridge.acceptServerGrant(expiresAt, 'general')).toBe(true);
     expect(explorerPassBridge.isPassActive()).toBe(true);
     expect(explorerPassBridge.getRemainingMinutes()).toBeGreaterThan(0);
   });
