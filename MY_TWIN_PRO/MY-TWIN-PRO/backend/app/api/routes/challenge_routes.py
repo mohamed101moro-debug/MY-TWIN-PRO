@@ -79,7 +79,6 @@ async def _daily(user_id: str, lang: str) -> Dict[str, Any]:
 
 
 @router.get("")
-@router.get("/")
 async def list_challenges(
     user_id: str = Depends(get_current_user_id),
     lang: str = Query(default="ar", max_length=8),
