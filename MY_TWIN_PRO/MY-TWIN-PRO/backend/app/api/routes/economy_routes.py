@@ -90,7 +90,7 @@ PRICING = [
             "Inner Life متقدم"
         ],
         "gating": {
-            "messages_per_day": 999,
+            "messages_per_day": 150,
             "memory_days": 90,
             "voice_provider": "elevenlabs",
             "vision_enabled": True,
@@ -109,7 +109,7 @@ PRICING = [
         "features": [
             "كل مزايا Premium",
             "طاقة قصوى (Maximum Energy)",
-            "ذاكرة غير محدودة",
+            "ذاكرة سنة",
             "أولوية استدلال AI",
             "تنبؤات متقدمة",
             "استقلالية متقدمة",
@@ -119,8 +119,8 @@ PRICING = [
             "500 رسالة يومياً"
         ],
         "gating": {
-            "messages_per_day": 9999,
-            "memory_days": 9999,
+            "messages_per_day": 500,
+            "memory_days": 365,
             "voice_provider": "elevenlabs",
             "vision_enabled": True,
             "dreams_enabled": True,
@@ -132,7 +132,7 @@ PRICING = [
     },
     {
         "tier": "yearly",
-        "price": 199,
+        "price": 149.99,
         "period": "year",
         "philosophy": "Best Value",
         "equivalent_monthly": 12.50,
@@ -143,8 +143,8 @@ PRICING = [
             "ميزات مبكرة"
         ],
         "gating": {
-            "messages_per_day": 999,
-            "memory_days": 90,
+            "messages_per_day": 9999,
+            "memory_days": 999,
             "voice_provider": "elevenlabs",
             "vision_enabled": True,
             "dreams_enabled": True,
@@ -199,7 +199,8 @@ async def overview(uid: str = Depends(get_current_user_id)):
         "referral_code": ref,
         "used_today": used,
         "ads_today": ads,
-        "ads_max": ADS_DAILY_MAX,\n        "ads_enabled": False,
+        "ads_max": ADS_DAILY_MAX,
+        "ads_enabled": False,
         "trial_active": bool(trial_expiry and datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00")) > datetime.now(timezone.utc) and tier == "premium"),
         "catalog": PRICING,
         "current_tier": current_tier,
