@@ -2,7 +2,6 @@
 import logging
 from typing import Dict, Any
 from datetime import datetime, timezone
-from collections import defaultdict
 logger = logging.getLogger("unified_brain")
 from app.twin_state.unified_emotion import unified_emotion_engine
 from app.memory.unified_memory import unified_memory_engine
@@ -13,15 +12,8 @@ from app.twin_state.emotional_momentum import emotional_momentum_engine
 from app.twin_state.cognitive_load import cognitive_load_engine
 from app.twin_state.salience_engine import salience_engine
 from app.twin_state.internal_state import twin_internal_state
-from app.domain.services.limits_service import check_message_limit
+from app.domain.services.limits_service import get_usage_summary
 SILENCE_MS = {"comfort": 2200, "reassure": 1600, "listen": 2500, "celebrate": 800, "reflect": 1800}
-class _FallbackLimiter:
-    def __init__(self): self._d = defaultdict(int); self._day = ""
-    def check(self, uid):
-        today = datetime.now(timezone.utc).date().isoformat()
-        if today != self._day: self._d.clear(); self._day = today
-        self._d[uid] += 1; return self._d[uid] <= 30
-_fb = _FallbackLimiter()
 async def get_personality_dna(user_id): return await twin_internal_state.get_personality_dna(user_id)
 async def save_personality_dna(user_id, dna): return await twin_internal_state.update_personality_dna(user_id, dna)
 class UnifiedTwinBrain:
@@ -34,10 +26,12 @@ class UnifiedTwinBrain:
                       device_info=None, tier="free", mode=None, extra_context: str = "") -> Dict[str, Any]:
         start = datetime.now(timezone.utc)
         perception = perception or {}
-        can_send, remaining = True, 9999
-        try: can_send, remaining = await check_message_limit(user_id, tier)
+        can_send, remaining = True, 0
+        try:
+            usage = get_usage_summary(user_id, tier)
+            remaining = int((usage.get("messages") or {}).get("remaining", 0))
         except Exception:
-            can_send = _fb.check(user_id); remaining = 0
+            remaining = 0
         identity = await get_identity_context(user_id, lang)
         emo = await unified_emotion_engine.analyze(user_id=user_id, text=message, lang=lang)
         current_emotion, real_emotion = emo["primary_emotion"], emo["real_emotion"]
