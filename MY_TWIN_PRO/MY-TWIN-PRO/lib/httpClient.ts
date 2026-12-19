@@ -352,26 +352,38 @@ export async function apiUpload(
   file: { uri: string; name: string; type: string },
   timeoutMs = 60000,
 ): Promise<any> {
-  const token = await getStoredToken();
+  let token = await getStoredToken();
   if (!token) throw new Error('AUTHENTICATION_REQUIRED');
 
-  const form = new FormData();
-  form.append('file', {
-    uri: file.uri,
-    name: file.name,
-    type: file.type || 'application/octet-stream',
-  } as any);
+  const buildForm = () => {
+    const form = new FormData();
+    form.append('file', {
+      uri: file.uri,
+      name: file.name,
+      type: file.type || 'application/octet-stream',
+    } as any);
+    return form;
+  };
+
+  const send = (accessToken: string) => fetchWithTimeout(
+    `${BASE_URL}${endpoint}`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: buildForm(),
+    },
+    timeoutMs,
+  );
 
   try {
-    const response = await fetchWithTimeout(
-      `${BASE_URL}${endpoint}`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
-      },
-      timeoutMs,
-    );
+    let response = await send(token);
+    if (response.status === 401) {
+      const freshToken = await refreshSession();
+      if (freshToken) {
+        token = freshToken;
+        response = await send(token);
+      }
+    }
     if (!response.ok) {
       let message = `HTTP ${response.status}`;
       try {
