@@ -4,7 +4,6 @@ import {
   initializeIAP,
   purchaseSubscription as iapPurchase,
   restorePurchases as iapRestore,
-  validateSubscriptionStatus,
   disconnectIAP,
   PRODUCT_IDS,
 } from '../../lib/iapService';
@@ -124,38 +123,16 @@ export class CommercePlugin {
     }
   }
 
-  async getCurrentSubscription(userId: string): Promise<PlanInfo | null> {
+  async getCurrentSubscription(_userId: string): Promise<any> {
     try {
-      if (typeof validateSubscriptionStatus === 'function') {
-        const status = await validateSubscriptionStatus();
-        if (status.tier !== 'free') {
-          return {
-            tier: status.tier as PlanTier,
-            name: status.tier,
-            price: 0,
-            messages: 0,
-            features: [],
-            isActive: status.isActive,
-            expiresAt: status.expiresAt,
-          };
-        }
-      }
-
-      const res = await apiGet(`/api/billing/status?user_id=${userId}`);
-      if (res?.tier) {
-        return {
-          tier: res.tier as PlanTier,
-          name: res.plan_name || res.tier,
-          price: 0,
-          messages: res.messages_limit || 0,
-          features: [],
-          isActive: res.is_active ?? true,
-          expiresAt: res.expires_at,
-        };
-      }
-      return null;
-    } catch (e) {
-      return null;
+      const status = await apiGet('/api/billing/status');
+      return {
+        tier: status?.tier || 'free',
+        is_active: status?.is_active === true,
+        expires_at: status?.expires_at || null,
+      };
+    } catch {
+      return { tier: 'free', is_active: false };
     }
   }
 
