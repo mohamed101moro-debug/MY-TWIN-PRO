@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { apiPost, setToken, removeToken as removeHttpToken } from './httpClient';
+import { apiPost, setToken, setRefreshToken, removeToken as removeHttpToken } from './httpClient';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
 
@@ -14,10 +14,11 @@ async function readSecure(key: string): Promise<string | null> {
   try { return await SecureStore.getItemAsync(key); } catch { return null; }
 }
 
-export async function saveAuthData(token: string, userId: string): Promise<void> {
+export async function saveAuthData(token: string, userId: string, refreshToken?: string): Promise<void> {
   await SecureStore.setItemAsync(TOKEN_KEY, token, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
   await SecureStore.setItemAsync(USER_KEY, userId, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
   await setToken(token);
+  if (refreshToken) await setRefreshToken(refreshToken);
 }
 
 export async function getToken(): Promise<string | null> {
@@ -46,7 +47,7 @@ export async function removeToken(): Promise<void> {
 
 export async function login(email: string, password: string): Promise<any> {
   const data = await apiPost('/api/auth/login', { email: email.trim(), password });
-  if (data?.token && data?.user_id) await saveAuthData(data.token, data.user_id);
+  if (data?.token && data?.user_id) await saveAuthData(data.token, data.user_id, data.refresh_token);
   return data;
 }
 
