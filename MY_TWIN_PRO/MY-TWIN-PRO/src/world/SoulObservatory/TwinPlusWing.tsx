@@ -20,11 +20,11 @@ interface Plan {
 
 const PLANS: Plan[] = [
   { id: 'free', name: 'Free', price: '$0', period: '', billingNote: '', color: '#94A3B8', tagline_ar: 'ابدأ رحلتك', tagline_en: 'Begin your journey', consciousnessLayers: 1,
-    features_ar: ['١٥ رسالة يومياً', 'ذاكرة ٣ أيام', 'مذاكرة (مرة/يوم)', '5 إعلانات يومياً'],
-    features_en: ['15 messages/day', '3-day memory', 'Study (1x/day)', '5 ads/day'] },
+    features_ar: ['١٥ رسالة يومياً', 'ذاكرة ٣ أيام', 'مذاكرة (مرة/يوم)', 'مكافآت يومية محلية'],
+    features_en: ['15 messages/day', '3-day memory', 'Study (1x/day)', 'Local daily rewards'] },
   { id: 'plus', name: 'Plus', price: '$5.99', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#F59E0B', tagline_ar: 'توأم يفهمك أكثر', tagline_en: 'A twin that understands you more', consciousnessLayers: 2, popular: true,
-    features_ar: ['٥٠ رسالة يومياً', 'ذاكرة ٣٠ يوم', 'إنشاء صور', 'إعلان واحد يومياً'],
-    features_en: ['50 messages/day', '30-day memory', 'Image creation', '1 ad/day'] },
+    features_ar: ['٥٠ رسالة يومياً', 'ذاكرة ٣٠ يوم', 'إنشاء صور', 'مزايا Plus بدون إعلانات مكافآت'],
+    features_en: ['50 messages/day', '30-day memory', 'Image creation', 'Plus features without rewarded ads'] },
   { id: 'premium', name: 'Premium', price: '$14.99', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#3B82F6', tagline_ar: 'وعي حقيقي', tagline_en: 'True consciousness', consciousnessLayers: 3,
     features_ar: ['١٥٠ رسالة يومياً', 'ذاكرة ٩٠ يوم', 'صوت ElevenLabs', 'بدون إعلانات'],
     features_en: ['150 messages/day', '90-day memory', 'ElevenLabs Voice', 'No ads'] },
@@ -55,9 +55,10 @@ export default function TwinPlusWing() {
 
   const loadAll = async () => {
     if (!userId) return;
+    await economyEngine.initialize(userId);
     const [status, balance] = await Promise.all([
       adService.getStatus(userId),
-      economyEngine.getBalance(),
+      Promise.resolve(economyEngine.getBalance()),
     ]);
     setAdStatus(status);
     setSoulBalance(balance);
@@ -72,7 +73,6 @@ export default function TwinPlusWing() {
       }
     } catch (e) {}
     
-    adService.loadAd();
   };
 
   const handleSubscribe = async (plan: Plan) => {
@@ -134,12 +134,6 @@ export default function TwinPlusWing() {
     if (!userId) return;
     const newTotal = await economyEngine.claimDailyLogin(userId);
     
-    // ✅ تحديث الطاقة بعد تسجيل الدخول
-    try {
-      const { apiPost } = require('../../lib/httpClient');
-      await apiPost('/api/economy/daily-login', { user_id: userId });
-    } catch (e) {}
-    
     Alert.alert('☀️', rtl.isRTL ? `+5 Soul Points! الرصيد: ${newTotal}` : `+5 Soul Points! Balance: ${newTotal}`);
     setSoulBalance(economyEngine.getBalance());
     loadAll();
@@ -164,7 +158,7 @@ export default function TwinPlusWing() {
         </View>
         <Text style={styles.energyPercent}>{energyPercent}%</Text>
         {energyMessage ? <Text style={styles.energyMessage}>{energyMessage}</Text> : null}
-        {isLow && tier === 'free' && (
+        {isLow && tier === 'free' && adStatus?.ads_available && (
           <TouchableOpacity style={styles.watchAdForEnergy} onPress={handleWatchAd}>
             <Play size={14} stroke="#F59E0B" />
             <Text style={styles.watchAdForEnergyText}>{rtl.isRTL ? 'مشاهدة إعلان لاستعادة الطاقة' : 'Watch Ad to restore energy'}</Text>
