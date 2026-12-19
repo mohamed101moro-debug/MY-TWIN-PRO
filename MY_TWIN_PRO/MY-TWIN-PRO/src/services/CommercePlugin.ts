@@ -128,8 +128,8 @@ export class CommercePlugin {
       const status = await apiGet('/api/billing/status');
       return {
         tier: status?.tier || 'free',
-        is_active: status?.is_active === true,
-        expires_at: status?.expires_at || null,
+        isActive: status?.is_active === true,
+        expiresAt: status?.expires_at || null,
       };
     } catch {
       return { tier: 'free', is_active: false };
