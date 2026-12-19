@@ -5,6 +5,7 @@ import { useRTL } from '../../../lib/useRTL';
 import { SPACE, RADIUS } from '../../../src/design/tokens/spacing';
 import { subscriptionService } from '../../services/SubscriptionService';
 import { adService, AdStatus } from '../../services/AdService';
+import { explorerPassBridge } from '../../services/ExplorerPassBridge';
 import { economyEngine, SoulPointsBalance } from '../../services/EconomyEngine';
 import { PlanTier } from '../../services/CommercePlugin';
 import { loadSubscriptionProducts, PRODUCT_IDS } from '../../../lib/iapService';
@@ -137,10 +138,10 @@ export default function TwinPlusWing() {
     Alert.alert('✅', result.success ? (rtl.isRTL ? 'تم استعادة اشتراكك!' : 'Subscription restored!') : (rtl.isRTL ? 'لا توجد اشتراكات سابقة' : 'No previous purchases'));
   };
 
-  const handleWatchAd = async () => {
+  const handleWatchAd = async (kind: 'energy' | 'capability' = 'energy') => {
     if (!userId || loadingAd) return;
     setLoadingAd(true);
-    const reward = await adService.showAd(userId);
+    const reward = await adService.showAd(userId, kind, 'general');
     if (reward.success) {
       
       // ✅ تحديث الطاقة بعد الإعلان
@@ -200,7 +201,7 @@ export default function TwinPlusWing() {
         <Text style={styles.energyPercent}>{energyPercent}%</Text>
         {energyMessage ? <Text style={styles.energyMessage}>{energyMessage}</Text> : null}
         {isLow && tier === 'free' && adStatus?.ads_available && (
-          <TouchableOpacity style={styles.watchAdForEnergy} onPress={handleWatchAd}>
+          <TouchableOpacity style={styles.watchAdForEnergy} onPress={() => handleWatchAd('energy')}>
             <Play size={14} stroke="#F59E0B" />
             <Text style={styles.watchAdForEnergyText}>{rtl.isRTL ? 'مشاهدة إعلان لاستعادة الطاقة' : 'Watch Ad to restore energy'}</Text>
           </TouchableOpacity>
@@ -244,7 +245,7 @@ export default function TwinPlusWing() {
           <View style={styles.adHeader}><Play size={18} stroke="#F59E0B" /><Text style={styles.adTitle}>{rtl.isRTL ? 'Explorer Pass' : 'Explorer Pass'}</Text></View>
           <Text style={styles.adDesc}>{rtl.isRTL ? `🎫 افتح كل القدرات لمدة ${adService.getPassDuration()} دقيقة.\n⭐ +10 Soul Points\n⚡ +20% طاقة` : `🎫 Unlock all capabilities for ${adService.getPassDuration()} min.\n⭐ +10 Soul Points\n⚡ +20% Energy`}</Text>
           <Text style={styles.adRemaining}>{adStatus.remaining_today} / {adService.getMaxDailyAds()} {rtl.isRTL ? 'متبقي اليوم' : 'remaining today'}</Text>
-          <TouchableOpacity style={styles.adWatchBtn} onPress={handleWatchAd} disabled={loadingAd}>
+          <TouchableOpacity style={styles.adWatchBtn} onPress={() => handleWatchAd('capability')} disabled={loadingAd}>
             {loadingAd ? <ActivityIndicator size="small" color="#FFF" /> : <><Play size={16} stroke="#FFF" /><Text style={styles.adWatchText}>{rtl.isRTL ? 'مشاهدة' : 'Watch'}</Text></>}
           </TouchableOpacity>
         </View>
