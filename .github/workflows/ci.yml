@@ -90,6 +90,7 @@ jobs:
           backend/tests/test_challenge_routes.py
           backend/tests/test_readiness.py
           backend/tests/test_auth_contract.py
+          backend/tests/test_auth_missing_header.py
           backend/tests/test_account_lifecycle_migration.py
           backend/tests/test_ai_gateway.py
           backend/tests/test_ai_connector_hub.py
