@@ -15,7 +15,7 @@ export interface SoulPointsBalance { total: number; earned_today: number; lifeti
 export interface EconomyState {
   energyLevel: number; mood: string; livingMessage: string;
   tier: string; messagesRemaining: number;
-  energyAdsLeft: number; capabilityAdsLeft: number; adsAvailable: boolean;
+  energyAdsLeft: number; capabilityAdsLeft: number; adsAvailable: boolean; billingEnabled: boolean;
   restOptions: { id: string; label: string }[];
 }
 const POINTS_KEY = 'mytwin_soul_points';
