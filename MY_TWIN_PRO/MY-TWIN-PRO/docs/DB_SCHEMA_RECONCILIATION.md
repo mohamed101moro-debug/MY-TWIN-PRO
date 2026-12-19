@@ -10,6 +10,7 @@ Target project: `nckgqvpocawknhkruhip` (My Twin).
 - Converted lifecycle receipt `user_id` to the canonical Supabase Auth UUID.
 - Applied the account lifecycle contract. Existing profile rows were all `active` before the constraint was applied.
 - Added `public.twin_task_runs` and `public.twin_task_steps`, plus the five service-role-only task runtime RPCs.
+- Hardened task DAG ownership with a composite `(run_id, user_id)` foreign key, an approval foreign key, FORCE RLS, cached `auth.uid()` owner policies, and service-role-only writes.
 - Secured lifecycle and identity tables with RLS + FORCE RLS, revoked direct client table privileges, and linked their owner IDs to `auth.users(id)` with cascade deletion.
 - Revoked direct `anon` and `authenticated` execution of lifecycle SECURITY DEFINER RPCs. Database privilege checks now return false for both client roles and true for `service_role`.
 - Private file bucket `mytwin-private-files` exists, is not public, and has a 20 MiB object limit.
