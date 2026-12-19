@@ -9,6 +9,7 @@ from app.features.economy.tier_gate import assert_feature
 from app.infrastructure.database.supabase_client import get_db as _gw_db
 from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.user_scope import enforce_user_scope
 from pydantic import BaseModel, Field
 logger = logging.getLogger("vision_routes")
@@ -38,7 +39,7 @@ async def reverse_geocode(lat: Optional[float], lon: Optional[float]) -> str:
     except Exception:
         return ""
 
-@router.post("/describe")
+@router.post("/describe", dependencies=[Depends(require_daily_feature("vision"))])
 async def describe(req: VisionRequest, user_id: str = Depends(get_current_user_id)):
     await assert_feature(user_id, _gw_db(), "vision_enabled")
     from app.security.consent_service import consent_service, ConsentRequired, ConsentStoreUnavailable
