@@ -47,6 +47,8 @@ class MyTwinContextBridge:
         identity = identity if isinstance(identity, dict) else {}
         relationship = relationship if isinstance(relationship, dict) else {}
         memories = memory_result.get("memories", []) if isinstance(memory_result, dict) else []
+        raw_traits = identity.get("traits", [])
+        traits = raw_traits if isinstance(raw_traits, list) else []
         safe_memories: List[Dict[str, Any]] = []
         for item in memories[:memory_limit]:
             if not isinstance(item, dict):
@@ -54,7 +56,7 @@ class MyTwinContextBridge:
             safe_memories.append({
                 "content": str(item.get("content") or "")[:500],
                 "emotion": str(item.get("emotion") or "neutral")[:40],
-                "importance": max(0, min(100, int(item.get("importance") or 0))),
+                "importance": self._safe_importance(item.get("importance")),
                 "created_at": item.get("created_at"),
             })
 
@@ -84,7 +86,7 @@ class MyTwinContextBridge:
                 "twin_name": str(identity.get("twin_name") or "MyTwin")[:80],
                 "twin_gender": str(identity.get("twin_gender") or "unspecified")[:24],
                 "personality": str(identity.get("personality") or "supportive")[:80],
-                "traits": [str(value)[:80] for value in identity.get("traits", [])[:12]],
+                "traits": [str(value)[:80] for value in traits[:12]],
                 "evolution_stage": identity.get("evolution_stage", 0),
                 "description": str(identity.get("description") or "")[:500],
             },
@@ -101,6 +103,13 @@ class MyTwinContextBridge:
                 "duplicate_memory_store": False,
             },
         }
+
+    @staticmethod
+    def _safe_importance(value: Any) -> int:
+        try:
+            return max(0, min(100, int(value or 0)))
+        except (TypeError, ValueError):
+            return 0
 
     async def remember_event(
         self, user_id: str, event_type: str, summary: str,
