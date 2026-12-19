@@ -25,7 +25,7 @@ except ImportError:
     CACHE_AVAILABLE = False
 
 async def get_current_user_id(
-    authorization: str = Header(..., alias="Authorization")
+    authorization: Optional[str] = Header(None, alias="Authorization")
 ) -> str:
     """
     استخراج user_id من JWT.
@@ -90,7 +90,7 @@ async def _db_tier(user_id: str):
 
 
 async def get_current_user(
-    authorization: str = Header(..., alias="Authorization")
+    authorization: Optional[str] = Header(None, alias="Authorization")
 ) -> Dict[str, Any]:
     """
     استخراج سياق المستخدم الكامل من JWT.
