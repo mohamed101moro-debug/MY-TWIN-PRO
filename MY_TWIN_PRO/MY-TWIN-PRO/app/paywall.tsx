@@ -1,6 +1,5 @@
-// @ts-nocheck
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { apiGet, apiPost } from '../lib/httpClient';
 import { useAppTheme } from '../engine/colors';
 import { useRTL } from '../lib/useRTL';
@@ -8,6 +7,7 @@ import { useRouter } from 'expo-router';
 import ShaderBeing from '../src/components/conscious/ShaderBeing';
 import { purchaseSubscription, restorePurchases } from '../lib/iapService';
 import { useTwinStore } from '../store/useTwinStore';
+import { loadSubscriptionProducts, PRODUCT_IDS } from '../lib/iapService';
 const DEMO_PRESENCE: any = {
   emotion: 'calm',
   energy: 0.72,
@@ -35,13 +35,36 @@ const DEMO_PRESENCE: any = {
 export default function Paywall() {
   const { colors } = useAppTheme(); const rtl = useRTL(); const router = useRouter();
   const userId = useTwinStore(s => s.userId) || '';
-  const [ov, setOv] = useState<any>(null); const [toast, setToast] = useState('');
-  const billingReady = ov?.billing_enabled === true;
-  const refresh = useCallback(async () => { try { setOv(await apiGet('/api/economy/overview')); } catch {} }, []);
+  const [ov, setOv] = useState<any>(null);
+  const [toast, setToast] = useState('');
+  const [storePrices, setStorePrices] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const billingReady = ov?.billing_enabled === true && Platform.OS === 'android';
+  const refresh = useCallback(async () => {
+    try {
+      const overview: any = await apiGet('/api/economy/overview');
+      setOv(overview);
+      if (Platform.OS === 'android' && overview?.billing_enabled === true) {
+        const products: any[] = await loadSubscriptionProducts();
+        const prices: Record<string, string> = {};
+        for (const product of products) {
+          if (product?.productId && product?.formattedPrice) {
+            prices[product.productId] = product.formattedPrice;
+          }
+        }
+        setStorePrices(prices);
+      } else {
+        setStorePrices({});
+      }
+    } catch {}
+  }, []);
   useEffect(() => { refresh(); }, [refresh]);
   const buy = async (plan: any) => {
+    if (busy) return;
     if (!userId) { setToast(rtl.isRTL ? 'سجّل الدخول أولًا' : 'Please sign in first'); return; }
+    if (Platform.OS !== 'android') { setToast(rtl.isRTL ? 'الشراء عبر App Store غير مفعّل بعد.' : 'App Store billing is not enabled yet.'); return; }
     if (!billingReady) { setToast(rtl.isRTL ? 'الشراء غير متاح مؤقتًا حتى اكتمال إعداد Google Play.' : 'Purchases are temporarily disabled until Google Play verification is configured.'); return; }
+    setBusy(true);
     setToast(rtl.isRTL ? 'جارٍ التحقق من الشراء...' : 'Verifying purchase...');
     try {
       const result = await purchaseSubscription(plan.tier, userId);
@@ -55,10 +78,15 @@ export default function Paywall() {
       }
     } catch (error: any) {
       setToast(String(error?.message || '').slice(0, 80));
+    } finally {
+      setBusy(false);
     }
   };
   const restore = async () => {
+    if (busy) return;
+    if (Platform.OS !== 'android') { setToast(rtl.isRTL ? 'استعادة App Store غير مفعّلة بعد.' : 'App Store restoration is not enabled yet.'); return; }
     if (!userId) { setToast(rtl.isRTL ? 'سجّل الدخول أولًا' : 'Please sign in first'); return; }
+    setBusy(true);
     try {
       const result = await restorePurchases(userId);
       setToast(result.success
@@ -67,9 +95,24 @@ export default function Paywall() {
       await refresh();
     } catch (error: any) {
       setToast(String(error?.message || '').slice(0, 80));
+    } finally {
+      setBusy(false);
     }
   };
-  const startTrial = async () => { try { await apiPost('/api/economy/trial/start', {}); setToast('🎉 3 أيام premium'); refresh(); } catch (e: any) { setToast(String(e?.message || '').slice(0, 40)); } };
+  const canStartTrial = ov?.tier === 'free' && ov?.trial_used !== true && ov?.trial_active !== true;
+  const startTrial = async () => {
+    if (busy || !canStartTrial) return;
+    setBusy(true);
+    try {
+      await apiPost('/api/economy/trial/start', {});
+      setToast(rtl.isRTL ? 'تم تفعيل التجربة لمدة 3 أيام.' : 'Your 3-day trial is active.');
+      await refresh();
+    } catch (e: any) {
+      setToast(String(e?.message || '').slice(0, 80));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <View style={[styles.wrap, { backgroundColor: colors.bg }]}>
       <View style={styles.head}>
@@ -91,24 +134,31 @@ export default function Paywall() {
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={{ color: colors.gold, fontWeight: '700', fontSize: 16 }}>
-                    {t.price === 0 ? (rtl.isRTL ? 'مجاني' : 'Free') : `$${t.price}`}
+                    {t.price === 0
+                      ? (rtl.isRTL ? 'مجاني' : 'Free')
+                      : (storePrices[PRODUCT_IDS[t.tier]] ||
+                        (billingReady
+                          ? (rtl.isRTL ? 'السعر في Google Play' : 'Price in Google Play')
+                          : (rtl.isRTL ? 'غير متاح حاليًا' : 'Unavailable')))}
                   </Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
                     {t.period === 'forever' ? '' : t.period === 'year' ? (rtl.isRTL ? '/سنة' : '/year') : t.period === '6months' ? (rtl.isRTL ? '/6 أشهر' : '/6mo') : (rtl.isRTL ? '/شهر' : '/mo')}
                   </Text>
-                  {isYearly && <Text style={{ color: colors.success, fontSize: 11, marginTop: 2 }}>{rtl.isRTL ? `= $12.50/شهر (وفّر $29.89)` : `= $12.50/mo (save $29.89)`}</Text>}
+
                 </View>
               </View>
               {t.features.map((f: string, i: number) => <Text key={i} style={{ color: colors.textSecondary, fontSize: 12, marginVertical: 2 }}>• {f}</Text>)}
-              {t.price > 0 && !current && <TouchableOpacity disabled={!billingReady} onPress={() => buy(t)} style={{ marginTop: 8, borderRadius: 12, paddingVertical: 8, alignItems: 'center', backgroundColor: billingReady ? colors.accent : colors.border, opacity: billingReady ? 1 : 0.65 }}><Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>{billingReady ? (rtl.isRTL ? 'اشترك الآن' : 'Subscribe') : (rtl.isRTL ? 'الشراء غير متاح حاليًا' : 'Purchases unavailable')}</Text></TouchableOpacity>}
+              {t.price > 0 && !current && <TouchableOpacity accessibilityRole="button" accessibilityLabel={rtl.isRTL ? `اشترك في ${t.tier}` : `Subscribe to ${t.tier}`} disabled={!billingReady || busy} onPress={() => buy(t)} style={{ marginTop: 8, borderRadius: 12, paddingVertical: 8, alignItems: 'center', backgroundColor: billingReady ? colors.accent : colors.border, opacity: billingReady && !busy ? 1 : 0.65 }}><Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>{busy ? (rtl.isRTL ? 'جارٍ المعالجة...' : 'Processing...') : billingReady ? (rtl.isRTL ? 'اشترك الآن' : 'Subscribe') : (rtl.isRTL ? 'الشراء غير متاح حاليًا' : 'Purchases unavailable')}</Text></TouchableOpacity>}
             </View>
           );
         })}
-        <TouchableOpacity onPress={startTrial} style={[styles.btn, { backgroundColor: colors.accent }]}>
-          <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{rtl.isRTL ? '🎁 جرّب premium 3 أيام' : '🎁 Try premium 3 days'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={restore} style={[styles.btn, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
-          <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>{rtl.isRTL ? '♻️ استعادة المشتريات' : '♻️ Restore purchases'}</Text>
+        {canStartTrial && (
+          <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={startTrial} style={[styles.btn, { backgroundColor: colors.accent, opacity: busy ? 0.65 : 1 }]}>
+            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{rtl.isRTL ? '🎁 جرّب Premium لمدة 3 أيام' : '🎁 Try Premium for 3 days'}</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity accessibilityRole="button" disabled={busy || Platform.OS !== 'android'} onPress={restore} style={[styles.btn, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, opacity: busy || Platform.OS !== 'android' ? 0.65 : 1 }]}>
+          <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>{rtl.isRTL ? '♻️ استعادة مشتريات Google Play' : '♻️ Restore Google Play purchases'}</Text>
         </TouchableOpacity>
 
         {ov?.referral_code ? (
