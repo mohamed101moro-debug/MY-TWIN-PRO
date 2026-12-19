@@ -27,7 +27,7 @@ PRICING = [
         "philosophy": "أعرفك",
         "features": [
             "15 رسالة/يوم",
-            "إعلانات داخل المحادثة",
+            "تجربة أساسية بدون مكافآت إعلانية",
             "Energy محدود",
             "صوت عصبي مجاني (Edge TTS)",
             "ذاكرة أساسية (3 أيام)",
@@ -42,7 +42,7 @@ PRICING = [
             "dreams_enabled": False,
             "prediction_enabled": False,
             "proactive_enabled": False,
-            "ads_in_chat": True,
+            "ads_in_chat": False,
             "priority_inference": False,
         }
     },
