@@ -118,7 +118,7 @@ export default function TwinPlusWing() {
       
       // ✅ تحديث الطاقة بعد الإعلان
       try {
-        const { apiGet } = require('../../lib/httpClient');
+        const { apiGet } = require('../../../lib/httpClient');
         const energyRes = await apiGet(`/api/economy/energy/status?user_id=${userId}`);
         if (energyRes?.energy !== undefined) {
           setTwinEnergy(energyRes.energy);
