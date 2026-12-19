@@ -118,6 +118,15 @@ export class DevicePresenceEngine {
     this.sensors.isQuietTime = isNight === true;
   }
 
+  clearActivityReadings(): void {
+    this.sensors.accelerometer = null;
+    this.sensors.gyroscope = null;
+    this.sensors.stepCount = 0;
+    this.sensors.userWalking = false;
+    this.sensors.userRunning = false;
+    this.sensors.userStationary = true;
+  }
+
   getSensors(): DeviceSensors {
     return {
       ...this.sensors,
