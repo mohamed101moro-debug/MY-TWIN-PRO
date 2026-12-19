@@ -40,7 +40,6 @@ jobs:
           backend/tests/test_user_scope.py
           backend/tests/test_private_file_storage_contract.py
           backend/tests/test_route_registry_contract.py
-          backend/tests/test_route_registry_contract.py
           backend/tests/test_task_runtime.py
           backend/tests/test_tool_executor_cache_safety.py
       - name: Architecture gates
