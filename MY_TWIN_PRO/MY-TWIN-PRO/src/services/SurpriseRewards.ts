@@ -16,7 +16,6 @@ const SURPRISES: SurpriseReward[] = [
   { id: 'small_points', type: 'soul_points', amount: 25, rarity: 0.45, message_ar: 'وجدت بعض النقاط التي تستحقها ✨', message_en: 'I found some points you deserve ✨' },
   { id: 'medium_points', type: 'soul_points', amount: 50, rarity: 0.25, message_ar: 'هدية صغيرة مني لك 🎁', message_en: 'A small gift from me to you 🎁' },
   { id: 'big_points', type: 'soul_points', amount: 100, rarity: 0.15, message_ar: 'أنت تستحق هذا 💜', message_en: 'You deserve this 💜' },
-  { id: 'explorer_pass', type: 'explorer_pass', amount: 60, rarity: 0.15, message_ar: 'خذ هذا... ٦٠ دقيقة حرية كاملة 🎫', message_en: 'Take this... 60 minutes of complete freedom 🎫' },
 ];
 
 export class SurpriseRewards {
@@ -32,8 +31,8 @@ export class SurpriseRewards {
     EventBus.on('SURPRISE_EXPLORER_PASS', async (payload: any) => {
       const userId = payload?.userId;
       if (userId) {
-        await explorerPassBridge.activatePass(userId);
-        console.log('[Surprise] Explorer Pass activated');
+        const activated = await explorerPassBridge.activatePass(userId);
+        if (activated) console.log('[Surprise] Server-authorized Explorer Pass activated');
       }
     });
 
@@ -70,9 +69,11 @@ export class SurpriseRewards {
       case 'soul_points':
         await economyEngine.surpriseReward(reward.amount, reward.message_ar);
         break;
-      case 'explorer_pass':
-        await explorerPassBridge.activatePass(userId);
+      case 'explorer_pass': {
+        const activated = await explorerPassBridge.activatePass(userId);
+        if (!activated) return;
         break;
+      }
     }
 
     EventBus.emit('SURPRISE_GRANTED', {
