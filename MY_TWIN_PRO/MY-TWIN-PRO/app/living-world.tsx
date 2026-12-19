@@ -292,6 +292,11 @@ export default function LivingWorld() {
       setIsListening(false); stateBus.patch({ listening: false });
       if (uri) {
         try {
+          const scopes = await twinEyeIntegrationService.getActiveConsents();
+          if (!scopes.includes('microphone')) {
+            setDiag(lang === 'ar' ? 'انتهى إذن الميكروفون؛ لم يتم إرسال التسجيل.' : 'Microphone consent expired; recording was not uploaded.');
+            return;
+          }
           stateBus.patch({ thinking: true });
           const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
           const res: any = await apiPost('/api/stt/transcribe', { audio_base64: b64, language: lang, user_id: userId });
