@@ -1,6 +1,6 @@
 import { stateBus } from './StateBus';
 import { sensorBridge } from './SensorBridge';
-import { SensorStartOptions } from './SensorCollector';
+import type { SensorStartOptions } from './SensorCollector';
 import { devicePresenceEngine } from '../../engine/device/DevicePresenceEngine';
 
 const clamp01 = (n: unknown, fallback = 0) => {
