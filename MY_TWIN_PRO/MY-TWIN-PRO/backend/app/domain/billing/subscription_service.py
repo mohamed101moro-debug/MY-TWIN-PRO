@@ -12,7 +12,7 @@ SUBSCRIPTION_PLANS = {
     "plus": {"name": "Plus", "price": 5.99, "messages": 50, "features": ["chat", "study", "content", "dreams", "proactive"]},
     "premium": {"name": "Premium", "price": 14.99, "messages": 150, "features": ["chat", "study", "code", "business", "coach", "content", "dreams", "proactive", "deep_search", "shadow_mode"]},
     "pro": {"name": "Pro", "price": 110, "messages": 500, "billing_period": "6_months", "features": ["chat", "study", "code", "business", "coach", "content", "dreams", "smart_home", "proactive", "deep_search", "shadow_mode"]},
-    "yearly": {"name": "Yearly", "price": 199, "messages": 9999, "billing_period": "yearly", "features": ["all"]},
+    "yearly": {"name": "Yearly", "price": 149.99, "messages": 9999, "billing_period": "yearly", "features": ["all"]},
 }
 
 
@@ -73,17 +73,29 @@ async def check_subscription_active(user_id: str) -> bool:
     return bool(subscription.get("is_active"))
 
 
-async def upgrade_subscription(user_id: str, tier: str, duration_days: int = 30) -> bool:
+async def upgrade_subscription(
+    user_id: str,
+    tier: str,
+    duration_days: int = 30,
+    expires_at: Optional[str] = None,
+    subscription_id: Optional[str] = None,
+) -> bool:
     if not user_id or tier not in SUBSCRIPTION_PLANS or tier == "free":
         return False
     if not isinstance(duration_days, int) or not 1 <= duration_days <= 400:
         return False
     try:
-        expires = (datetime.now(timezone.utc) + timedelta(days=duration_days)).isoformat()
+        if expires_at:
+            expiry_dt = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+            if expiry_dt <= datetime.now(timezone.utc):
+                return False
+            expires = expiry_dt.astimezone(timezone.utc).isoformat()
+        else:
+            expires = (datetime.now(timezone.utc) + timedelta(days=duration_days)).isoformat()
         result = get_db().table("profiles").update({
             "tier": tier,
             "subscription_expires": expires,
-            "subscription_id": f"sub_{user_id[:8]}_{tier}",
+            "subscription_id": subscription_id or f"sub_{user_id[:8]}_{tier}",
         }).eq("id", user_id).select("id").execute()
         if not result.data:
             return False
@@ -95,6 +107,11 @@ async def upgrade_subscription(user_id: str, tier: str, duration_days: int = 30)
         try:
             from app.infrastructure.cache.cache_service import set as cache_set
             cache_set(f"tier:{user_id}", tier, 600)
+        except Exception:
+            pass
+        try:
+            from app.features.economy.tier_gate import _CACHE as tier_gate_cache
+            tier_gate_cache.pop(user_id, None)
         except Exception:
             pass
         try:
