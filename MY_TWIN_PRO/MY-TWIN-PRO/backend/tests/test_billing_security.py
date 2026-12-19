@@ -125,3 +125,23 @@ async def test_restore_uses_original_expiry_without_extending(monkeypatch):
     assert result["expires_at"] == expiry
     assert "without extending" in result["message"]
     upgrade.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_economy_balance_uses_canonical_billing_readiness(monkeypatch):
+    from app.api.routes import economy_routes
+
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_JSON", "{}")
+    monkeypatch.setattr(
+        economy_routes,
+        "_energy_snapshot",
+        AsyncMock(return_value={
+            "energy_state": {"energy": 0.5, "recommendation": "steady", "energy_tip": ""},
+            "messages_remaining": 15,
+        }),
+    )
+    monkeypatch.setattr(economy_routes, "_billing_ready", lambda: False)
+
+    result = await economy_routes.economy_balance(uid="user-a", tier="free")
+
+    assert result["billing_enabled"] is False
+
