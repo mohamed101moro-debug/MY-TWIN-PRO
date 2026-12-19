@@ -67,6 +67,21 @@ async def get_twin_state(user_id: str = Depends(get_current_user_id), lang: str 
         "life_intention": state.get("last_life_intention"),
         "brain_meaning": (state.get("last_life_intention") or {}).get("meaning"),
         "presence_binding": build_presence_binding(state),
+        "twin_emotional_state": {
+            "current_emotion": state.get("current_emotion") or state.get("mood", "neutral"),
+            "intensity": max(0.0, min(1.0, float(state.get("emotional_intensity", 0.5) or 0.5))),
+        },
+        "twin_state_update": {
+            "relationship": {
+                "bond_level": round(
+                    float(state.get("bond_depth", 0.0) or 0.0) * 100
+                    if float(state.get("bond_depth", 0.0) or 0.0) <= 1
+                    else float(state.get("bond_depth", 0.0) or 0.0)
+                ),
+            },
+            "personality_dna": state.get("personality_dna", {}),
+            "energy_level": state.get("energy_level", 0.5),
+        },
         "soul_state": await _build_soul_state(user_id),
         "cognitive_state": cognitive_state,
     }
