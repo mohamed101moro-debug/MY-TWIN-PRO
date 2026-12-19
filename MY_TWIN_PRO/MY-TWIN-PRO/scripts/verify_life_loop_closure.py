@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static closure checks for the evidence-only Life Loop contract."""
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,7 +39,7 @@ check("brain does not speak from lifecycle intention", "TWIN_SPEAK" not in brain
 life_fn = brain.split("    async def _process_life_intention", 1)[1].split("    async def _engine_cycle", 1)[0]
 check("brain does not generate dreams from lifecycle intention", "dream(" not in life_fn)
 check("conversational retrieval excludes engine outputs by default", 'include_engine_outputs: bool = False' in memory)
-check("engine outputs are retrieved only from their owning namespace", 'async def get_engine_outputs' in memory and 'eq("arabic_category", engine_name)' in memory)
+check("engine outputs are retrieved only from their owning namespace", "async def get_engine_outputs" in memory and re.search(r"\.eq\(\s*["']arabic_category["']\s*,\s*engine_name", memory) is not None)
 check("lifecycle evidence uses durable storage", "mytwin.lifecycle_evidence.v1" in bridge and "AsyncStorage" in bridge)
 check("queued evidence flushes after session readiness", 'lifeIntentionBridge.onSessionReady(this.userId)' in bootstrap)
 check("LifeRhythm start is idempotent", 'if (this.intervalId) return;' in rhythm)
