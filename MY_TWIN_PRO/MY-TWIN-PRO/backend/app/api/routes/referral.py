@@ -20,21 +20,26 @@ async def generate(
     user_id: str = Depends(get_current_user_id),
 ):
     db = get_db()
-    if not db:
-        raise HTTPException(503, "REFERRAL_STORE_UNAVAILABLE")
-    code = "TWIN-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
     try:
-        result = db.table("referral_codes").insert({
-            "user_id": user_id,
-            "code": code,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }).select("code").execute()
-        if not result.data:
-            raise RuntimeError("referral_insert_empty")
+        existing = db.table("referral_codes").select("code").eq(
+            "user_id", user_id
+        ).limit(1).execute()
+        if existing.data:
+            code = existing.data[0]["code"]
+        else:
+            code = "TWIN-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
+            inserted = db.table("referral_codes").insert({
+                "user_id": user_id,
+                "code": code,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }).select("code").execute()
+            if not inserted.data:
+                raise RuntimeError("referral_insert_empty")
+        db.table("profiles").update({"referral_code": code}).eq("id", user_id).execute()
+        return {"code": code}
     except Exception as exc:
         logger.warning("Referral code persistence failed (%s)", type(exc).__name__)
         raise HTTPException(503, "REFERRAL_STORE_UNAVAILABLE") from exc
-    return {"code": code}
 
 
 @router.post("/use")
@@ -43,33 +48,30 @@ async def use_referral_code(
     code: str = Query(..., min_length=3, max_length=32),
 ):
     db = get_db()
-    if not db:
-        raise HTTPException(503, "REFERRAL_STORE_UNAVAILABLE")
     try:
-        referrer = db.table("referral_codes").select("user_id").eq(
-            "code", code.upper()
-        ).limit(1).execute()
-        if not referrer.data:
-            raise HTTPException(404, "الكود غير صالح")
-        referrer_id = referrer.data[0]["user_id"]
-        if referrer_id == user_id:
-            raise HTTPException(400, "لا يمكن استخدام كود الإحالة الخاص بك")
-        now = datetime.now(timezone.utc).isoformat()
-        db.table("referral_rewards").insert({
-            "user_id": referrer_id,
-            "type": "points",
-            "amount": 100,
-            "description": f"إحالة جديدة: {user_id}",
-            "created_at": now,
+        result = db.rpc("redeem_referral", {
+            "p_referred_user_id": user_id,
+            "p_code": code,
         }).execute()
-        db.table("referral_rewards").insert({
-            "user_id": user_id,
-            "type": "messages",
-            "amount": 10,
-            "description": "مكافأة استخدام كود إحالة",
-            "created_at": now,
-        }).execute()
-        return {"success": True, "message": "تم تفعيل الكود"}
+        payload = result.data
+        if isinstance(payload, list):
+            payload = payload[0] if payload else None
+        if not isinstance(payload, dict):
+            raise RuntimeError("referral_rpc_response_invalid")
+        if not payload.get("success"):
+            reason = payload.get("reason")
+            if reason == "invalid_code":
+                raise HTTPException(404, "الكود غير صالح")
+            if reason == "self_referral":
+                raise HTTPException(400, "لا يمكن استخدام كود الإحالة الخاص بك")
+            if reason == "already_redeemed":
+                raise HTTPException(409, "تم استخدام كود إحالة لهذا الحساب بالفعل")
+            raise HTTPException(409, "تعذر تفعيل كود الإحالة")
+        return {
+            "success": True,
+            "points_granted": payload.get("points_granted", 0),
+            "messages_granted": payload.get("messages_granted", 0),
+        }
     except HTTPException:
         raise
     except Exception as exc:
