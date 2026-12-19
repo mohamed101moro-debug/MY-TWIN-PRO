@@ -1,4 +1,4 @@
-/** ExplorerPassBridge v3 — ساعة القدرات من الخادم أولًا، وتوافق كامل مع القديم. */
+/** ExplorerPassBridge — client projection of server-authorized temporary passes. */
 import { EventBus } from '../core/EventBus';
 import { economyEngine } from './EconomyEngine';
 
@@ -8,12 +8,16 @@ export class ExplorerPassBridge {
   private capability = 'general';
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  /** الواجهة القديمة — تمر عبر الخادم، ومع فشل الشبكة تمنح الساعة محليًا كي لا تنكسر التجربة. */
-  async activatePass(userId?: string): Promise<void> {
-    const ok = await this.activateViaAd('general');
-    if (!ok) this.setExpiry(Date.now() + 3600_000, 'general');
-    await economyEngine.addPoints('ad', 10, 'مشاهدة إعلان');
-    EventBus.emit('EXPLORER_PASS_ACTIVATED', { expiry: this.passExpiry });
+  /**
+   * Legacy entry point. A pass is active only after the backend confirms it.
+   * Network/API failure must never create a local entitlement or reward.
+   */
+  async activatePass(_userId?: string): Promise<boolean> {
+    const activated = await this.activateViaAd('general');
+    if (activated) {
+      EventBus.emit('EXPLORER_PASS_ACTIVATED', { expiry: this.passExpiry });
+    }
+    return activated;
   }
   async activateViaAd(capability: string): Promise<boolean> {
     const res = await economyEngine.claimCapabilityAd(capability);
