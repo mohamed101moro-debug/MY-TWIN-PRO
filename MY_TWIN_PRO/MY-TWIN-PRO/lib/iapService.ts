@@ -104,8 +104,17 @@ export async function purchaseSubscription(
     if (!purchase?.purchaseToken) {
       return { success: false, message: 'No purchase token received' };
     }
+    if (purchase.productId && purchase.productId !== productId) {
+      return { success: false, message: 'PURCHASE_PRODUCT_MISMATCH' };
+    }
+    if (purchase.purchaseState === 2) {
+      return { success: false, message: 'PURCHASE_PENDING' };
+    }
+    if (purchase.purchaseState !== 1) {
+      return { success: false, message: 'PURCHASE_NOT_COMPLETED' };
+    }
 
-    // التحقق عبر الخادم أولاً
+    // The backend verifies the signed purchase token before granting entitlements.
     const result = await verifyWithServer(productId, purchase.purchaseToken);
 
     if (result.success) {
