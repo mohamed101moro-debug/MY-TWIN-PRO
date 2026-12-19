@@ -14,6 +14,11 @@ from pydantic import BaseModel, Field
 logger = logging.getLogger("vision_routes")
 router = APIRouter(prefix="/api/vision", tags=["vision"], dependencies=[Depends(enforce_user_scope)])
 
+class PlaceRequest(BaseModel):
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+
+
 class VisionRequest(BaseModel):
     image_base64: str = Field(..., min_length=100, max_length=12000000)
     user_id: Optional[str] = None
@@ -67,7 +72,7 @@ async def describe(req: VisionRequest, user_id: str = Depends(get_current_user_i
     return {"scene": text, "place": place, "status": "success"}
 
 @router.post("/place-aware")
-async def place_aware(latitude: Optional[float] = None, longitude: Optional[float] = None, user_id: str = Depends(get_current_user_id)):
+async def place_aware(request: PlaceRequest, user_id: str = Depends(get_current_user_id)):
     from app.security.consent_service import consent_service, ConsentRequired, ConsentStoreUnavailable
     try:
         await consent_service.require_consent(user_id, "location")
@@ -75,7 +80,7 @@ async def place_aware(latitude: Optional[float] = None, longitude: Optional[floa
         raise HTTPException(403, str(exc)) from exc
     except ConsentStoreUnavailable as exc:
         raise HTTPException(503, "CONSENT_STORE_UNAVAILABLE") from exc
-    place = await reverse_geocode(latitude, longitude)
+    place = await reverse_geocode(request.latitude, request.longitude)
     if place and user_id:
         try:
             from app.twin_state.internal_state import twin_internal_state as t
