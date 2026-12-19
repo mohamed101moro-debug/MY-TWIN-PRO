@@ -1,4 +1,5 @@
 import { capabilityGate } from './CapabilityGate';
+import { EventBus } from '../core/EventBus';
 
 export interface PluginInfo {
   id: string;
@@ -28,6 +29,11 @@ class PluginRegistry {
 
   constructor() {
     this.loadPlugins();
+    EventBus.on('SUBSCRIPTION_INITIALIZED', () => this.refresh());
+    EventBus.on('SUBSCRIPTION_UPDATED', () => this.refresh());
+    EventBus.on('SUBSCRIPTION_RESTORED', () => this.refresh());
+    EventBus.on('EXPLORER_PASS_ACTIVATED', () => this.refresh());
+    EventBus.on('EXPLORER_PASS_EXPIRED', () => this.refresh());
   }
 
   private loadPlugins(): void {
