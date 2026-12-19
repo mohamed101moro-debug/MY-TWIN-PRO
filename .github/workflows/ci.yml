@@ -83,6 +83,6 @@ jobs:
             scripts/verify_dormant_engine_safety.py \
             scripts/verify_appstate_lifecycle.py \
             scripts/verify_s5_5_core_hardening.py \
-            scripts/verify_s5_5_2_atomic_commit.py; do
+            scripts/verify_s5_5_2_atomic_commit.py \\\n            scripts/verify_iap_native_contract.py; do
             python "$gate"
           done
