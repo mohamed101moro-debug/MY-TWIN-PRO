@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from app.infrastructure.database.supabase_client import get_db
 try:
-    from app.api.dependencies.auth import get_current_user_id
+    from app.api.dependencies.auth import get_current_user_id, get_user_tier
 except Exception:
     from app.api.dependencies.auth import get_user_id as get_current_user_id
 logger = logging.getLogger("economy_routes")
@@ -205,6 +205,55 @@ async def overview(uid: str = Depends(get_current_user_id)):
         "current_tier": current_tier,
         "gating": current_tier["gating"],
     }
+
+async def _energy_snapshot(uid: str, tier: str) -> dict:
+    from app.engine.energy.twin_energy_engine import twin_energy_engine
+    from app.domain.services.limits_service import get_usage_summary
+    state = await twin_energy_engine.get_energy_state(uid, tier, bond_level=50)
+    usage = get_usage_summary(uid, tier)
+    return {
+        "energy_state": state,
+        "messages_remaining": int((usage.get("messages") or {}).get("remaining", 0)),
+    }
+
+
+@router.get("/balance")
+async def economy_balance(
+    uid: str = Depends(get_current_user_id),
+    tier: str = Depends(get_user_tier),
+):
+    snapshot = await _energy_snapshot(uid, tier)
+    state = snapshot["energy_state"]
+    return {
+        "energy": {
+            "level": state.get("energy", 0.5),
+            "mood": state.get("recommendation", "steady"),
+            "living_message": state.get("energy_tip", ""),
+        },
+        "subscription": {
+            "tier": tier,
+            "messages_remaining": snapshot["messages_remaining"],
+        },
+        "ads": None,
+        "ads_enabled": False,
+        "rest_options": [],
+    }
+
+
+@router.get("/energy/status")
+async def energy_status(
+    uid: str = Depends(get_current_user_id),
+    tier: str = Depends(get_user_tier),
+):
+    snapshot = await _energy_snapshot(uid, tier)
+    state = snapshot["energy_state"]
+    return {
+        "energy": state.get("energy", 0.5),
+        "recommendation": state.get("energy_tip", ""),
+        "mood": state.get("recommendation", "steady"),
+        "needs_rest": state.get("needs_rest", False),
+    }
+
 
 @router.post("/ad-reward")
 async def ad_reward(uid: str = Depends(get_current_user_id)):
