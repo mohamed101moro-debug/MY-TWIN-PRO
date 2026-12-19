@@ -1,9 +1,10 @@
 from fastapi import APIRouter, HTTPException, Query, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
 
-router = APIRouter(prefix="/api/dreams", tags=["dreams"], dependencies=[Depends(enforce_user_scope)])
+router = APIRouter(prefix="/api/dreams", tags=["dreams"], dependencies=[Depends(enforce_user_scope), Depends(require_feature_flag("dreams_enabled"))])
 
 class DreamInterpretRequest(BaseModel):
     user_id: str; dream_text: str; lang: str = "ar"; school: str = "all"
