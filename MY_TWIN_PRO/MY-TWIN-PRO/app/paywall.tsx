@@ -5,9 +5,8 @@ import { useAppTheme } from '../engine/colors';
 import { useRTL } from '../lib/useRTL';
 import { useRouter } from 'expo-router';
 import ShaderBeing from '../src/components/conscious/ShaderBeing';
-import { purchaseSubscription, restorePurchases } from '../lib/iapService';
+import { loadSubscriptionProducts, PRODUCT_IDS, purchaseSubscription, restorePurchases } from '../lib/iapService';
 import { useTwinStore } from '../store/useTwinStore';
-import { loadSubscriptionProducts, PRODUCT_IDS } from '../lib/iapService';
 const DEMO_PRESENCE: any = {
   emotion: 'calm',
   energy: 0.72,
@@ -117,14 +116,13 @@ export default function Paywall() {
     <View style={[styles.wrap, { backgroundColor: colors.bg }]}>
       <View style={styles.head}>
         <Text style={[styles.title, { color: colors.text }]}>{rtl.isRTL ? 'ارتقِ بعلاقتك مع توأمك' : 'Elevate your Twin relationship'}</Text>
-        <TouchableOpacity onPress={() => router.back()}><Text style={{ color: colors.accent, fontSize: 16 }}>✕</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={rtl.isRTL ? "إغلاق صفحة الاشتراك" : "Close subscription page"} onPress={() => router.back()}><Text style={{ color: colors.accent, fontSize: 16 }}>✕</Text></TouchableOpacity>
       </View>
       {toast !== '' && <Text style={{ color: colors.gold, textAlign: 'center', marginBottom: 6 }}>{toast}</Text>}
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={{ height: 190, alignItems: 'center', marginBottom: 4 }}><ShaderBeing presence={DEMO_PRESENCE} size={180} awaken={1} /></View>
         {(ov?.catalog || []).map((t: any) => {
           const current = ov?.tier === t.tier;
-          const isYearly = t.tier === 'yearly';
           return (
             <View key={t.tier} style={[styles.card, { backgroundColor: colors.card, borderColor: current ? colors.accent : colors.border }]}>
               <View style={styles.row}>
