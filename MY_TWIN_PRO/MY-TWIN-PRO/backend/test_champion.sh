@@ -1,6 +1,6 @@
 #!/bin/bash
 
-API="https://live-game-show-production-317b.up.railway.app"
+API="${MYTWIN_API_URL:-https://my-twin-pro-production.up.railway.app}"
 TIMESTAMP=$(date +%s)
 EMAIL="test_${TIMESTAMP}@mytwin.ai"
 PASSWORD="$PASSWORD"
