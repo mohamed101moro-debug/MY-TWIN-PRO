@@ -1,30 +1,39 @@
 # MyTwin private file storage
 
-## Contract
+## Deployed database contract
 
-- Private Supabase Storage bucket: `mytwin-private-files`.
-- Postgres stores metadata and SHA-256 only; file bytes remain in Storage.
-- Backend routes authenticate with the existing Supabase JWT dependency and scope every query by the authenticated user ID.
-- Object paths are generated server-side as `<auth-user-id>/<uuid>.<extension>`; client filenames never become object paths.
-- Maximum file size is 20 MiB. Only explicitly allowlisted image, PDF, UTF-8 text/JSON/CSV/Markdown and Office Open XML types are accepted. The server checks signatures or text decoding instead of trusting the multipart MIME header.
-- Buckets are private. The service-role key remains server-side. Download links are signed for five minutes.
-- Metadata insertion failure triggers a best-effort Storage rollback. The API does not automatically persist raw camera, microphone, screen or other sensor captures.
+- Target Supabase project: `nckgqvpocawknhkruhip` (My Twin, eu-central-1).
+- Applied migration version: `20261219021821_private_user_file_storage`.
+- Private Storage bucket: `mytwin-private-files` (`public=false`, maximum object size 20 MiB).
+- Postgres table: `public.user_files`; metadata and SHA-256 only. File bytes remain in Storage.
+- RLS is enabled. The only table policy is owner-scoped SELECT for authenticated users; client write privileges are revoked. Backend operations use the service-role client only after validating the caller's JWT and active profile.
+- Object paths are generated server-side as `<auth-user-id>/<uuid>.<extension>`.
+- Allowlisted types: JPEG, PNG, WebP, PDF, UTF-8 text/Markdown/CSV/JSON, DOCX, XLSX and PPTX.
+- Download URLs are signed for five minutes.
+- The migration was applied to the connected MyTwin project on 2026-12-19. A separate staging project was not used for this operation.
 
 ## API
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | POST | `/api/files` | Upload one multipart field named `file` |
-| GET | `/api/files` | List the caller's files (limit/offset) |
+| GET | `/api/files` | List the authenticated user's files (limit/offset) |
 | GET | `/api/files/{file_id}/download` | Issue a five-minute signed URL for an owned file |
 | DELETE | `/api/files/{file_id}` | Delete an owned object and its metadata |
 
-## Rollout order
+## Client integration
 
-1. Confirm the target Supabase project is the MyTwin project, not a shared/other product database.
-2. Back up the target database and review its migration history.
-3. Apply `20261219000600_private_user_file_storage.sql` to a non-production environment first.
-4. Run the backend contract tests and integration tests for owner isolation, upload, signed download, and deletion.
-5. Deploy the backend only after the target bucket and table are verified.
+- `lib/httpClient.ts` exports `apiUpload`, which sends multipart data without setting the multipart Content-Type header manually.
+- `src/services/FileStorageService.ts` exposes upload, list, signed-download and delete operations.
+- Uploads are not automatically retried because a timeout may happen after persistence; callers should list files before retrying.
 
-Do not apply this migration to a Supabase project whose identity has not been confirmed. The connected Supabase project discovered during this work currently exposes a Qaddaha/game schema and must not be assumed to be MyTwin's database.
+## Verification still required
+
+The database migration, private bucket, table, RLS flag and owner SELECT policy were verified directly after application. The following are not yet certified:
+- Real authenticated upload/download/delete round-trip using two separate user accounts.
+- Runtime validation of Storage object ownership and signed URL access.
+- Mobile UI attachment-picker wiring and device-level upload testing.
+- Railway deployment of the latest backend commit and production smoke tests.
+- CI completion for the latest commits.
+
+Do not expose the service-role key to the mobile app. Do not store raw camera, microphone or screen captures by default.
