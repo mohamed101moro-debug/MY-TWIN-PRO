@@ -1,5 +1,6 @@
 """Economy Routes v3 — تسعير استراتيجي + فلسفة التدرج العلائقي"""
-import logging, time
+import logging
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from app.infrastructure.database.supabase_client import get_db
 try:
@@ -14,11 +15,6 @@ except Exception:
     _mem = {}
     def cget(k): return _mem.get(k)
     def cset(k, v, ttl=0): _mem[k] = v
-try:
-    from token_limits import add_referral_bonus
-except Exception:
-    add_referral_bonus = None
-
 ADS_DAILY_MAX = 5
 TRIAL_DAYS = 3
 
@@ -189,18 +185,21 @@ async def overview(uid: str = Depends(get_current_user_id)):
                     tier = "free"
     except Exception as exc:
         logger.warning("Persistent trial status unavailable (%s)", type(exc).__name__)
-    today = time.strftime("%Y-%m-%d"); used = 0; ads = 0
+    today = datetime.now(timezone.utc).date().isoformat(); used = 0; ads = 0
     try:
-        u = db.table("daily_usage").select("*").eq("user_id", uid).eq("date", today).single().execute()
-        used = (u.data or {}).get("messages", 0); ads = (u.data or {}).get("ads", 0)
-    except Exception: pass
+        usage = db.table("daily_usage").select("usage_type,count").eq("user_id", uid).eq("date", today).execute()
+        for row in (usage.data or []):
+            if row.get("usage_type") == "messages": used = int(row.get("count") or 0)
+            elif row.get("usage_type") == "ads": ads = int(row.get("count") or 0)
+    except Exception as exc:
+        logger.warning("Daily usage read failed (%s)", type(exc).__name__)
     current_tier = next((t for t in PRICING if t["tier"] == tier), PRICING[0])
     return {
         "tier": tier,
         "referral_code": ref,
         "used_today": used,
         "ads_today": ads,
-        "ads_max": ADS_DAILY_MAX,
+        "ads_max": ADS_DAILY_MAX,\n        "ads_enabled": False,
         "trial_active": bool(trial_expiry and datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00")) > datetime.now(timezone.utc) and tier == "premium"),
         "catalog": PRICING,
         "current_tier": current_tier,
@@ -209,19 +208,10 @@ async def overview(uid: str = Depends(get_current_user_id)):
 
 @router.post("/ad-reward")
 async def ad_reward(uid: str = Depends(get_current_user_id)):
-    db = get_db(); today = time.strftime("%Y-%m-%d"); ads = 0
-    try:
-        u = db.table("daily_usage").select("*").eq("user_id", uid).eq("date", today).single().execute()
-        ads = (u.data or {}).get("ads", 0)
-    except Exception: pass
-    if ads >= ADS_DAILY_MAX: raise HTTPException(429, "daily ads limit reached")
-    try: db.rpc("increment_daily_usage", {"p_user_id": uid, "p_field": "ads"}).execute()
-    except Exception: pass
-    granted = 0
-    if add_referral_bonus:
-        try: add_referral_bonus(uid, 150); granted = 150
-        except Exception: pass
-    return {"success": True, "tokens_granted": granted, "ads_today": ads + 1}
+    # Client callbacks are not proof of an ad impression. Keep rewards disabled
+    # until Google AdMob SSV signature verification is implemented server-side.
+    raise HTTPException(503, "AD_REWARD_VERIFICATION_NOT_CONFIGURED")
+
 
 @router.post("/trial/start")
 async def trial_start(uid: str = Depends(get_current_user_id)):
@@ -275,14 +265,19 @@ async def purchase_record(body: dict, uid: str = Depends(get_current_user_id)):
 
 @router.post("/push-token")
 async def push_token(body: dict, uid: str = Depends(get_current_user_id)):
-    tok = str(body.get("token") or "")
-    if not tok: raise HTTPException(400, "no token")
-    db = get_db()
+    token = str(body.get("token") or "").strip()
+    if not token:
+        raise HTTPException(400, "no token")
     try:
-        db.table("user_devices").upsert(
-            {"user_id": uid, "device_id": tok[-12:], "push_token": tok},
-            on_conflict="user_id,device_id",
-        ).execute()
+        result = get_db().table("profiles").update({
+            "push_token": token,
+            "device_platform": str(body.get("platform") or "android"),
+            "push_token_updated_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("id", uid).select("id").execute()
+        if not result.data:
+            raise HTTPException(404, "PROFILE_NOT_FOUND")
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("Push token persistence failed (%s)", type(exc).__name__)
         raise HTTPException(503, "PUSH_TOKEN_STORE_UNAVAILABLE") from exc
