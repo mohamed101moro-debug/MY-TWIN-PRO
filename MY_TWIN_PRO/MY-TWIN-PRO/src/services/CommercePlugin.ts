@@ -1,5 +1,5 @@
-import { apiGet } from '../../lib/httpClient';
-import { API_BASE_URL } from '../../lib/apiConfig';
+import { apiGet, apiPost } from '../../lib/httpClient';
+import { Linking, Platform } from 'react-native';
 import {
   initializeIAP,
   purchaseSubscription as iapPurchase,
@@ -28,8 +28,6 @@ export interface PurchaseResult {
   cancelled?: boolean;
   needsRestore?: boolean;
 }
-
-const API_URL = API_BASE_URL;
 
 export class CommercePlugin {
   private initialized = false;
@@ -89,13 +87,7 @@ export class CommercePlugin {
         } as PurchaseResult;
       }
 
-      const res = await fetch(`${API_URL}/api/billing/purchase`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId, plan_id: planId, platform: 'web' }),
-      });
-      const data = await res.json();
-      return { success: data?.success || false, tier: planId, message: data?.message } as PurchaseResult;
+      return { success: false, message: 'Google Play Billing is unavailable on this device' };
     } catch (e: any) {
       return { success: false, message: e.message || 'فشل الشراء' };
     }
@@ -119,16 +111,15 @@ export class CommercePlugin {
     }
   }
 
-  async verifyPurchase(purchaseToken: string, userId: string): Promise<boolean> {
+  async verifyPurchase(purchaseToken: string, _userId: string, productId: string): Promise<boolean> {
+    if (!productId || !purchaseToken) return false;
     try {
-      const res = await fetch(`${API_URL}/api/billing/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ purchase_token: purchaseToken, user_id: userId }),
+      const result = await apiPost('/api/billing/verify', {
+        product_id: productId,
+        purchase_token: purchaseToken,
       });
-      const data = await res.json();
-      return data?.valid || false;
-    } catch (e) {
+      return result?.success === true;
+    } catch {
       return false;
     }
   }
@@ -168,16 +159,14 @@ export class CommercePlugin {
     }
   }
 
-  async cancel(userId: string): Promise<boolean> {
+  async cancel(_userId: string): Promise<boolean> {
     try {
-      const res = await fetch(`${API_URL}/api/billing/cancel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId }),
-      });
-      const data = await res.json();
-      return data?.success || false;
-    } catch (e) {
+      const url = Platform.OS === 'ios'
+        ? 'https://apps.apple.com/account/subscriptions'
+        : 'https://play.google.com/store/account/subscriptions?package=com.soulsync.mytwin';
+      await Linking.openURL(url);
+      return true;
+    } catch {
       return false;
     }
   }
