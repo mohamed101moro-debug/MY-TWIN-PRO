@@ -57,8 +57,10 @@ class UnifiedMemoryEngine:
             logger.error(f"store_engine_output failed: {e}")
             return None
 
-    async def retrieve(self, user_id: str, query: str, current_emotion: str = "neutral", limit: int = 5, include_engine_outputs: bool = False) -> Dict[str, Any]:
-        if not DB_AVAILABLE: return {"memories": [], "count": 0}
+    async def retrieve(self, user_id: str, query: str, current_emotion: str = "neutral", limit: int = 5, include_engine_outputs: bool = False, strict: bool = False) -> Dict[str, Any]:
+        if not DB_AVAILABLE:
+            if strict: raise RuntimeError("memory_store_unavailable")
+            return {"memories": [], "count": 0}
         try:
             db = get_db()
             result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).order("created_at", desc=True).limit(50).execute()
@@ -90,6 +92,7 @@ class UnifiedMemoryEngine:
             return {"memories": [{"id": m.get("id"), "content": m.get("expressed_text", ""), "emotion": m.get("real_emotion", "neutral"), "importance": m.get("importance", 50), "created_at": m.get("created_at")} for m in top], "count": len(top)}
         except Exception as e:
             logger.error(f"استرجاع الذاكرة فشل: {e}")
+            if strict: raise RuntimeError("memory_retrieval_failed") from e
             return {"memories": [], "count": 0}
 
     async def get_patterns(self, user_id: str, days: int = 14) -> Dict[str, Any]:
@@ -129,9 +132,10 @@ class UnifiedMemoryEngine:
             return result.count if hasattr(result, 'count') else len(result.data or [])
         except: return 0
 
-    async def get_engine_outputs(self, user_id, engine_name, limit=5):
+    async def get_engine_outputs(self, user_id, engine_name, limit=5, strict=False):
         """Return only records owned by the requested engine namespace."""
         if not DB_AVAILABLE:
+            if strict: raise RuntimeError("memory_store_unavailable")
             return []
         try:
             safe_limit = max(1, min(int(limit), 100))
@@ -150,6 +154,7 @@ class UnifiedMemoryEngine:
             } for row in rows if isinstance(row, dict)]
         except Exception as exc:
             logger.warning("Engine memory read failed for %s (%s)", engine_name, type(exc).__name__)
+            if strict: raise RuntimeError("engine_memory_read_failed") from exc
             return []
     async def get_capability_memories(self, user_id, capability, limit=10):
         return (await self.retrieve(user_id, capability, limit=limit)).get("memories", [])
