@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { Audio } from 'expo-av';
+import { EventBus } from '../core/EventBus';
 export type VoiceState = 'silent' | 'calm' | 'engaged' | 'energetic';
 function clamp(value: number, min = 0, max = 1) { return Math.min(max, Math.max(min, value)); }
 function stateFromLevel(level: number): VoiceState {
@@ -48,6 +49,7 @@ export function useVoicePresence() {
   }, []);
   const toggleRecording = useCallback(() => (isRecording ? stopRecording() : startRecording()), [isRecording, startRecording, stopRecording]);
   useEffect(() => {
+    const revoke = EventBus.on('MICROPHONE_CONSENT_REVOKED', () => { void stopRecording(); });
     const onAppState = (next: AppStateStatus) => {
       // This hook owns a screen-scoped Expo recording, separate from VoiceEngine.
       // Explicitly release it when the app backgrounds; don't kill it for transient
@@ -56,6 +58,7 @@ export function useVoicePresence() {
     };
     const sub = AppState.addEventListener('change', onAppState);
     return () => {
+      revoke();
       sub.remove();
       const recording = recordingRef.current;
       recordingRef.current = null;
