@@ -1,5 +1,4 @@
-/** AuthService v3 — توكن موحد (mytwin-token) + أخطاء حية + استعادة كريمة.
- * يغلق فجوة تعدد أماكن حفظ التوكن بين httpClient وبقية الطبقات. */
+/** AuthService — secure token persistence, account-scoped state hydration and session recovery. */
 import { apiPost, apiGet, setToken, setRefreshToken, removeToken, getStoredToken } from '../../lib/httpClient';
 import { googleLogin } from '../../lib/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -107,14 +106,25 @@ export class AuthService {
   async checkSessionRestore(): Promise<SessionRestoreResult> {
     const token = await this.getToken();
     const userId = await AsyncStorage.getItem(KEYS.USER);
-    if (!token || !userId) return { canRestore: false, reason: 'no_session' };
+    if (!token || !userId) {
+      resetAccountState();
+      return { canRestore: false, reason: 'no_session' };
+    }
     try {
-      const data = await apiGet(`/api/auth/verify-token?user_id=${userId}`);
-      if (data?.valid) {
+      const data = await apiGet(`/api/auth/verify-token?user_id=${encodeURIComponent(userId)}`);
+      if (data?.valid === true) {
         await hydrateAccountState(userId);
-        return { canRestore: true, token, user_id: userId };
+        return { canRestore: true, token: await this.getToken() || token, user_id: userId };
       }
-    } catch {}
+    } catch (error: any) {
+      const message = String(error?.message || error).toLowerCase();
+      if (message.includes('network') || message.includes('timeout') || message.includes('fetch failed')) {
+        return { canRestore: false, reason: 'offline' };
+      }
+    }
+    await removeToken();
+    await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]).catch(() => {});
+    resetAccountState();
     return { canRestore: false, reason: 'invalid_session' };
   }
 
