@@ -22,24 +22,6 @@ jest.mock('expo-battery', () => {
     addBatteryStateListener: jest.fn((callback: (event: any) => void) => makeSubscription(stateListeners, callback)),
   };
 
-  it('does not collect activity data without explicit consent', async () => {
-    await sensorBridge.start();
-    expect(sensors.Pedometer.getStepCountAsync).not.toHaveBeenCalled();
-    expect(sensors.Pedometer.watchStepCount).not.toHaveBeenCalled();
-    expect(devicePresenceEngine.getSensors().stepCount).toBe(0);
-  });
-
-  it('stops pedometer collection immediately when activity consent is revoked', async () => {
-    await sensorBridge.start({ activityConsent: true });
-    expect(sensors.Pedometer.watchStepCount).toHaveBeenCalledTimes(1);
-    expect(sensors.Pedometer.listeners.length).toBe(1);
-
-    await sensorBridge.start({ activityConsent: false });
-
-    expect(sensors.Pedometer.listeners).toHaveLength(0);
-    expect(sensors.Pedometer.getStepCountAsync).toHaveBeenCalledTimes(1);
-  });
-
 });
 
 jest.mock('expo-sensors', () => {
@@ -234,4 +216,23 @@ describe('MyTwin shared sensor runtime', () => {
     expect(intervalSpy).not.toHaveBeenCalled();
     intervalSpy.mockRestore();
   });
+
+  it('does not collect activity data without explicit consent', async () => {
+    await sensorBridge.start();
+    expect(sensors.Pedometer.getStepCountAsync).not.toHaveBeenCalled();
+    expect(sensors.Pedometer.watchStepCount).not.toHaveBeenCalled();
+    expect(devicePresenceEngine.getSensors().stepCount).toBe(0);
+  });
+
+  it('stops pedometer collection immediately when activity consent is revoked', async () => {
+    await sensorBridge.start({ activityConsent: true });
+    expect(sensors.Pedometer.watchStepCount).toHaveBeenCalledTimes(1);
+    expect(sensors.Pedometer.listeners.length).toBe(1);
+
+    await sensorBridge.start({ activityConsent: false });
+
+    expect(sensors.Pedometer.listeners).toHaveLength(0);
+    expect(sensors.Pedometer.getStepCountAsync).toHaveBeenCalledTimes(1);
+  });
+
 });
