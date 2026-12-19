@@ -33,7 +33,7 @@ export default function Index() {
       await new Promise(r => setTimeout(r, 700));
       play('workspace_enter');
       exitO.value = withTiming(0, { duration: 700 });
-      setTimeout(() => router.replace('/genesis'), 750);
+      setTimeout(() => router.replace('/session-restore'), 750);
     };
     seq();
   }, []);
