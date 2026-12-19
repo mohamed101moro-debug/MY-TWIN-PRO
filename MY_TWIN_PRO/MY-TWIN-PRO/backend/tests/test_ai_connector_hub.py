@@ -254,6 +254,9 @@ async def test_context_bridge_reads_from_mytwin_owned_engines(monkeypatch):
     assert calls["events"] == ("same-owner", "twin_eye_event", 3)
     assert context["identity"]["twin_name"] == "Twin"
     assert context["relationship"]["bond_level"] == 72
+    assert context["cognition"]["current_emotion"] == "neutral"
+    assert context["cognition"]["goal"]["primary"]
+    assert context["constitution"][0]["id"] == "ETH-001"
     assert context["memories"][0]["content"] == "User-approved project context"
     assert context["recent_twin_eye_events"][0]["summary"] == "Build passed"
     assert context["continuity"]["memory_owner"] == "mytwin"
