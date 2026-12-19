@@ -4,10 +4,11 @@ Image Lab API Routes v2.0 — توليد وتحليل وتعديل الصور
 from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.auth import get_current_user_id
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
 from typing import Optional
 
-router = APIRouter(prefix="/api/image-lab", tags=["image-lab"], dependencies=[Depends(enforce_user_scope)])
+router = APIRouter(prefix="/api/image-lab", tags=["image-lab"], dependencies=[Depends(enforce_user_scope), Depends(require_feature_flag("vision_enabled"))])
 
 class ImageRequest(BaseModel):
     user_id: Optional[str] = None
