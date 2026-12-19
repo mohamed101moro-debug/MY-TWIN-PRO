@@ -20,13 +20,6 @@ const SURPRISES: SurpriseReward[] = [
 export class SurpriseRewards {
   private readonly DAYS_BETWEEN_SURPRISES = 7;
 
-  constructor() {
-    this.listenToEvents();
-  }
-
-  /** Surprise rewards are local Soul Points only; server entitlements stay server-owned. */
-  private listenToEvents(): void {}
-
   /** التحقق من استحقاق هدية مفاجئة */
   async checkForSurprise(userId: string): Promise<{ eligible: boolean; reward?: SurpriseReward }> {
     if (!userId) return { eligible: false };
