@@ -3,14 +3,13 @@ import {
   View, Text, TextInput, StyleSheet, KeyboardAvoidingView,
   Platform, TouchableOpacity, ScrollView, Dimensions, useColorScheme, Alert, Linking,
 } from 'react-native';
-import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { apiPost, apiGet } from '../lib/httpClient';
 import { API_WS_URL } from '../lib/apiConfig';
 import { fileStorageService } from '../src/services/FileStorageService';
 import { economyEngine } from '../src/services/EconomyEngine';
-import { ADMOB } from '../lib/adConfig';
+import { getAdUnitId } from '../lib/adConfig';
 import { useTwinBrain } from '../src/hooks/useTwinBrain';
 import { track } from '../lib/analytics';
 import { useRTL } from '../lib/useRTL';
@@ -34,7 +33,7 @@ const getSharedPlace = (): string => { try { return require('../engine/vision/Vi
 const enrich = (text: string): string => { try { return require('../engine/sensor/SensorContextEngine').sensorContextEngine.enrichMessage(text); } catch { return text; } };
 
 const { height } = Dimensions.get('window');
-const withTimeout = <T,>(pr: Promise<T>, ms = 20000): Promise<T> => Promise.race([pr, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+const withTimeout = <T,>(pr: Promise<T>, ms = 20000): Promise<T> => new Promise((resolve, reject) => {\n  const timer = setTimeout(() => reject(new Error('timeout')), ms);\n  pr.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });\n});
 const clamp01 = (n: number) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0.5));
 
 const WINGS = [
@@ -75,6 +74,7 @@ export default function LivingWorld() {
 
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState<Array<{ id: string; sender: 'user' | 'twin'; text: string }>>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isVisioning, setIsVisioning] = useState(false);
@@ -157,6 +157,33 @@ export default function LivingWorld() {
     return () => { alive = false; clearTimeout(retry); try { ws?.close(); } catch {} };
   }, [userId]);
 
+  useEffect(() => {
+    let active = true;
+    setMessages([]);
+    setHistoryLoaded(false);
+    if (!userId) {
+      setHistoryLoaded(true);
+      return () => { active = false; };
+    }
+    const key = 'mytwin_chat_history_' + userId;
+    AsyncStorage.getItem(key).then(raw => {
+      if (!active || !raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setMessages(parsed.slice(-100));
+      } catch {}
+    }).catch(() => {}).finally(() => {
+      if (active) setHistoryLoaded(true);
+    });
+    return () => { active = false; };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!historyLoaded || !userId) return;
+    const safeHistory = messages.filter(item => typeof item.text === 'string' && item.text.trim()).slice(-100);
+    AsyncStorage.setItem('mytwin_chat_history_' + userId, JSON.stringify(safeHistory)).catch(() => {});
+  }, [messages, historyLoaded, userId]);
+
   useEffect(() => { if (userId) void economyEngine.initialize(userId); }, [userId]);
 
   useEffect(() => {
@@ -215,11 +242,15 @@ export default function LivingWorld() {
   }, [userId]);
 
   const showInterstitial = useCallback(() => {
+    // Production ad serving stays off until real publisher/unit IDs are configured.
+    if (!__DEV__) return;
     msgCount.current += 1;
     if (msgCount.current % 6 !== 0) return;
+    const unitId = getAdUnitId('interstitial');
+    if (!unitId) return;
     try {
       const g: any = require('react-native-google-mobile-ads');
-      const ad = g.InterstitialAd.createForAdRequest((ADMOB.useTest ? g.TestIds.INTERSTITIAL : ADMOB.androidInterstitial), { requestNonPersonalizedAdsOnly: true });
+      const ad = g.InterstitialAd.createForAdRequest(unitId, { requestNonPersonalizedAdsOnly: true });
       const un = ad.addAdEventListener?.(g.AdEventType.LOADED, () => { try { ad.show(); } catch {} });
       ad.load();
       setTimeout(() => { try { un?.(); } catch {} }, 30000);
