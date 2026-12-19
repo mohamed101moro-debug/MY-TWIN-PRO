@@ -15,6 +15,7 @@ const TIMEOUT_MS       = 12000; // 12 ثانية - يكفي لـ Railway cold st
 const RETRY_COUNT      = 2;
 const RETRY_DELAY_MS   = 800;
 const TOKEN_KEY        = 'mytwin-secure-token';
+const REFRESH_TOKEN_KEY = 'mytwin-refresh-token';
 
 // ================================================================
 // إدارة الـ Token
@@ -24,8 +25,18 @@ export async function setToken(token: string): Promise<void> {
   catch (e) { console.warn('[HTTP] setToken failed:', e); }
 }
 
+export async function setRefreshToken(token: string): Promise<void> {
+  try { await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK }); }
+  catch (e) { console.warn('[HTTP] setRefreshToken failed:', e); }
+}
+
+export async function getStoredRefreshToken(): Promise<string | null> {
+  try { return await SecureStore.getItemAsync(REFRESH_TOKEN_KEY); }
+  catch { return null; }
+}
+
 export async function removeToken(): Promise<void> {
-  try { await SecureStore.deleteItemAsync(TOKEN_KEY); }
+  try { await Promise.all([SecureStore.deleteItemAsync(TOKEN_KEY), SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)]); }
   catch (e) { console.warn('[HTTP] removeToken failed:', e); }
 }
 
@@ -56,6 +67,34 @@ async function fetchWithTimeout(
       throw new Error('TIMEOUT');
     }
     throw err;
+  }
+}
+
+async function refreshSession(): Promise<string | null> {
+  const refreshToken = await getStoredRefreshToken();
+  if (!refreshToken) return null;
+  try {
+    const response = await fetchWithTimeout(
+      `${BASE_URL}/api/auth/refresh`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      },
+      10000,
+    );
+    if (response.status === 400 || response.status === 401) {
+      await removeToken();
+      return null;
+    }
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!data?.token) return null;
+    await setToken(data.token);
+    if (data.refresh_token) await setRefreshToken(data.refresh_token);
+    return data.token;
+  } catch {
+    return null;
   }
 }
 
@@ -94,28 +133,29 @@ async function request(
   retries = RETRY_COUNT,
   timeoutMs = TIMEOUT_MS,
 ): Promise<any> {
-  const token = await getStoredToken();
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
+  let token = await getStoredToken();
+  let refreshed = false;
   const url = `${BASE_URL}${endpoint}`;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(options.headers as Record<string, string>),
+      };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
       const response = await fetchWithTimeout(url, { ...options, headers }, timeoutMs);
+
+      // Refresh exactly once after an authenticated 401; never replay login/signup.
+      const authEntryPoint = ['/api/auth/login', '/api/auth/signup', '/api/auth/refresh', '/api/auth/forgot-password'].includes(endpoint);
+      if (response.status === 401 && token && !refreshed && !authEntryPoint) {
+        const freshToken = await refreshSession();
+        if (freshToken) { token = freshToken; refreshed = true; continue; }
+      }
 
       // ── معالجة استجابة غير ناجحة ─────────────────────────
       if (!response.ok) {
-        // 401 → نحاول مرة واحدة فقط
-        if (response.status === 401 && attempt < retries) {
-          await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
-          continue;
-        }
         // استخراج تفاصيل الخطأ من الـ body
         let errMsg = `HTTP ${response.status}`;
         try {
