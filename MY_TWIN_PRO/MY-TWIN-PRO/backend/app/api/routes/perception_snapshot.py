@@ -46,7 +46,7 @@ async def snapshot(body: SnapshotBody, user_id: str = Depends(get_current_user_i
         raise HTTPException(403, str(exc)) from exc
     except ConsentStoreUnavailable as exc:
         raise HTTPException(503, "CONSENT_STORE_UNAVAILABLE") from exc
-    data = {**body.dict(), "ts": datetime.now(timezone.utc).isoformat()}
+    data = {**body.model_dump(), "ts": datetime.now(timezone.utc).isoformat()}
     if data.get("latitude") is not None and not data.get("place"):
         try:
             from app.api.routes.vision_routes import reverse_geocode
