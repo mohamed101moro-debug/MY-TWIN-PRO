@@ -1,30 +1,11 @@
 /** ExplorerPassBridge — client projection of server-authorized temporary passes. */
 import { EventBus } from '../core/EventBus';
-import { economyEngine } from './EconomyEngine';
 
 export class ExplorerPassBridge {
   private passActive = false;
   private passExpiry = 0;
   private capability = 'general';
   private timer: ReturnType<typeof setTimeout> | null = null;
-
-  /**
-   * Legacy entry point. A pass is active only after the backend confirms it.
-   * Network/API failure must never create a local entitlement or reward.
-   */
-  async activatePass(_userId?: string): Promise<boolean> {
-    const activated = await this.activateViaAd('general');
-    if (activated) {
-      EventBus.emit('EXPLORER_PASS_ACTIVATED', { expiry: this.passExpiry });
-    }
-    return activated;
-  }
-  async activateViaAd(capability: string): Promise<boolean> {
-    const res = await economyEngine.claimCapabilityAd(capability);
-    return res.success && res.expiresAt
-      ? this.acceptServerGrant(res.expiresAt, capability)
-      : false;
-  }
 
   /** Accept only a future expiry issued by the authenticated backend. */
   acceptServerGrant(expiresAt: string, capability: string): boolean {
