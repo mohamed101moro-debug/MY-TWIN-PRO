@@ -233,7 +233,7 @@ export default function LivingWorld() {
         setWingData(arr.slice(0, 8).map((g: any) => ({ k: g.status || 'هدف', v: String(g.title || g.text || '').slice(0, 60) })));
       } else if (key === 'dreams') {
         if (gating && gating.dreams_enabled === false) { setWingData([{ k: 'مقفل 🔒', v: 'ترقية إلى Premium لفتح الأحلام' }]); return; }
-        const d: any = await apiGet(`/api/dreams?user_id=${userId}`);
+        const d: any = await apiGet(`/api/dreams/history/${encodeURIComponent(userId)}`);
         const arr = Array.isArray(d) ? d : (d?.dreams || []);
         setWingData(arr.slice(0, 8).map((x: any) => ({ k: x.kind || 'حلم', v: String(x.summary || x.text || '').slice(0, 60) })));
       } else if (key === 'perception') {
