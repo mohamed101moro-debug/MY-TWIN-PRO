@@ -57,7 +57,7 @@ for _name in _OPTIONAL_ROUTER_MODULES:
     except Exception as exc:
         logger.warning("Optional router %s skipped (%s)", _name, type(exc).__name__)
 
-for _name in ("vision_routes", "ritual_routes", "self_routes", "tts_routes", "billing_routes", "files"):
+for _name in ("vision_routes", "ritual_routes", "self_routes", "tts_routes", "files"):
     try:
         _module = importlib.import_module(f"app.api.routes.{_name}")
         _router = getattr(_module, "router", None)
