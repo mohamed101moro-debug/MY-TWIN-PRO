@@ -1,3 +1,4 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { apiDelete, apiGet, apiUpload } from '../../lib/httpClient';
 
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
@@ -34,6 +35,25 @@ export interface SignedFileDownload {
  * Supabase Storage bucket; the client never receives service-role credentials.
  */
 class FileStorageService {
+  async pickAndUpload(): Promise<StoredUserFile | null> {
+    const selection = await DocumentPicker.getDocumentAsync({
+      type: '*/*',
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (selection.canceled) return null;
+    const asset = selection.assets?.[0];
+    if (!asset?.uri || !asset.name) {
+      throw new Error('FILE_SELECTION_INVALID');
+    }
+    return this.upload({
+      uri: asset.uri,
+      name: asset.name,
+      mimeType: asset.mimeType,
+      size: asset.size,
+    });
+  }
+
   async upload(asset: LocalFileAsset): Promise<StoredUserFile> {
     if (!asset?.uri || !asset.name?.trim()) {
       throw new Error('FILE_ASSET_INVALID');
