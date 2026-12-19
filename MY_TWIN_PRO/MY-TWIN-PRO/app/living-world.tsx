@@ -7,7 +7,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
 import { apiPost, apiGet } from '../lib/httpClient';
-import { API_WS_URL } from '../lib/apiConfig';
 import { fileStorageService } from '../src/services/FileStorageService';
 import { economyEngine } from '../src/services/EconomyEngine';
 import { getAdUnitId } from '../lib/adConfig';
