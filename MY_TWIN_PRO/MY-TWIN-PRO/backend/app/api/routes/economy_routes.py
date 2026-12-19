@@ -1,5 +1,6 @@
 """Economy Routes v3 — تسعير استراتيجي + فلسفة التدرج العلائقي"""
 import logging
+import os
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from app.infrastructure.database.supabase_client import get_db
@@ -201,6 +202,7 @@ async def overview(uid: str = Depends(get_current_user_id)):
         "ads_today": ads,
         "ads_max": ADS_DAILY_MAX,
         "ads_enabled": False,
+        "billing_enabled": bool(os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")),
         "trial_active": bool(trial_expiry and datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00")) > datetime.now(timezone.utc) and tier == "premium"),
         "catalog": PRICING,
         "current_tier": current_tier,
@@ -237,6 +239,7 @@ async def economy_balance(
         },
         "ads": None,
         "ads_enabled": False,
+        "billing_enabled": bool(os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")),
         "rest_options": [],
     }
 
