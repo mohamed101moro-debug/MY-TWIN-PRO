@@ -2,11 +2,33 @@ import { commercePlugin, PlanTier, PurchaseResult } from './CommercePlugin';
 import { EventBus } from '../core/EventBus';
 
 const TIER_CAPABILITIES: Record<PlanTier, string[]> = {
-  free: ['chat', 'weather', 'search', 'translate', 'summarize'],
-  plus: ['chat', 'study', 'content', 'dreams', 'proactive'],
-  premium: ['chat', 'study', 'code', 'business', 'coach', 'content', 'dreams', 'proactive', 'deep_search', 'shadow_mode'],
-  pro: ['chat', 'study', 'code', 'business', 'coach', 'content', 'dreams', 'smart_home', 'proactive', 'deep_search', 'shadow_mode'],
-  yearly: ['all'],
+  free: [
+    'chat', 'weather', 'search', 'translate', 'summarize',
+    'study', 'content', 'business', 'code', 'smart_home',
+  ],
+  plus: [
+    'chat', 'weather', 'search', 'translate', 'summarize',
+    'study', 'content', 'business', 'code', 'smart_home',
+    'dreams', 'coach',
+  ],
+  premium: [
+    'chat', 'weather', 'search', 'translate', 'summarize',
+    'study', 'content', 'business', 'code', 'smart_home',
+    'dreams', 'coach', 'vision', 'prediction', 'proactive',
+    'deep_search', 'shadow_mode',
+  ],
+  pro: [
+    'chat', 'weather', 'search', 'translate', 'summarize',
+    'study', 'content', 'business', 'code', 'smart_home',
+    'dreams', 'coach', 'vision', 'prediction', 'proactive',
+    'deep_search', 'shadow_mode', 'priority_inference',
+  ],
+  yearly: [
+    'chat', 'weather', 'search', 'translate', 'summarize',
+    'study', 'content', 'business', 'code', 'smart_home',
+    'dreams', 'coach', 'vision', 'prediction', 'proactive',
+    'deep_search', 'shadow_mode',
+  ],
 };
 
 export class SubscriptionService {
@@ -17,6 +39,10 @@ export class SubscriptionService {
 
   getCurrentTier(): PlanTier {
     return this.currentTier;
+  }
+
+  hasCapability(capability: string): boolean {
+    return this.capabilities.includes(capability);
   }
 
   async initialize(userId: string): Promise<void> {
