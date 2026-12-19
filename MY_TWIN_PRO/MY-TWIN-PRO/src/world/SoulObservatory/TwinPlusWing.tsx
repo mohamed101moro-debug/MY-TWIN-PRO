@@ -39,6 +39,7 @@ const PLANS: Plan[] = [
 export default function TwinPlusWing() {
   const rtl = useRTL();
   const { tier, userId } = useTwinStore();
+  const billingEnabled = economyEngine.getState()?.billingEnabled === true;
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [adStatus, setAdStatus] = useState<AdStatus | null>(null);
   const [restoringPurchases, setRestoringPurchases] = useState(false);
@@ -74,7 +75,7 @@ export default function TwinPlusWing() {
   };
 
   const handleSubscribe = async (plan: Plan) => {
-    if (plan.id === 'free' || plan.id === tier || loadingPlan || !userId) return;
+    if (plan.id === 'free' || plan.id === tier || loadingPlan || !userId || !billingEnabled) return;
     setLoadingPlan(plan.id);
     try {
       const result = await subscriptionService.purchase(plan.id, userId);
