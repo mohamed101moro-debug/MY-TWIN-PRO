@@ -41,9 +41,10 @@ class MyTwinContextBridge:
                 current_emotion=current_emotion,
                 limit=memory_limit,
                 include_engine_outputs=False,
+                strict=True,
             )
             event_result = await unified_memory_engine.get_engine_outputs(
-                user_id, "twin_eye_event", limit=3,
+                user_id, "twin_eye_event", limit=3, strict=True,
             )
             identity = identity if isinstance(identity, dict) else {}
             relationship = relationship if isinstance(relationship, dict) else {}
