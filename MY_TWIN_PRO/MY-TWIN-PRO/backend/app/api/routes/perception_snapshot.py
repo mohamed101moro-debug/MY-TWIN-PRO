@@ -2,29 +2,32 @@
 import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from app.api.dependencies.auth import get_current_user_id
 logger = logging.getLogger("perception_snapshot")
 router = APIRouter(prefix="/api/perception", tags=["perception"])
 class SnapshotBody(BaseModel):
-    steps: int = 0
-    battery: Optional[int] = None
+    steps: int = Field(default=0, ge=0)
+    battery: Optional[int] = Field(default=None, ge=0, le=100)
     walking: bool = False
     night: bool = False
-    audio_level: float = 0.1
+    # Missing audio is not evidence of microphone use or consent.
+    audio_level: Optional[float] = Field(default=None, ge=0, le=1)
     face_detected: bool = False
-    weather: str = "unknown"
-    calendar_next_title: Optional[str] = None
-    calendar_next_min: Optional[int] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    place: Optional[str] = None
-    vision_summary: Optional[str] = None
+    weather: str = Field(default="unknown", max_length=80)
+    calendar_next_title: Optional[str] = Field(default=None, max_length=200)
+    calendar_next_min: Optional[int] = Field(default=None, ge=0)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    place: Optional[str] = Field(default=None, max_length=200)
+    vision_summary: Optional[str] = Field(default=None, max_length=1000)
 @router.post("/snapshot")
 async def snapshot(body: SnapshotBody, user_id: str = Depends(get_current_user_id)):
     from fastapi import HTTPException
     from app.security.consent_service import consent_service, ConsentRequired, ConsentStoreUnavailable
+    if (body.latitude is None) != (body.longitude is None):
+        raise HTTPException(status_code=422, detail="latitude_and_longitude_must_be_provided_together")
     required_scopes = set()
     if body.face_detected or body.vision_summary:
         required_scopes.add("camera")
