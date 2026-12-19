@@ -62,9 +62,7 @@ class TwinEyeIntegrationService {
     if (!normalized || normalized.length > 2000) {
       throw new Error('MYTWIN_CONTEXT_QUERY_INVALID');
     }
-    return apiGet(
-      `/api/twin-eye/context?query=${encodeURIComponent(normalized)}&lang=${lang}`,
-    );
+    return apiPost('/api/twin-eye/context', { query: normalized, lang });
   }
 
   async executeAI(request: TwinEyeAIRequest): Promise<any> {
