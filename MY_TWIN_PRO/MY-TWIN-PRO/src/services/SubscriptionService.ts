@@ -57,36 +57,6 @@ export class SubscriptionService {
     return result;
   }
 
-  /** ✅ ترقية مؤقتة لمدة محدودة (للمفاجآت) */
-  async upgradeForDuration(userId: string, tier: PlanTier, days: number): Promise<boolean> {
-    try {
-      const { apiPost } = require('../../lib/httpClient');
-      const res = await apiPost('/api/billing/upgrade-temporary', {
-        user_id: userId,
-        tier: tier,
-        duration_days: days,
-      });
-      if (res?.success) {
-        this.currentTier = tier;
-        this.capabilities = TIER_CAPABILITIES[tier] || TIER_CAPABILITIES.free;
-        EventBus.emit('SUBSCRIPTION_UPDATED', { tier: this.currentTier, capabilities: this.capabilities });
-        return true;
-      }
-      return false;
-    } catch (e) {
-      console.warn('[Subscription] Temporary upgrade failed:', e);
-      return false;
-    }
-  }
-
-  canUseCapability(capability: string): boolean {
-    if (this.capabilities.includes('all')) return true;
-    return this.capabilities.includes(capability);
-  }
-
-  getCurrentTier(): PlanTier { return this.currentTier; }
-  getCapabilities(): string[] { return [...this.capabilities]; }
-  isPremium(): boolean { return this.currentTier !== 'free'; }
 
   async cancel(userId: string): Promise<boolean> {
     const opened = await commercePlugin.cancel(userId);
