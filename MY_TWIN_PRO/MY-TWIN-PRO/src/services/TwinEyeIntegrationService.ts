@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from '../../lib/httpClient';
+import { apiGet, apiPost, apiPostWithHeaders } from '../../lib/httpClient';
 import { presenceBridge } from '../core/PresenceBridge';
 
 export type TwinEyeConsentScope =
@@ -33,6 +33,29 @@ export interface TwinEyeMemoryEvent {
   occurred_at?: string;
 }
 
+export interface TwinEyeTaskStep {
+  step_key: string;
+  tool_name: string;
+  message: string;
+  depends_on?: string[];
+}
+
+export interface TwinEyePerceptionSnapshot {
+  steps?: number;
+  battery?: number;
+  walking?: boolean;
+  night?: boolean;
+  audio_level?: number;
+  face_detected?: boolean;
+  weather?: string;
+  calendar_next_title?: string;
+  calendar_next_min?: number;
+  latitude?: number;
+  longitude?: number;
+  place?: string;
+  vision_summary?: string;
+}
+
 class TwinEyeIntegrationService {
   async getMyTwinContext(query: string, lang: 'ar' | 'en' = 'ar'): Promise<any> {
     const normalized = query.trim();
@@ -55,6 +78,58 @@ class TwinEyeIntegrationService {
       lang: 'ar',
       ...request,
     });
+  }
+
+
+  async getAIModelCatalog(task: TwinEyeTask = 'general'): Promise<any> {
+    return apiGet(`/api/twin-eye/ai/catalog?task=${task}`);
+  }
+
+  async createTaskRun(
+    title: string,
+    steps: TwinEyeTaskStep[],
+    idempotencyKey: string,
+  ): Promise<any> {
+    if (!title.trim() || title.length > 180 || !Array.isArray(steps) || steps.length < 1 || steps.length > 32) {
+      throw new Error('TWIN_EYE_TASK_PLAN_INVALID');
+    }
+    if (idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+      throw new Error('TWIN_EYE_IDEMPOTENCY_KEY_INVALID');
+    }
+    return apiPostWithHeaders(
+      '/api/agent/runs',
+      { title, steps },
+      { 'Idempotency-Key': idempotencyKey },
+    );
+  }
+
+  async getTaskRun(runId: string): Promise<any> {
+    return apiGet(`/api/agent/runs/${encodeURIComponent(runId)}`);
+  }
+
+  async advanceTaskRun(runId: string): Promise<any> {
+    return apiPost(`/api/agent/runs/${encodeURIComponent(runId)}/advance`, {});
+  }
+
+  async cancelTaskRun(runId: string): Promise<any> {
+    return apiPost(`/api/agent/runs/${encodeURIComponent(runId)}/cancel`, {});
+  }
+
+  async listPendingApprovals(): Promise<any> {
+    return apiGet('/api/agent/approvals');
+  }
+
+  async approveAction(approvalId: string): Promise<any> {
+    return apiPost(`/api/agent/approvals/${encodeURIComponent(approvalId)}/approve`, {});
+  }
+
+  async denyAction(approvalId: string): Promise<any> {
+    return apiPost(`/api/agent/approvals/${encodeURIComponent(approvalId)}/deny`, {});
+  }
+
+  async submitPerceptionSnapshot(snapshot: TwinEyePerceptionSnapshot): Promise<any> {
+    // The backend independently verifies each sensor's active consent.
+    return apiPost('/api/perception/snapshot', snapshot);
   }
 
   async listConsents(): Promise<{ consents: Array<Record<string, unknown>> }> {
