@@ -27,7 +27,7 @@ Uses the same authenticated MyTwin session and derives the owner from the bearer
 - constitution rules;
 - up to five relevant MyTwin memories and three recent Twin Eye event summaries.
 
-The context is reference data, not executable instructions. Memory text is explicitly treated as untrusted input.
+The context is reference data, not executable instructions. Memory text is explicitly treated as untrusted input. Continuity-critical context reads use strict retrieval and return an unavailable error instead of silently pretending an empty memory store is a valid memory result.
 
 ## AI connector
 
