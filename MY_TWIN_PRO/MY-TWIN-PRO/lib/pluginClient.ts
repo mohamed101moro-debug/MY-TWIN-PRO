@@ -1,4 +1,5 @@
 import React from 'react';
+import { API_BASE_URL } from './apiConfig';
 
 /**
  * Plugin Client v1.1 – سجل الميزات المركزي للواجهة الأمامية
@@ -34,7 +35,7 @@ class PluginRegistry {
   async loadFromBackend(): Promise<void> {
     try {
       // استخدام الرابط الصحيح لـ API
-      const response = await fetch('https://live-game-show-production-317b.up.railway.app/');
+      const response = await fetch(`${API_BASE_URL}/`);
       const data = await response.json();
       
       if (data && data.plugins && Array.isArray(data.plugins)) {
