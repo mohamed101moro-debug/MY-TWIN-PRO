@@ -160,7 +160,7 @@ describe('MyTwin shared sensor runtime', () => {
     sensors.Accelerometer.isAvailableAsync.mockImplementationOnce(
       () => new Promise<boolean>((resolve) => { resolveAvailability = resolve; }),
     );
-    const startup = sensorCollector.start();
+    const startup = sensorCollector.start({ activityConsent: true });
     sensorCollector.stop();
     resolveAvailability(true);
     await startup;
@@ -169,7 +169,7 @@ describe('MyTwin shared sensor runtime', () => {
   });
 
   it('isolates invalid samples and does not infer weather or night from raw pressure/light', async () => {
-    await sensorBridge.start();
+    await sensorBridge.start({ activityConsent: true });
     const before = devicePresenceEngine.getSensors();
     sensors.Accelerometer.emit({ x: Number.NaN, y: 1, z: 2 });
     sensors.Magnetometer.emit({ x: 1, y: Number.POSITIVE_INFINITY, z: 2 });
@@ -212,7 +212,7 @@ describe('MyTwin shared sensor runtime', () => {
       () => new Promise<boolean>((resolve) => { resolveAvailability = resolve; }),
     );
     const intervalSpy = jest.spyOn(global, 'setInterval');
-    const startup = presenceClient.start();
+    const startup = presenceClient.start({ activityConsent: true });
     presenceClient.stop();
     resolveAvailability(true);
     await startup;
@@ -222,6 +222,8 @@ describe('MyTwin shared sensor runtime', () => {
 
   it('does not collect activity data without explicit consent', async () => {
     await sensorBridge.start();
+    expect(sensors.Accelerometer.addListener).not.toHaveBeenCalled();
+    expect(sensors.Gyroscope.addListener).not.toHaveBeenCalled();
     expect(sensors.Pedometer.getStepCountAsync).not.toHaveBeenCalled();
     expect(sensors.Pedometer.watchStepCount).not.toHaveBeenCalled();
     expect(devicePresenceEngine.getSensors().stepCount).toBe(0);
