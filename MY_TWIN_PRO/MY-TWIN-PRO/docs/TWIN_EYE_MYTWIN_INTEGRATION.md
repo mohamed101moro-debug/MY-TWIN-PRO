@@ -50,10 +50,10 @@ Only call this endpoint after the user explicitly confirms that the summary shou
 Perception snapshots are stored in MyTwin's existing \`twin_internal_state.last_perception\`, not a Twin Eye memory database. The backend checks the relevant active consent before accepting camera, microphone, location, calendar, or activity data. Missing audio is now \`null\`, not a default audio reading, so it cannot imply microphone use. Latitude and longitude must be supplied together.
 
 On the client:
-- activity/pedometer collection is disabled by default;
+- motion and activity/pedometer collection is disabled by default;
 - \`TwinEyeIntegrationService.updateConsent('activity', ...)\` persists consent first;
 - only after the backend confirms the consent update does it update the local sensor lifecycle;
-- revocation stops pedometer subscriptions and clears the in-memory step projection.
+- revocation stops accelerometer, gyroscope, and pedometer subscriptions and clears the in-memory activity projection.
 
 The other sensor adapters do not start microphone or camera capture. Those remain separate, consent-controlled features.
 
