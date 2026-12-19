@@ -90,8 +90,14 @@ export default function Genesis() {
   const handleSignup = async () => {
     if (!email.trim() || !password.trim()) return;
     setAuthLoading(true); setAuthError('');
-    try { const d = await authService.signup(email.trim(), password, lang === 'ar' ? 'توأمك' : 'MyTwin', lang); enter(d.user_id); }
-    catch (e: any) { setAuthError(errMsg(e)); } finally { setAuthLoading(false); }
+    try {
+      const d = await authService.signup(email.trim(), password, lang === 'ar' ? 'توأمك' : 'MyTwin', lang);
+      if (d.requires_email_confirmation) {
+        setAuthError(lang === 'ar' ? 'تم إنشاء الحساب. افتح رسالة التأكيد في بريدك ثم سجّل الدخول.' : 'Account created. Confirm your email, then sign in.');
+        return;
+      }
+      enter(d.user_id);
+    } catch (e: any) { setAuthError(errMsg(e)); } finally { setAuthLoading(false); }
   };
   if (!fontsLoaded) return null;
   return (
