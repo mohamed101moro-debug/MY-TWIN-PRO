@@ -29,8 +29,8 @@ alter table public.action_approvals enable row level security;
 
 drop policy if exists action_approvals_select_own on public.action_approvals;
 create policy action_approvals_select_own
-    on public.action_approvals for select
-    using (auth.uid() = user_id);
+    on public.action_approvals for select to authenticated
+    using ((select auth.uid()) = user_id);
 
 -- Clients may read their own sanitized approval metadata only.
 -- All writes and payload reads are performed by the trusted backend service role.
