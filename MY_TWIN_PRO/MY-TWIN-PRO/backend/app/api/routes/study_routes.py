@@ -28,7 +28,7 @@ async def process_study_answer(request: AnswerRequest) -> Dict[str, Any]:
     from app.features.study.athena_orchestrator import athena
     return await athena.process_answer(request.user_id, request.answer)
 
-@router.post("/end", dependencies=[Depends(require_daily_feature("study"))])
+@router.post("/end")
 async def end_study_session(user_id: str = Query(...)) -> Dict[str, Any]:
     from app.features.study.athena_orchestrator import athena
     return await athena.end_session(user_id)
