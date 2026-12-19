@@ -5,6 +5,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 plugin = (root / "plugins/withGooglePlayBilling/index.js").read_text(encoding="utf-8")
 client = (root / "lib/iapService.ts").read_text(encoding="utf-8")
+paywall = (root / "src/world/SoulObservatory/TwinPlusWing.tsx").read_text(encoding="utf-8")
 
 required_plugin = {
     "product detail query method": "fun queryProductDetails(",
@@ -22,10 +23,14 @@ required_client = {
     "purchase completed guard": "purchase.purchaseState !== 1",
     "restore token contract": "purchase.purchaseToken",
     "restore product contract": "purchase.productId",
-    "dynamic product price": "formattedPrice",
+}
+required_paywall = {
+    "store-localized price display": "formattedPrice",
+    "Google Play price lookup": "loadSubscriptionProducts()",
 }
 missing = [f"plugin: {label}" for label, needle in required_plugin.items() if needle not in plugin]
 missing += [f"client: {label}" for label, needle in required_client.items() if needle not in client]
+missing += [f"paywall: {label}" for label, needle in required_paywall.items() if needle not in paywall]
 if missing:
     raise SystemExit("FAIL: Google Play Billing contract mismatch: " + "; ".join(missing))
-print(f"PASS: {len(required_plugin) + len(required_client)} Google Play Billing bridge contract assertions")
+print(f"PASS: {len(required_plugin) + len(required_client) + len(required_paywall)} Google Play Billing bridge contract assertions")
