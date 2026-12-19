@@ -1,5 +1,6 @@
 import { devicePresenceEngine } from '../../engine/device/DevicePresenceEngine';
-import { SensorReadings, SensorStartOptions, sensorCollector } from './SensorCollector';
+import { sensorCollector } from './SensorCollector';
+import type { SensorReadings, SensorStartOptions } from './SensorCollector';
 
 /**
  * Compatibility bridge between the shared sensor collector and MyTwin's
