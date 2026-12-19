@@ -299,3 +299,55 @@ export async function apiStream(
     clearTimeout(timer);
   }
 }
+
+/**
+ * Multipart upload helper.
+ * Content-Type is intentionally omitted so fetch supplies the multipart boundary.
+ * Uploads are never automatically retried: a timeout may occur after the server
+ * has persisted the object, and replaying the request could create duplicates.
+ */
+export async function apiUpload(
+  endpoint: string,
+  file: { uri: string; name: string; type: string },
+  timeoutMs = 60000,
+): Promise<any> {
+  const token = await getToken();
+  if (!token) throw new Error('AUTHENTICATION_REQUIRED');
+
+  const form = new FormData();
+  form.append('file', {
+    uri: file.uri,
+    name: file.name,
+    type: file.type || 'application/octet-stream',
+  } as any);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchWithTimeout(
+      `${BASE_URL}${endpoint}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      },
+      timeoutMs,
+    );
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try {
+        const payload = await response.json();
+        message = payload?.detail || payload?.message || message;
+      } catch {}
+      throw new Error(message);
+    }
+    return await response.json();
+  } catch (error: any) {
+    if (error?.name === 'AbortError' || error?.message === 'TIMEOUT') {
+      throw new Error('UPLOAD_TIMEOUT_CHECK_FILE_LIST_BEFORE_RETRY');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
