@@ -5,10 +5,11 @@ LIFE COACH ROUTES v2.0 – مسارات كاملة للمنظومة
 """
 from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
-router = APIRouter(prefix="/api/life-coach", tags=["life-coach"], dependencies=[Depends(enforce_user_scope)])
+router = APIRouter(prefix="/api/life-coach", tags=["life-coach"], dependencies=[Depends(enforce_user_scope), Depends(require_feature_flag("coaching_enabled"))])
 
 # ============================================================
 # نماذج الطلبات
