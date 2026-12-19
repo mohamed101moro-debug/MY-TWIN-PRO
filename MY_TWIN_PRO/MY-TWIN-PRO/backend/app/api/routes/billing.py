@@ -263,17 +263,9 @@ async def restore_purchases(user_id: str = Depends(get_current_user_id)):
 
 @router.post("/cancel")
 async def cancel_subscription(user_id: str = Depends(get_current_user_id)):
-    try:
-        result = get_db().table("profiles").update(
-            {"auto_renew": False}
-        ).eq("id", user_id).select("id").execute()
-        if not result.data:
-            raise HTTPException(404, "PROFILE_NOT_FOUND")
-        return {"success": True}
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(503, "SUBSCRIPTION_UPDATE_FAILED") from exc
+    # Subscription cancellation is performed by the platform store. Mutating only
+    # our local auto_renew flag would falsely tell users that Google Play cancelled.
+    raise HTTPException(409, "MANAGE_SUBSCRIPTION_IN_GOOGLE_PLAY")
 
 
 @router.get("/plans")
