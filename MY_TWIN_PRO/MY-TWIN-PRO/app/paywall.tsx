@@ -5,7 +5,6 @@ import { apiGet, apiPost } from '../lib/httpClient';
 import { useAppTheme } from '../engine/colors';
 import { useRTL } from '../lib/useRTL';
 import { useRouter } from 'expo-router';
-import DigitalBeing from '../src/components/conscious/DigitalBeing';
 import ShaderBeing from '../src/components/conscious/ShaderBeing';
 import { purchaseSubscription, restorePurchases } from '../lib/iapService';
 import { useTwinStore } from '../store/useTwinStore';
@@ -36,11 +35,13 @@ const DEMO_PRESENCE: any = {
 export default function Paywall() {
   const { colors } = useAppTheme(); const rtl = useRTL(); const router = useRouter();
   const userId = useTwinStore(s => s.userId) || '';
+  const billingReady = ov?.billing_enabled === true;
   const [ov, setOv] = useState<any>(null); const [toast, setToast] = useState('');
   const refresh = useCallback(async () => { try { setOv(await apiGet('/api/economy/overview')); } catch {} }, []);
   useEffect(() => { refresh(); }, [refresh]);
   const buy = async (plan: any) => {
     if (!userId) { setToast(rtl.isRTL ? 'سجّل الدخول أولًا' : 'Please sign in first'); return; }
+    if (!billingReady) { setToast(rtl.isRTL ? 'الشراء غير متاح مؤقتًا حتى اكتمال إعداد Google Play.' : 'Purchases are temporarily disabled until Google Play verification is configured.'); return; }
     setToast(rtl.isRTL ? 'جارٍ التحقق من الشراء...' : 'Verifying purchase...');
     try {
       const result = await purchaseSubscription(plan.tier, userId);
@@ -99,7 +100,7 @@ export default function Paywall() {
                 </View>
               </View>
               {t.features.map((f: string, i: number) => <Text key={i} style={{ color: colors.textSecondary, fontSize: 12, marginVertical: 2 }}>• {f}</Text>)}
-              {t.price > 0 && !current && <TouchableOpacity onPress={() => buy(t)} style={{ marginTop: 8, borderRadius: 12, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.accent }}><Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>{rtl.isRTL ? 'اشترك الآن' : 'Subscribe'}</Text></TouchableOpacity>}
+              {t.price > 0 && !current && <TouchableOpacity disabled={!billingReady} onPress={() => buy(t)} style={{ marginTop: 8, borderRadius: 12, paddingVertical: 8, alignItems: 'center', backgroundColor: billingReady ? colors.accent : colors.border, opacity: billingReady ? 1 : 0.65 }}><Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>{billingReady ? (rtl.isRTL ? 'اشترك الآن' : 'Subscribe') : (rtl.isRTL ? 'الشراء غير متاح حاليًا' : 'Purchases unavailable')}</Text></TouchableOpacity>}
             </View>
           );
         })}
@@ -112,7 +113,7 @@ export default function Paywall() {
 
         {ov?.referral_code ? (
           <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 10 }}>
-            {rtl.isRTL ? `كود الإحالة: ${ov.referral_code} — ادعُ صديقًا ولكما 500` : `Referral: ${ov.referral_code} — invite & both get 500`}
+            {rtl.isRTL ? `كود الإحالة: ${ov.referral_code} — 100 نقطة لك و10 رسائل لصديقك` : `Referral: ${ov.referral_code} — 100 points for you, 10 messages for your friend`}
           </Text>
         ) : null}
       </ScrollView>
