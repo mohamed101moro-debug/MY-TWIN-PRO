@@ -33,7 +33,7 @@ const TIER_CAPABILITIES: Record<PlanTier, string[]> = {
 
 export class SubscriptionService {
   private currentTier: PlanTier = 'free';
-  private capabilities: string[] = [];
+  private capabilities: string[] = TIER_CAPABILITIES.free;
   private isInitialized = false;
   private initializedUserId: string | null = null;
 
@@ -68,8 +68,8 @@ export class SubscriptionService {
     if (result.success) {
       this.initializedUserId = userId;
       this.isInitialized = true;
-      this.currentTier = planId;
-      this.capabilities = TIER_CAPABILITIES[planId] || TIER_CAPABILITIES.free;
+      this.currentTier = result.tier || planId;
+      this.capabilities = TIER_CAPABILITIES[this.currentTier] || TIER_CAPABILITIES.free;
       EventBus.emit('SUBSCRIPTION_UPDATED', { tier: this.currentTier, capabilities: this.capabilities });
     }
     return result;
