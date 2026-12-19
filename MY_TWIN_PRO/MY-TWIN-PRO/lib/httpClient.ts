@@ -196,6 +196,20 @@ export async function apiPost(
   return request(endpoint, { method: 'POST', body: JSON.stringify(data) }, RETRY_COUNT, timeoutMs);
 }
 
+export async function apiPostWithHeaders(
+  endpoint: string,
+  data: any = {},
+  headers: Record<string, string> = {},
+  timeoutMs = TIMEOUT_MS,
+): Promise<any> {
+  return request(
+    endpoint,
+    { method: 'POST', body: JSON.stringify(data), headers },
+    RETRY_COUNT,
+    timeoutMs,
+  );
+}
+
 export async function apiGet(
   endpoint: string,
   timeoutMs = TIMEOUT_MS,
