@@ -81,6 +81,8 @@ jobs:
       - name: Full backend test suite
         env:
           PYTHONPATH: backend
+          MYTWIN_TEST_SUPABASE_URL: ${{ secrets.MYTWIN_TEST_SUPABASE_URL }}
+          MYTWIN_TEST_SUPABASE_SERVICE_KEY: ${{ secrets.MYTWIN_TEST_SUPABASE_SERVICE_KEY }}
         run: pytest -q backend/tests
       - name: Architecture gates
         shell: bash

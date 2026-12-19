@@ -1,13 +1,13 @@
-import os
-
-os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
-os.environ.setdefault("SUPABASE_SERVICE_KEY", "test-service-key")
-
 from fastapi.testclient import TestClient
-from main import app
+from main import app, config
 
 
-def test_ready_reports_configured_service():
+def test_ready_reports_configured_service(monkeypatch):
+    # /ready validates deployment configuration; it must not contact production.
+    monkeypatch.setattr(config, "SUPABASE_URL", "https://test-project.supabase.co")
+    monkeypatch.setattr(config, "SUPABASE_SERVICE_KEY", "isolated-test-service-key")
+    monkeypatch.setattr(config, "EXPO_PUBLIC_API_URL", "https://api.example.test")
+
     response = TestClient(app).get("/ready")
     assert response.status_code == 200
     payload = response.json()

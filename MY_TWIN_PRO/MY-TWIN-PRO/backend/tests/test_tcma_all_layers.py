@@ -7,6 +7,8 @@ import pytest
 import asyncio
 import uuid
 
+pytestmark = pytest.mark.integration
+
 class TestEmotionalMemory:
     """الطبقة 4: الذاكرة العاطفية"""
 
@@ -63,17 +65,12 @@ class TestReflectionEngine:
         )
         assert ref_id is not None
 
-    @pytest.mark.asyncio
-    async def test_process_message_for_reflections(self, test_user_id):
-        """معالجة رسالة واستخراج استنتاجات"""
-        from app.memory.reflection.reflection_engine import process_message_for_reflections
-        result = await process_message_for_reflections(
-            user_id=test_user_id,
-            message="نفسي أتعلم برمجة لكن خايف أفشل",
-            language="ar",
-            detected_emotion="fear"
-        )
-        assert isinstance(result, list)
+    def test_reflection_engine_exposes_current_reflect_contract(self):
+        from app.memory.reflection.reflection_engine import reflection_engine
+        result = reflection_engine.reflect(bond_level=75, identity_role="friend")
+        assert result["thought"]
+        assert result["insight"]
+        assert "should_evolve" in result
 
 class TestIdentityModel:
     """الطبقة 9: نموذج الهوية"""

@@ -46,10 +46,17 @@ class SoulKernel:
 
     async def shutdown(self):
         self.state = KernelState.SHUTDOWN
-        for t in self._tasks: t.cancel()
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._tasks = []
         for eid, eng in self._engines.items():
-            try: await eng.stop()
-            except Exception: pass
+            try:
+                await eng.stop()
+            except Exception:
+                pass
             self._states[eid] = EngineState.STOPPED
         self.state = KernelState.OFFLINE
 
@@ -74,7 +81,7 @@ class SoulKernel:
         if event.event_class == EventClass.PRESENCE:
             raise ValueError("presence events bypass the kernel")
         if self.state != KernelState.ACTIVE: return {"error": "kernel_not_active"}
-        fut = asyncio.get_event_loop().create_future()
+        fut = asyncio.get_running_loop().create_future()
         self._futs[event.id] = fut
         await self._queue.put(event)
         try: return await asyncio.wait_for(fut, timeout)

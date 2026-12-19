@@ -17,7 +17,7 @@ reflection_engine = ReflectionEngine()
 async def store_reflection(user_id: str, insight_type: str, insight_text: str,
                            confidence: float = 0.5, related_emotion: str = "neutral"):
     from app.memory.unified_memory import unified_memory_engine as m
-    await m.store_engine_output(user_id, "reflection",
+    return await m.store_engine_output(user_id, "reflection",
         {"type": insight_type, "text": insight_text[:400], "confidence": confidence,
          "emotion": related_emotion, "ts": datetime.now(timezone.utc).isoformat()})
 async def get_user_insights(user_id: str, min_confidence: float = 0.4) -> Dict:

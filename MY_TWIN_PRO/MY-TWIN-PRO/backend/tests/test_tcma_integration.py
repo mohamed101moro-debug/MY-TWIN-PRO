@@ -7,6 +7,8 @@ import pytest
 import asyncio
 import uuid
 
+pytestmark = pytest.mark.integration
+
 class TestTCMAIntegration:
     """التحقق من عمل الذاكرة معًا."""
 
