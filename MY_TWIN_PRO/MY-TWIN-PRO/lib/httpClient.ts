@@ -343,7 +343,5 @@ export async function apiUpload(
       throw new Error('UPLOAD_TIMEOUT_CHECK_FILE_LIST_BEFORE_RETRY');
     }
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
 }
