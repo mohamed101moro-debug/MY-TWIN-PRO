@@ -87,9 +87,12 @@ const allSensors = [
 ];
 
 describe('MyTwin shared sensor runtime', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     presenceClient.stop();
     sensorBridge.stop();
+    sensorCollector.stop();
+    // Reset persisted in-memory consent state between isolated tests.
+    await sensorCollector.start({ activityConsent: false });
     sensorCollector.stop();
     allSensors.forEach((sensor) => {
       sensor.listeners.length = 0;
