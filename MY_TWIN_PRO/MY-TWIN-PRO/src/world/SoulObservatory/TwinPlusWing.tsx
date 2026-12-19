@@ -115,7 +115,6 @@ export default function TwinPlusWing() {
     setLoadingAd(true);
     const reward = await adService.showAd(userId);
     if (reward.success) {
-      await economyEngine.addPoints('ad', 10, 'مشاهدة إعلان');
       
       // ✅ تحديث الطاقة بعد الإعلان
       try {
@@ -132,6 +131,11 @@ export default function TwinPlusWing() {
         : `🎫 Explorer Pass activated!\n🕐 Full freedom for ${adService.getPassDuration()} min\n⭐ +10 Soul Points\n⚡ +20% Energy`
       );
       loadAll();
+    } else {
+      Alert.alert(
+        rtl.isRTL ? 'المكافآت غير متاحة' : 'Rewards unavailable',
+        reward.livingMessage || (rtl.isRTL ? 'لم يتم إضافة أي مكافأة. حاول لاحقًا.' : 'No reward was added. Please try again later.'),
+      );
     }
     setLoadingAd(false);
   };
