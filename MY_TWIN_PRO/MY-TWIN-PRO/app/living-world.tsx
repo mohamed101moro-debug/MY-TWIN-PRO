@@ -270,20 +270,55 @@ export default function LivingWorld() {
 
   const handleVision = useCallback(async () => {
     if (isVisioning) return;
-    setIsVisioning(true); stateBus.patch({ thinking: true, camera: true });
-    try {
-      const r = await safeShareVision(userId, lang);
-      if (r) {
-        try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
-        setMessages(prev => [...prev, { id: Date.now().toString(), sender: 'twin', text: `👁 ${r.scene}${r.place ? `\n📍 ${r.place}` : ''}` }]);
-        light('intuition'); light('memory');
-        try { getVoice()?.speak?.(r.scene, 'curious'); } catch {}
+    const capture = async () => {
+      setIsVisioning(true); stateBus.patch({ thinking: true, camera: true });
+      try {
+        const r = await safeShareVision(userId, lang);
+        if (r) {
+          try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
+          setMessages(prev => [...prev, { id: Date.now().toString(), sender: 'twin', text: `👁 ${r.scene}${r.place ? `\\n📍 ${r.place}` : ''}` }]);
+          light('intuition'); light('memory');
+          try { getVoice()?.speak?.(r.scene, 'curious'); } catch {}
+        }
+      } catch (e: any) {
+        setDiag('VISION: ' + String(e?.message || e).slice(0, 60));
+      } finally {
+        setIsVisioning(false);
         stateBus.patch({ thinking: false, camera: false });
       }
-    } catch (e: any) {
-      setDiag('VISION: ' + String(e?.message || e).slice(0, 60));
-      stateBus.patch({ thinking: false, camera: false });
-    } finally { setIsVisioning(false); stateBus.patch({ camera: false }); }
+    };
+
+    try {
+      const scopes = await twinEyeIntegrationService.getActiveConsents();
+      if (!scopes.includes('camera')) {
+        Alert.alert(
+          lang === 'ar' ? 'إذن استخدام الكاميرا' : 'Camera permission',
+          lang === 'ar'
+            ? 'ستُستخدم الكاميرا لتحليل المشهد الذي تختار مشاركته مع MyTwin. لن تُحفظ الصورة الخام في ذاكرة MyTwin. هل توافق لمدة 30 يومًا؟'
+            : 'The camera will analyze a scene you choose to share with MyTwin. Raw images are not stored in MyTwin memory. Enable camera consent for 30 days?',
+          [
+            { text: lang === 'ar' ? 'إلغاء' : 'Cancel', style: 'cancel' },
+            {
+              text: lang === 'ar' ? 'موافقة' : 'Allow',
+              onPress: () => {
+                void (async () => {
+                  try {
+                    await twinEyeIntegrationService.updateConsent('camera', true, 30);
+                    await capture();
+                  } catch (error: any) {
+                    setDiag('CAMERA CONSENT: ' + String(error?.message || error).slice(0, 60));
+                  }
+                })();
+              },
+            },
+          ],
+        );
+        return;
+      }
+      await capture();
+    } catch (error: any) {
+      setDiag('CAMERA CONSENT: ' + String(error?.message || error).slice(0, 60));
+    }
   }, [userId, lang, isVisioning, light]);
 
   const toggleListening = useCallback(async () => {
