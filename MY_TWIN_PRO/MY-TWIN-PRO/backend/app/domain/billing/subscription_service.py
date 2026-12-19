@@ -8,11 +8,26 @@ from app.infrastructure.database.supabase_client import get_db
 logger = logging.getLogger("subscription_service")
 
 SUBSCRIPTION_PLANS = {
-    "free": {"name": "Free", "price": 0, "messages": 15, "features": ["chat", "weather", "search", "translate", "summarize"]},
-    "plus": {"name": "Plus", "price": 5.99, "messages": 50, "features": ["chat", "study", "content", "dreams", "proactive"]},
-    "premium": {"name": "Premium", "price": 14.99, "messages": 150, "features": ["chat", "study", "code", "business", "coach", "content", "dreams", "proactive", "deep_search", "shadow_mode"]},
-    "pro": {"name": "Pro", "price": 110, "messages": 500, "billing_period": "6_months", "features": ["chat", "study", "code", "business", "coach", "content", "dreams", "smart_home", "proactive", "deep_search", "shadow_mode"]},
-    "yearly": {"name": "Yearly", "price": 149.99, "messages": 9999, "billing_period": "yearly", "features": ["all"]},
+    "free": {
+        "name": "Free", "price": 0, "messages": 15,
+        "features": ["chat", "weather", "search", "translate", "summarize", "study", "content", "business", "code", "smart_home", "task_manager"],
+    },
+    "plus": {
+        "name": "Plus", "price": 5.99, "messages": 50,
+        "features": ["chat", "weather", "search", "translate", "summarize", "study", "content", "business", "code", "smart_home", "task_manager", "dreams", "coach"],
+    },
+    "premium": {
+        "name": "Premium", "price": 14.99, "messages": 150,
+        "features": ["chat", "weather", "search", "translate", "summarize", "study", "content", "business", "code", "smart_home", "task_manager", "dreams", "coach", "vision", "prediction", "proactive", "deep_search", "shadow_mode"],
+    },
+    "pro": {
+        "name": "Pro", "price": 110, "messages": 500, "billing_period": "6_months",
+        "features": ["chat", "weather", "search", "translate", "summarize", "study", "content", "business", "code", "smart_home", "task_manager", "dreams", "coach", "vision", "prediction", "proactive", "deep_search", "shadow_mode", "priority_inference"],
+    },
+    "yearly": {
+        "name": "Yearly", "price": 149.99, "messages": 9999, "billing_period": "yearly",
+        "features": ["chat", "weather", "search", "translate", "summarize", "study", "content", "business", "code", "smart_home", "task_manager", "dreams", "coach", "vision", "prediction", "proactive", "deep_search", "shadow_mode"],
+    },
 }
 
 
