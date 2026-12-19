@@ -6,6 +6,7 @@ CODE LAB ROUTES – مسارات موحدة (Code Lab + Engineering Brain)
 """
 from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_daily_feature
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
@@ -52,7 +53,7 @@ class DevOpsRequest(BaseModel):
 # ============================================================
 # المسارات الفعلية (بدون تكرار)
 # ============================================================
-@router.post("/analyze-idea")
+@router.post("/analyze-idea", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def analyze_idea(req: IdeaRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -60,7 +61,7 @@ async def analyze_idea(req: IdeaRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/start-project")
+@router.post("/start-project", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def start_project(req: ProjectRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -69,7 +70,7 @@ async def start_project(req: ProjectRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/review-code")
+@router.post("/review-code", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def review_code(req: ReviewRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -77,7 +78,7 @@ async def review_code(req: ReviewRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/make-decision")
+@router.post("/make-decision", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def make_decision(req: DecisionRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -93,7 +94,7 @@ async def dashboard(user_id: str, lang: str = "ar"):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/startup-mode")
+@router.post("/startup-mode", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def startup_mode(req: IdeaRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -101,7 +102,7 @@ async def startup_mode(req: IdeaRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/project-health")
+@router.post("/project-health", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def project_health(req: HealthRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -109,7 +110,7 @@ async def project_health(req: HealthRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/generate-devops")
+@router.post("/generate-devops", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def generate_devops(req: DevOpsRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -118,7 +119,7 @@ async def generate_devops(req: DevOpsRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/generate-code")
+@router.post("/generate-code", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def generate_code(req: ReviewRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
@@ -126,7 +127,7 @@ async def generate_code(req: ReviewRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/debug")
+@router.post("/debug", dependencies=[Depends(require_daily_feature("code_lab"))])
 async def debug(req: ReviewRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
