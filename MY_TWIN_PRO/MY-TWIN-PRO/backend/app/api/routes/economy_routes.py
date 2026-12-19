@@ -202,12 +202,20 @@ async def overview(uid: str = Depends(get_current_user_id)):
         "ads_today": ads,
         "ads_max": ADS_DAILY_MAX,
         "ads_enabled": False,
-        "billing_enabled": bool(os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")),
+        "billing_enabled": _billing_ready(),
         "trial_active": bool(trial_expiry and datetime.fromisoformat(str(trial_expiry).replace("Z", "+00:00")) > datetime.now(timezone.utc) and tier == "premium"),
         "catalog": PRICING,
         "current_tier": current_tier,
         "gating": current_tier["gating"],
     }
+
+def _billing_ready() -> bool:
+    try:
+        from app.domain.billing.play_verifier import is_google_play_configured
+        return is_google_play_configured()
+    except Exception:
+        return False
+
 
 async def _energy_snapshot(uid: str, tier: str) -> dict:
     from app.engine.energy.twin_energy_engine import twin_energy_engine
