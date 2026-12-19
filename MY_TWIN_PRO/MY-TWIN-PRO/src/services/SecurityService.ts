@@ -5,6 +5,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { API_BASE_URL } from '../../lib/apiConfig';
 
 const KEYS = {
   TOKEN: 'mytwin-secure-token',
@@ -42,7 +43,7 @@ export class SecurityService {
       const refresh = await AsyncStorage.getItem(KEYS.REFRESH_TOKEN);
       if (!refresh) return false;
 
-      const response = await fetch('https://live-game-show-production-317b.up.railway.app/api/auth/refresh', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: refresh }),
