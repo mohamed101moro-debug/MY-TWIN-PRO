@@ -19,6 +19,10 @@ class ExecutionGateway:
         if not user_id or not isinstance(message, str) or len(message) > 12000:
             return {"status": "denied", "reason": "invalid_execution_context"}
         metadata = ToolRegistry.get_metadata(tool_name)
+        from app.engine.constitution.constitution_engine import constitution_engine
+        constitutional = constitution_engine.check_tool_execution(tool_name, metadata)
+        if not constitutional["allowed"]:
+            return {"status": "denied", "reason": constitutional["reason"]}
         decision = execution_policy.evaluate(tool_name, metadata, tier)
         if decision["decision"] == "deny":
             return {"status": "denied", "reason": decision["reason"]}
@@ -71,6 +75,11 @@ class ExecutionGateway:
 
         from app.features.tools.tool_registry import ToolRegistry
         metadata = ToolRegistry.get_metadata(tool_name)
+        from app.engine.constitution.constitution_engine import constitution_engine
+        constitutional = constitution_engine.check_tool_execution(tool_name, metadata)
+        if not constitutional["allowed"]:
+            await approval_service.fail(approval_id, user_id, constitutional["reason"])
+            return {"status": "denied", "reason": constitutional["reason"]}
         decision = execution_policy.evaluate(tool_name, metadata, tier)
         if decision["decision"] == "deny":
             await approval_service.fail(approval_id, user_id, decision["reason"])
