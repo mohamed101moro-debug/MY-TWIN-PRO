@@ -32,8 +32,8 @@
 The database migration, private bucket, table, RLS flag and owner SELECT policy were verified directly after application. The following are not yet certified:
 - Real authenticated upload/download/delete round-trip using two separate user accounts.
 - Runtime validation of Storage object ownership and signed URL access.
-- Mobile UI attachment-picker wiring and device-level upload testing.
-- Railway deployment of the latest backend commit and production smoke tests.
+- Device-level upload/download/delete testing on Android; the picker and Files wing are wired in `app/living-world.tsx`.
+- Authenticated production file round-trip and cross-account isolation tests; unauthenticated access is already verified to return HTTP 401.
 - CI completion for the latest commits.
 
 Do not expose the service-role key to the mobile app. Do not store raw camera, microphone or screen captures by default.
