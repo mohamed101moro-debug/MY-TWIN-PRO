@@ -1,5 +1,4 @@
-"""Auth Routes v6 — Email-only, token-first, profile best-effort.
-القاعدة: الدخول/التسجيل يُرجعان توكن بأي حال؛ تجهيز البروفايل لا يحجب أبدًا."""
+"""Auth routes with profile preservation and rotating Supabase refresh tokens."""
 import logging
 from datetime import datetime, timezone
 from typing import Optional
@@ -20,6 +19,9 @@ class SignupBody(BaseModel):
     lang: Optional[str] = "ar"
 class ForgotBody(BaseModel):
     email: str
+
+class RefreshBody(BaseModel):
+    refresh_token: str
 
 def _now(): return datetime.now(timezone.utc).isoformat()
 
@@ -53,6 +55,13 @@ def _ensure_profile_best_effort(service_db, token, user_id, email, twin_name, la
         logger.error("profile initialization failed (%s)", type(exc).__name__)
         return False
 
+def _profile_onboarded(service_db, user_id):
+    try:
+        result = service_db.table("profiles").select("onboarded").eq("id", user_id).limit(1).execute()
+        return bool(result.data[0].get("onboarded", False)) if result.data else False
+    except Exception:
+        return False
+
 @router.post("/signup")
 async def signup(body: SignupBody):
     db = get_db(); service_db = get_service_role_db()
@@ -81,7 +90,7 @@ async def signup(body: SignupBody):
     if not session:
         return {"status": "pending", "requires_email_confirmation": True, "user_id": user_id, "token": None}
     logger.info(f"signup ok: {email}")
-    return {"token": session.access_token, "user_id": user_id, "onboarded": False}
+    return {"token": session.access_token, "refresh_token": session.refresh_token, "user_id": user_id, "onboarded": _profile_onboarded(service_db, user_id)}
 
 @router.post("/login")
 async def login(body: LoginBody):
@@ -95,7 +104,21 @@ async def login(body: LoginBody):
         raise HTTPException(400, "بيانات الدخول غير صحيحة.")
     if not _ensure_profile_best_effort(service_db, lr.session.access_token, lr.user.id, email, None, None):
         raise HTTPException(503, "تعذر تجهيز ملف الحساب. حاول مرة أخرى.")
-    return {"token": lr.session.access_token, "user_id": lr.user.id, "onboarded": False}
+    return {"token": lr.session.access_token, "refresh_token": lr.session.refresh_token, "user_id": lr.user.id, "onboarded": _profile_onboarded(service_db, lr.user.id)}
+
+@router.post("/refresh")
+async def refresh_session(body: RefreshBody):
+    try:
+        result = get_db().auth.refresh_session(body.refresh_token)
+        if not result.session or not result.user:
+            raise HTTPException(401, "SESSION_REFRESH_FAILED")
+        return {"token": result.session.access_token, "refresh_token": result.session.refresh_token, "user_id": result.user.id}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.info("Session refresh rejected (%s)", type(exc).__name__)
+        raise HTTPException(401, "SESSION_REFRESH_FAILED") from exc
+
 
 @router.post("/forgot-password")
 async def forgot_password(body: ForgotBody):
