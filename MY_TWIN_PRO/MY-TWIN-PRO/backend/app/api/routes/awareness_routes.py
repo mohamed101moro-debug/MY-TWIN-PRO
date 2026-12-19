@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Query, Body, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
 from typing import Optional
@@ -25,7 +26,7 @@ async def register_player(req: RegisterDeviceRequest):
     except Exception as e:
         return {"error": str(e)}
 
-@router.get("/check", dependencies=[Depends(require_feature_flag("proactive_enabled"))])
+@router.get("/check", dependencies=[Depends(require_feature_flag("proactive_enabled")), Depends(require_daily_feature("proactive"))])
 async def check_user(user_id: str = Query(...), lang: str = "ar"):
     from app.features.proactive_awareness import proactive_awareness
     result = await proactive_awareness.check_user(user_id, lang)
