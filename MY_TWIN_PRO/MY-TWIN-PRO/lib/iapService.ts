@@ -91,6 +91,10 @@ export async function purchaseSubscription(
   }
 
   try {
+    const health = await apiGet('/api/billing/health');
+    if (health?.google_play_configured !== true) {
+      return { success: false, message: 'BILLING_NOT_CONFIGURED' };
+    }
     await ensureInit();
     console.log('[IAP] Launching billing flow:', productId);
 
@@ -146,6 +150,8 @@ export async function restorePurchases(
   if (!isAvailable()) return { success: false, count: 0 };
 
   try {
+    const health = await apiGet('/api/billing/health');
+    if (health?.google_play_configured !== true) return { success: false, count: 0 };
     await ensureInit();
     const purchases = await BillingModule.queryPurchases();
 
@@ -258,7 +264,9 @@ async function verifyWithServer(
 function updateLocalTier(tier: string): void {
   try {
     const { useTwinCoreStore } = require('../store/useTwinCoreStore');
+    const { useCreditsStore } = require('../store/useCreditsStore');
     useTwinCoreStore.getState().setTier(tier as any);
+    useCreditsStore.getState().setTier(tier as any);
     console.log('[IAP] ✅ Local tier updated:', tier);
   } catch (err) {
     console.warn('[IAP] updateLocalTier failed:', err);
