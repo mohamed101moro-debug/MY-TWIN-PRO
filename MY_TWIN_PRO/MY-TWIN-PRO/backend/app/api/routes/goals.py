@@ -1,140 +1,150 @@
-"""
-Goals Routes v3.0 – متكاملة مع TCMA و P.A.S.S.
-====================================================
-- أهداف ذكية مع تكامل الذاكرة العاطفية
-- إحصائيات وتحليلات
-- ربط مع نظام إدارة المهام (P.A.S.S.)
-"""
+"""Goals API backed by the canonical public.user_goals table."""
 import logging
+from datetime import datetime, timezone
+from typing import Optional, Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from typing import Optional
-from datetime import datetime, timezone
+
 from app.api.dependencies.auth import get_current_user_id
 from app.infrastructure.database.supabase_client import get_db
 
 logger = logging.getLogger("goals_routes")
 router = APIRouter(prefix="/api/goals", tags=["goals"])
 
+
 class AddGoalBody(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
-    category: str = Field("general")
+    category: str = Field("general", max_length=64)
     priority: int = Field(1, ge=1, le=5)
     deadline: Optional[str] = None
 
+
 class UpdateGoalBody(BaseModel):
-    title: Optional[str] = None
-    progress: Optional[float] = None
-    status: Optional[str] = None
-    priority: Optional[int] = None
+    title: Optional[str] = Field(None, min_length=1, max_length=200)
+    progress: Optional[int] = Field(None, ge=0, le=100)
+    status: Optional[Literal["pending", "active", "paused", "completed", "cancelled"]] = None
+    priority: Optional[int] = Field(None, ge=1, le=5)
+    deadline: Optional[str] = None
+
+
+def _db():
+    return get_db()
+
 
 @router.get("/")
 async def get_goals(user_id: str = Depends(get_current_user_id)):
-    db = get_db()
     try:
-        r = db.table("goals").select("*").eq("user_id", user_id).order("created_at", desc=True).execute()
-        return r.data or []
-    except Exception as e:
-        raise HTTPException(500, str(e))
+        result = _db().table("user_goals").select(
+            "id,user_id,title,status,progress,category,priority,deadline,created_at,updated_at"
+        ).eq("user_id", user_id).order("created_at", desc=True).execute()
+        return result.data or []
+    except Exception as exc:
+        logger.error("Goals read failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "GOALS_STORE_UNAVAILABLE") from exc
+
 
 @router.post("/")
 async def add_goal(body: AddGoalBody, user_id: str = Depends(get_current_user_id)):
-    db = get_db()
+    payload = {
+        "user_id": user_id,
+        "title": body.title.strip(),
+        "status": "active",
+        "progress": 0,
+        "category": body.category,
+        "priority": body.priority,
+        "deadline": body.deadline,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
     try:
-        goal_data = {
-            "user_id": user_id, "title": body.title, "status": "active",
-            "progress": 0, "category": body.category, "priority": body.priority,
-            "deadline": body.deadline,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        r = db.table("goals").insert(goal_data).execute()
-        
-        # تسجيل في TCMA
+        result = _db().table("user_goals").insert(payload).select(
+            "id,user_id,title,status,progress,category,priority,deadline,created_at,updated_at"
+        ).execute()
+        if not result.data:
+            raise RuntimeError("goal_insert_not_confirmed")
         try:
             from app.memory.emotional.emotional_memory import store_emotional_memory
             await store_emotional_memory(
                 user_id=user_id,
                 expressed_text=f"هدف جديد: {body.title}",
                 detected_emotion={"primary": "motivated", "intensity": 0.8, "valence": 0.7},
-                trigger="goal_created"
+                trigger="goal_created",
             )
-        except: pass
-        
-        # إرسال حدث
+        except Exception as exc:
+            logger.debug("Goal memory event skipped (%s)", type(exc).__name__)
         try:
             from app.events.event_bus import emit
-            await emit({
-                "type": "goal_created",
-                "user_id": user_id,
-                "title": body.title,
-            })
-        except: pass
-        
-        return r.data[0] if r.data else {"status": "ok"}
-    except Exception as e:
-        raise HTTPException(500, str(e))
+            await emit({"type": "goal_created", "user_id": user_id, "title": body.title})
+        except Exception as exc:
+            logger.debug("Goal event skipped (%s)", type(exc).__name__)
+        return result.data[0]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Goal create failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "GOAL_CREATE_FAILED") from exc
+
 
 @router.put("/{goal_id}")
 async def update_goal(goal_id: str, body: UpdateGoalBody, user_id: str = Depends(get_current_user_id)):
-    db = get_db()
-    update_data = {}
-    if body.title is not None: update_data["title"] = body.title
-    if body.progress is not None: update_data["progress"] = body.progress
-    if body.status is not None: update_data["status"] = body.status
-    if body.priority is not None: update_data["priority"] = body.priority
-    
-    if update_data:
-        update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
-        db.table("goals").update(update_data).eq("id", goal_id).eq("user_id", user_id).execute()
-        
-        # إذا اكتمل الهدف
-        if body.status == "completed":
+    payload = body.model_dump(exclude_unset=True)
+    if not payload:
+        raise HTTPException(400, "EMPTY_GOAL_UPDATE")
+    payload["updated_at"] = datetime.now(timezone.utc).isoformat()
+    try:
+        result = _db().table("user_goals").update(payload).eq(
+            "id", goal_id
+        ).eq("user_id", user_id).select(
+            "id,title,status,progress,category,priority,deadline"
+        ).execute()
+        if not result.data:
+            raise HTTPException(404, "GOAL_NOT_FOUND")
+        if payload.get("status") == "completed":
             try:
                 from app.memory.emotional.emotional_memory import store_emotional_memory
                 from app.events.event_bus import emit
-                
-                goal = db.table("goals").select("title").eq("id", goal_id).single().execute()
-                title = goal.data.get("title", "هدف") if goal.data else "هدف"
-                
+                title = result.data[0].get("title", "هدف")
                 await store_emotional_memory(
                     user_id=user_id,
                     expressed_text=f"أكملت هدف: {title}",
                     detected_emotion={"primary": "joy", "intensity": 0.9, "valence": 0.8},
-                    trigger="goal_completed"
+                    trigger="goal_completed",
                 )
-                await emit({
-                    "type": "goal_completed",
-                    "user_id": user_id,
-                    "goal_id": goal_id,
-                    "title": title,
-                })
-            except: pass
-    
-    return {"status": "ok"}
+                await emit({"type": "goal_completed", "user_id": user_id, "goal_id": goal_id, "title": title})
+            except Exception as exc:
+                logger.debug("Goal completion event skipped (%s)", type(exc).__name__)
+        return result.data[0]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Goal update failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "GOAL_UPDATE_FAILED") from exc
+
 
 @router.delete("/{goal_id}")
 async def delete_goal(goal_id: str, user_id: str = Depends(get_current_user_id)):
-    db = get_db()
     try:
-        db.table("goals").delete().eq("id", goal_id).eq("user_id", user_id).execute()
-        return {"status": "ok"}
-    except Exception as e:
-        raise HTTPException(500, str(e))
+        result = _db().table("user_goals").delete().eq("id", goal_id).eq("user_id", user_id).select("id").execute()
+        if not result.data:
+            raise HTTPException(404, "GOAL_NOT_FOUND")
+        return {"status": "deleted", "id": goal_id}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Goal delete failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "GOAL_DELETE_FAILED") from exc
+
 
 @router.get("/stats")
 async def get_goal_stats(user_id: str = Depends(get_current_user_id)):
-    db = get_db()
     try:
-        r = db.table("goals").select("status,progress,priority").eq("user_id", user_id).execute()
-        if not r.data:
-            return {"active": 0, "completed": 0, "avg_progress": 0}
-        
-        active = sum(1 for g in r.data if g.get("status") == "active")
-        completed = sum(1 for g in r.data if g.get("status") == "completed")
-        avg_progress = sum(g.get("progress", 0) for g in r.data) / len(r.data) if r.data else 0
-        
-        return {"active": active, "completed": completed, "avg_progress": round(avg_progress, 2)}
-    except:
-        return {"active": 0, "completed": 0, "avg_progress": 0}
-
-logger.info("✅ Goals Routes v3.0 initialized")
+        result = _db().table("user_goals").select("status,progress,priority").eq("user_id", user_id).execute()
+        goals = result.data or []
+        return {
+            "active": sum(1 for goal in goals if goal.get("status") == "active"),
+            "completed": sum(1 for goal in goals if goal.get("status") == "completed"),
+            "avg_progress": round(sum(int(goal.get("progress") or 0) for goal in goals) / len(goals), 2) if goals else 0,
+        }
+    except Exception as exc:
+        logger.error("Goal stats failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "GOALS_STATS_UNAVAILABLE") from exc
