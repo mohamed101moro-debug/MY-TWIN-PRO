@@ -9,14 +9,17 @@ export interface AdMobConfig {
   iosInterstitial: string;
   iosRewarded: string;
 }
+const isDevBuild = typeof __DEV__ !== 'undefined' && __DEV__;
+const env = typeof process !== 'undefined' ? process.env : {};
+
 export const ADMOB: AdMobConfig = {
-  useTest: true,
+  useTest: isDevBuild,
   androidAppId: 'ca-app-pub-3940256099942544~3347511713',
   iosAppId: 'ca-app-pub-3940256099942544~1458002511',
-  androidInterstitial: 'ca-app-pub-0000000000000000/0000000000',
-  androidRewarded: 'ca-app-pub-0000000000000000/0000000000',
-  iosInterstitial: 'ca-app-pub-0000000000000000/0000000000',
-  iosRewarded: 'ca-app-pub-0000000000000000/0000000000',
+  androidInterstitial: env.EXPO_PUBLIC_ADMOB_ANDROID_INTERSTITIAL || '',
+  androidRewarded: env.EXPO_PUBLIC_ADMOB_ANDROID_REWARDED || '',
+  iosInterstitial: env.EXPO_PUBLIC_ADMOB_IOS_INTERSTITIAL || '',
+  iosRewarded: env.EXPO_PUBLIC_ADMOB_IOS_REWARDED || '',
 };
 export type AdUnitKind = 'rewarded' | 'interstitial' | 'banner';
 const TEST_UNITS: Record<AdUnitKind, string> = {
