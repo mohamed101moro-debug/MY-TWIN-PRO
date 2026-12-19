@@ -64,6 +64,7 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
     tier = info["tier"]
     days = info["duration_days"]
     token_hash = hashlib.sha256(body.purchase_token.encode("utf-8")).hexdigest()
+    from app.domain.billing.subscription_service import upgrade_subscription
     now = datetime.now(timezone.utc)
     expires_at = verification["expires_at"]
     subscription_id = "play_" + token_hash[:24]
@@ -339,4 +340,5 @@ async def get_costs(x_internal_key: Optional[str] = Header(None)):
 
 @router.get("/health")
 async def billing_health():
-    return {"status": "healthy", "google_play_configured": bool(os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON"))}
+    from app.domain.billing.play_verifier import is_google_play_configured
+    return {"status": "healthy", "google_play_configured": is_google_play_configured()}
