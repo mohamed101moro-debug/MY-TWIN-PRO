@@ -33,7 +33,10 @@ const getSharedPlace = (): string => { try { return require('../engine/vision/Vi
 const enrich = (text: string): string => { try { return require('../engine/sensor/SensorContextEngine').sensorContextEngine.enrichMessage(text); } catch { return text; } };
 
 const { height } = Dimensions.get('window');
-const withTimeout = <T,>(pr: Promise<T>, ms = 20000): Promise<T> => new Promise((resolve, reject) => {\n  const timer = setTimeout(() => reject(new Error('timeout')), ms);\n  pr.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });\n});
+const withTimeout = <T,>(pr: Promise<T>, ms = 20000): Promise<T> => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('timeout')), ms);
+  pr.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+});
 const clamp01 = (n: number) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0.5));
 
 const WINGS = [
@@ -243,7 +246,6 @@ export default function LivingWorld() {
 
   const showInterstitial = useCallback(() => {
     // Production ad serving stays off until real publisher/unit IDs are configured.
-    if (!__DEV__) return;
     msgCount.current += 1;
     if (msgCount.current % 6 !== 0) return;
     const unitId = getAdUnitId('interstitial');
