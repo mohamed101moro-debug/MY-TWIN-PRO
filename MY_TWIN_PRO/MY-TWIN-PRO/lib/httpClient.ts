@@ -67,6 +67,8 @@ async function fetchWithTimeout(
       throw new Error('TIMEOUT');
     }
     throw err;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
