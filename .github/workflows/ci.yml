@@ -54,7 +54,7 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools;platforms;android-35;build-tools;35.0.0
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npx expo prebuild --platform android --no-install --clean
       - name: Compile generated Android app and BillingModule
