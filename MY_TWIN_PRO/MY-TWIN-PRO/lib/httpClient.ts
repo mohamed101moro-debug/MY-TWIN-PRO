@@ -164,7 +164,10 @@ async function request(
           const errBody = await response.json();
           errMsg = errBody?.detail || errBody?.message || errBody?.error || errMsg;
         } catch {}
-        throw new Error(errMsg);
+        const requestError = new Error(errMsg) as Error & { status?: number; endpoint?: string };
+        requestError.status = response.status;
+        requestError.endpoint = endpoint;
+        throw requestError;
       }
 
       // ── استجابة ناجحة ────────────────────────────────────
