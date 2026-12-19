@@ -102,6 +102,7 @@ jobs:
           backend/tests/test_route_registry_contract.py
           backend/tests/test_tier_entitlement_contract.py
           backend/tests/test_feature_gate_dependency.py
+          backend/tests/test_tier_gate_expiry.py
       - name: Architecture gates
         shell: bash
         run: |
