@@ -143,22 +143,24 @@ export default function TwinPlusWing() {
     setLoadingAd(true);
     const reward = await adService.showAd(userId, kind, 'general');
     if (reward.success) {
-      
-      // ✅ تحديث الطاقة بعد الإعلان
-      try {
-        const { apiGet } = require('../../../lib/httpClient');
-        const energyRes = await apiGet(`/api/economy/energy/status?user_id=${userId}`);
-        if (energyRes?.energy !== undefined) {
-          setTwinEnergy(energyRes.energy);
-          setEnergyMessage('⚡ +20% طاقة من الإعلان!');
-        }
-      } catch (e) {}
-      
-      Alert.alert('⚡', rtl.isRTL
-        ? `🎫 Explorer Pass مفعّل!\n🕐 حرية كاملة لمدة ${adService.getPassDuration()} دقيقة\n⭐ +10 Soul Points\n⚡ +20% طاقة`
-        : `🎫 Explorer Pass activated!\n🕐 Full freedom for ${adService.getPassDuration()} min\n⭐ +10 Soul Points\n⚡ +20% Energy`
-      );
-      loadAll();
+      if (kind === 'energy') {
+        try {
+          const { apiGet } = require('../../../lib/httpClient');
+          const energyRes = await apiGet('/api/economy/energy/status');
+          if (energyRes?.energy !== undefined) {
+            setTwinEnergy(energyRes.energy);
+            setEnergyMessage(energyRes.recommendation || reward.livingMessage || '');
+          }
+        } catch {}
+        Alert.alert('⚡', reward.livingMessage || (rtl.isRTL
+          ? 'تم تأكيد استعادة الطاقة من الخادم.'
+          : 'Energy restoration was confirmed by the server.'));
+      } else {
+        Alert.alert('🎫', reward.livingMessage || (rtl.isRTL
+          ? `تم تفعيل Explorer Pass لمدة ${explorerPassBridge.getRemainingMinutes()} دقيقة.`
+          : `Explorer Pass activated for ${explorerPassBridge.getRemainingMinutes()} minutes.`));
+      }
+      await loadAll();
     } else {
       Alert.alert(
         rtl.isRTL ? 'المكافآت غير متاحة' : 'Rewards unavailable',
