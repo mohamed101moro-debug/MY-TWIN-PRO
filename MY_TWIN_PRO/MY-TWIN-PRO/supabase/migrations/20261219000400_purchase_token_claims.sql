@@ -29,8 +29,8 @@ create index if not exists idx_purchase_history_user_verified_expiry
 alter table public.purchase_history enable row level security;
 drop policy if exists purchase_history_select_own on public.purchase_history;
 create policy purchase_history_select_own
-    on public.purchase_history for select
-    using (auth.uid() = user_id);
+    on public.purchase_history for select to authenticated
+    using ((select auth.uid()) = user_id);
 
 revoke all on public.purchase_history from anon, authenticated;
 grant select (
