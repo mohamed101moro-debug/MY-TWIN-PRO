@@ -134,6 +134,30 @@ class TwinEyeIntegrationService {
     return apiGet('/api/consent');
   }
 
+  async getActiveConsents(): Promise<TwinEyeConsentScope[]> {
+    try {
+      const response = await this.listConsents();
+      const now = Date.now();
+      const active = (response?.consents || []).filter((item) => {
+        const expiry = typeof item.expires_at === 'string' ? Date.parse(item.expires_at) : 0;
+        return item.granted === true && Number.isFinite(expiry) && expiry > now;
+      });
+      const activity = active.find((item) => item.scope === 'activity');
+      await presenceBridge.applyActivityConsent(
+        Boolean(activity),
+        typeof activity?.expires_at === 'string' ? activity.expires_at : undefined,
+      );
+      return active.map((item) => item.scope).filter(
+        (scope): scope is TwinEyeConsentScope =>
+          ['camera', 'microphone', 'screen', 'location', 'calendar', 'activity'].includes(String(scope)),
+      );
+    } catch (error) {
+      // A failed consent lookup must never leave local activity sensors enabled.
+      await presenceBridge.applyActivityConsent(false);
+      throw error;
+    }
+  }
+
   async updateConsent(
     scope: TwinEyeConsentScope,
     granted: boolean,
@@ -151,7 +175,10 @@ class TwinEyeIntegrationService {
     });
 
     if (scope === 'activity') {
-      await presenceBridge.applyActivityConsent(granted);
+      await presenceBridge.applyActivityConsent(
+        granted,
+        typeof result?.consent?.expires_at === 'string' ? result.consent.expires_at : undefined,
+      );
     }
     return result;
   }
