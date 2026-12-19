@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
@@ -12,7 +13,7 @@ class DreamInterpretRequest(BaseModel):
 class DreamSymbolSearchRequest(BaseModel):
     query: str; lang: str = "ar"
 
-@router.post("/interpret")
+@router.post("/interpret", dependencies=[Depends(require_daily_feature("dreams"))])
 async def interpret(req: DreamInterpretRequest):
     from app.features.dreams.dream_orchestrator import dream_orchestrator
     return await dream_orchestrator.interpret(req.user_id, req.dream_text, req.lang, req.school)
@@ -92,7 +93,7 @@ class DreamLinkRequest(BaseModel):
     target_type: str  # 'memory', 'goal', 'session'
     target_id: str
 
-@router.post("/emotion")
+@router.post("/emotion", dependencies=[Depends(require_daily_feature("dreams"))])
 async def record_dream_emotion(req: DreamEmotionRequest):
     """تسجيل العاطفة المرتبطة بحلم — يتكامل مع MemoryEngine"""
     try:
@@ -110,7 +111,7 @@ async def record_dream_emotion(req: DreamEmotionRequest):
     except Exception as e:
         return {"status": "error", "error": str(e)}
 
-@router.post("/link")
+@router.post("/link", dependencies=[Depends(require_daily_feature("dreams"))])
 async def link_dream_to_memory(req: DreamLinkRequest):
     """ربط حلم بذاكرة أو هدف أو جلسة — يدعم Unified Capability Memory"""
     try:
