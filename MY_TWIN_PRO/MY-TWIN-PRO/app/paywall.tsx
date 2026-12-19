@@ -7,9 +7,8 @@ import { useRTL } from '../lib/useRTL';
 import { useRouter } from 'expo-router';
 import DigitalBeing from '../src/components/conscious/DigitalBeing';
 import ShaderBeing from '../src/components/conscious/ShaderBeing';
-import { ADMOB } from '../lib/adConfig';
-import { googleBilling } from '../lib/googleBilling';
-let RewardedAd: any = null, RewardedEventType: any = null, TestIds: any = null;
+import { purchaseSubscription, restorePurchases } from '../lib/iapService';
+import { useTwinStore } from '../store/useTwinStore';
 const DEMO_PRESENCE: any = {
   emotion: 'calm',
   energy: 0.72,
@@ -33,44 +32,41 @@ const DEMO_PRESENCE: any = {
   colorB: { r: 70, g: 139, b: 255 },
   eyeColor: { r: 232, g: 222, b: 255 },
 };
-try { const g: any = require('react-native-google-mobile-ads'); RewardedAd = g.RewardedAd; RewardedEventType = g.RewardedEventType; TestIds = g.TestIds; } catch {}
 
 export default function Paywall() {
   const { colors } = useAppTheme(); const rtl = useRTL(); const router = useRouter();
+  const userId = useTwinStore(s => s.userId) || '';
   const [ov, setOv] = useState<any>(null); const [toast, setToast] = useState('');
-  const adRef = useRef<any>(null); const adReady = useRef(false);
   const refresh = useCallback(async () => { try { setOv(await apiGet('/api/economy/overview')); } catch {} }, []);
   useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => {
-    if (!RewardedAd) return;
+  const buy = async (plan: any) => {
+    if (!userId) { setToast(rtl.isRTL ? 'سجّل الدخول أولًا' : 'Please sign in first'); return; }
+    setToast(rtl.isRTL ? 'جارٍ التحقق من الشراء...' : 'Verifying purchase...');
     try {
-      const ad = RewardedAd.createForAdRequest(ADMOB.useTest ? TestIds.REWARDED : ADMOB.androidRewarded, { requestNonPersonalizedAdsOnly: true });
-      ad.addRewardedEventListener?.(RewardedEventType.LOADED, () => { adReady.current = true; });
-      ad.addRewardedEventListener?.(RewardedEventType.EARNED_REWARD, async () => { try { await apiPost('/api/economy/ad-reward', {}); setToast('+150 ✨'); refresh(); } catch {} });
-      ad.load(); adRef.current = ad;
-    } catch {}
-  }, []);
-  const watchAd = async () => {
-    if (adRef.current && adReady.current) { try { adRef.current.show(); return; } catch {} }
-    try { await apiPost('/api/economy/ad-reward', {}); setToast('+150 ✨'); refresh(); } catch (e: any) { setToast(String(e?.message || '').slice(0, 40)); }
-  };
-  const buy = async (t: any) => {
-    try {
-      const res = await googleBilling.purchase('mytwin_' + t.tier);
-      if (res.ok && res.token) {
-        const v: any = await apiPost('/api/economy/purchase/verify', { sku: 'mytwin_' + t.tier, token: res.token, tier: t.tier });
-        setToast(v?.verified ? '💜 تم التفعيل بتحقق Google' : '✅ تم التفعيل (تحقق غير متاح)');
-      } else if (res.error === 'E_CANCELLED') { setToast('أُلغيت العملية'); }
-      else { await apiPost('/api/economy/purchase/record', { tier: t.tier, token: 'sandbox_' + Date.now(), sku: 'mytwin_' + t.tier }); setToast('✅ تفعيل ساندبوكس (اختبار)'); }
-      refresh();
-    } catch (e: any) { setToast(String(e?.message || '').slice(0, 40)); }
+      const result = await purchaseSubscription(plan.tier, userId);
+      if (result.success) {
+        setToast(rtl.isRTL ? 'تم التفعيل بعد التحقق من Google Play' : 'Activated after Google Play verification');
+        await refresh();
+      } else if (result.message === 'cancelled') {
+        setToast(rtl.isRTL ? 'أُلغيت العملية' : 'Purchase cancelled');
+      } else {
+        setToast(result.message || (rtl.isRTL ? 'تعذر التحقق من الشراء' : 'Purchase verification failed'));
+      }
+    } catch (error: any) {
+      setToast(String(error?.message || '').slice(0, 80));
+    }
   };
   const restore = async () => {
+    if (!userId) { setToast(rtl.isRTL ? 'سجّل الدخول أولًا' : 'Please sign in first'); return; }
     try {
-      const r = await googleBilling.restore();
-      if (r && r.length) { await apiPost('/api/economy/purchase/verify', { token: r[0].token, sku: r[0].sku || 'mytwin_premium', tier: 'premium' }); setToast('♻️ تمت الاستعادة'); refresh(); }
-      else setToast('لا مشتريات سابقة');
-    } catch { setToast('تعذرت الاستعادة'); }
+      const result = await restorePurchases(userId);
+      setToast(result.success
+        ? (rtl.isRTL ? `تمت استعادة ${result.count} عملية شراء` : `Restored ${result.count} purchase(s)`)
+        : (rtl.isRTL ? 'لا توجد مشتريات نشطة للاستعادة' : 'No active purchases to restore'));
+      await refresh();
+    } catch (error: any) {
+      setToast(String(error?.message || '').slice(0, 80));
+    }
   };
   const startTrial = async () => { try { await apiPost('/api/economy/trial/start', {}); setToast('🎉 3 أيام premium'); refresh(); } catch (e: any) { setToast(String(e?.message || '').slice(0, 40)); } };
   return (
@@ -113,9 +109,7 @@ export default function Paywall() {
         <TouchableOpacity onPress={restore} style={[styles.btn, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
           <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>{rtl.isRTL ? '♻️ استعادة المشتريات' : '♻️ Restore purchases'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={watchAd} style={[styles.btn, { backgroundColor: colors.card, borderColor: colors.accent, borderWidth: 1 }]}>
-          <Text style={{ color: colors.accent, fontWeight: '700' }}>{rtl.isRTL ? `📺 شاهد إعلانًا (+150) — اليوم ${ov?.ads_today ?? 0}/${ov?.ads_max ?? 5}` : `📺 Watch ad (+150) — ${ov?.ads_today ?? 0}/${ov?.ads_max ?? 5} today`}</Text>
-        </TouchableOpacity>
+
         {ov?.referral_code ? (
           <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 10 }}>
             {rtl.isRTL ? `كود الإحالة: ${ov.referral_code} — ادعُ صديقًا ولكما 500` : `Referral: ${ov.referral_code} — invite & both get 500`}
