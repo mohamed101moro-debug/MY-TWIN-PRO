@@ -2,13 +2,14 @@
 import { RewardedAdService } from './RewardedAdService';
 import { economyEngine } from './EconomyEngine';
 import { EventBus } from '../core/EventBus';
+import { explorerPassBridge } from './ExplorerPassBridge';
 
 export interface AdStatus {
   watched_today: number; remaining_today: number; max_daily_ads: number;
   energy_left: number; capability_left: number; ads_available: boolean;
   tier: string; can_watch: boolean; reward_per_ad: number;
 }
-export interface AdReward { success: boolean; livingMessage?: string; }
+export interface AdReward { success: boolean; livingMessage?: string; expiresAt?: string; }
 
 export class AdService {
   private rewardedAd: RewardedAdService;
@@ -31,8 +32,14 @@ export class AdService {
     const res = kind === 'capability'
       ? await economyEngine.claimCapabilityAd(capability)
       : await economyEngine.claimEnergyAd();
-    if (res.success) EventBus.emit('AD_REWARD_EARNED', { points: 10 });
-    return { success: res.success, livingMessage: res.livingMessage };
+    if (!res.success) return { success: false, livingMessage: res.livingMessage };
+    if (kind === 'capability') {
+      if (!res.expiresAt || !explorerPassBridge.acceptServerGrant(res.expiresAt, capability)) {
+        return { success: false, livingMessage: 'تعذر تأكيد مدة المكافأة من الخادم.' };
+      }
+    }
+    EventBus.emit('AD_REWARD_EARNED', { points: 10 });
+    return { success: true, livingMessage: res.livingMessage, expiresAt: res.expiresAt };
   }
   async canWatch(_userId?: string): Promise<boolean> { return (await this.getStatus()).can_watch; }
 }
