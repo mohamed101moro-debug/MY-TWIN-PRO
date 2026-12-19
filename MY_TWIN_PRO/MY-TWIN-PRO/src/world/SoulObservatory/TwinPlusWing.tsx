@@ -86,7 +86,7 @@ export default function TwinPlusWing() {
     // ✅ جلب طاقة الكيان من economy API
     try {
       const { apiGet } = require('../../../lib/httpClient');
-      const energyRes = await apiGet(`/api/economy/energy/status?user_id=${userId}`);
+      const energyRes = await apiGet(`/api/economy/energy/status`);
       if (energyRes?.energy !== undefined) {
         setTwinEnergy(energyRes.energy);
         setEnergyMessage(energyRes.recommendation || '');
