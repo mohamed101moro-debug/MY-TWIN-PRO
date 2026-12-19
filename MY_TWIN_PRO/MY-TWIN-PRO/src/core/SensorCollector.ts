@@ -113,7 +113,12 @@ class SensorCollector {
   async start(options: SensorStartOptions = {}): Promise<void> {
     if (typeof options.activityConsent === "boolean" && options.activityConsent !== this.activityConsent) {
       this.activityConsent = options.activityConsent;
-      if (!this.activityConsent) this.readings.steps = null;
+      if (!this.activityConsent) {
+        this.readings.accelerometer = null;
+        this.readings.gyroscope = null;
+        this.readings.steps = null;
+        this.readings.lastMotionTs = 0;
+      }
       if (this.running) this.stop();
     }
     if (this.startPromise) {
