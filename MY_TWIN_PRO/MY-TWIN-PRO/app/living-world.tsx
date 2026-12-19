@@ -153,17 +153,59 @@ export default function LivingWorld() {
   }, [userId]);
 
   useEffect(() => {
+    if (!userId) return;
     let alive = true;
     const load = async () => {
-      try { const d: any = await apiGet('/api/system/status'); if (alive) { setTele({ n: d?.engines_count ?? 0, hb: d?.last_heartbeat_sec_ago ?? null }); setOnline(true); } } catch { if (alive) setOnline(false); }
+      try {
+        const d: any = await apiGet('/api/system/status');
+        if (alive) {
+          setTele({ n: d?.engines_count ?? 0, hb: d?.last_heartbeat_sec_ago ?? null });
+          setOnline(true);
+        }
+      } catch {
+        if (alive) setOnline(false);
+      }
     };
     load();
     const iv = setInterval(load, 60000);
-    const sendSnap = async () => { try { const sn: any = devicePresenceEngine.getSensors(); await apiPost('/api/perception/snapshot', { steps: sn.stepCount, battery: sn.deviceBattery, walking: sn.userWalking, night: sn.isNightTime, audio_level: sn.audioLevel, face_detected: sn.faceDetected, weather: sn.weatherCondition, place: getSharedPlace() || undefined }); } catch {} };
-    sendSnap();
-    const snapIv = setInterval(sendSnap, 300000);
-    return () => { alive = false; clearInterval(iv); clearInterval(snapIv); };
-  }, []);
+
+    const sendSnap = async () => {
+      try {
+        const scopes = new Set(await twinEyeIntegrationService.getActiveConsents());
+        if (!alive) return;
+        const sn: any = devicePresenceEngine.getSensors();
+        const snapshot: any = {
+          battery: typeof sn.deviceBattery === 'number' ? sn.deviceBattery : undefined,
+          night: sn.isNightTime === true,
+          weather: typeof sn.weatherCondition === 'string' ? sn.weatherCondition : 'unknown',
+        };
+        if (scopes.has('activity')) {
+          snapshot.steps = sn.stepCount;
+          snapshot.walking = sn.userWalking === true;
+        }
+        if (scopes.has('microphone') && typeof sn.audioLevel === 'number') {
+          snapshot.audio_level = sn.audioLevel;
+        }
+        if (scopes.has('camera')) {
+          snapshot.face_detected = sn.faceDetected === true;
+        }
+        if (scopes.has('location')) {
+          const place = getSharedPlace();
+          if (place) snapshot.place = place;
+        }
+        await apiPost('/api/perception/snapshot', snapshot);
+      } catch {
+        // Consent lookup or snapshot failure is fail-closed; no sensitive data is retried blindly.
+      }
+    };
+    void sendSnap();
+    const snapIv = setInterval(() => { void sendSnap(); }, 300000);
+    return () => {
+      alive = false;
+      clearInterval(iv);
+      clearInterval(snapIv);
+    };
+  }, [userId]);
 
   const showInterstitial = useCallback(() => {
     msgCount.current += 1;
