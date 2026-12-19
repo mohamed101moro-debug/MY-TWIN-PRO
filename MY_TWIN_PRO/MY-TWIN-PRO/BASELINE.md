@@ -10,7 +10,7 @@
 - بوابات الاستمرارية والمعمارية الحالية تمر.
 - اختبارات تحديات My Twin تمر ضمن البوابة المركزة.
 - إعداد Railway موجود في جذر المستودع ويستخدم `backend/Dockerfile`.
-- عنوان العميل الموحد هو `https://live-game-show-production-317b.up.railway.app`.
+- عنوان العميل الموحد هو `https://my-twin-pro-production.up.railway.app`.
 
 ## ما لم يُثبت بعد
 
