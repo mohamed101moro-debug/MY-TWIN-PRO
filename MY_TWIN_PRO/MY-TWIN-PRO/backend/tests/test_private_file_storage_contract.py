@@ -43,7 +43,7 @@ def test_rejects_files_above_storage_limit():
 def test_migration_defines_private_bucket_owner_scope_and_metadata_only():
     migration = (
         Path(__file__).resolve().parents[2]
-        / "supabase/migrations/20261219000600_private_user_file_storage.sql"
+        / "supabase/migrations/20261219021821_private_user_file_storage.sql"
     ).read_text(encoding="utf-8")
     assert "'mytwin-private-files'" in migration
     assert "public = false" in migration
