@@ -330,6 +330,11 @@ async def trial_start(uid: str = Depends(get_current_user_id)):
         }).eq("id", uid).eq("trial_used", False).select("id").execute()
         if not updated.data:
             raise HTTPException(409, "TRIAL_ALREADY_USED")
+        try:
+            from app.features.economy.tier_gate import _CACHE as tier_gate_cache
+            tier_gate_cache.pop(uid, None)
+        except Exception:
+            pass
         return {"success": True, "expires_at": expires_at.isoformat()}
     except HTTPException:
         raise
