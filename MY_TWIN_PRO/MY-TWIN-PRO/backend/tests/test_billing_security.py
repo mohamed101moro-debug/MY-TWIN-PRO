@@ -73,18 +73,31 @@ async def test_expired_cache_cannot_override_effective_free_tier(monkeypatch):
 async def test_verified_purchase_token_replay_does_not_extend_subscription(monkeypatch):
     from app.domain.billing import play_verifier
     expiry = (datetime.now(timezone.utc) + timedelta(days=12)).isoformat()
+    existing_purchase = {
+        "id": "purchase-1",
+        "user_id": "user-a",
+        "tier": "plus",
+        "product_id": "mytwin_plus_monthly",
+        "expires_at": expiry,
+        "verification_status": "verified",
+    }
+    existing_profile = {
+        "id": "user-a",
+        "tier": "plus",
+        "subscription_expires": expiry,
+    }
     db = FakeDB(lambda name: FakeQuery(
-        data=[{
-            "id": "purchase-1",
-            "user_id": "user-a",
-            "tier": "plus",
-            "expires_at": expiry,
-            "verification_status": "verified",
-        }],
+        data=existing_profile if name == "profiles"
+        else [existing_purchase] if name == "purchase_history"
+        else [],
         table_name=name,
     ))
     monkeypatch.setattr(billing, "get_db", lambda: db)
-    monkeypatch.setattr(play_verifier, "verify_subscription", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        play_verifier,
+        "verify_subscription_details",
+        AsyncMock(return_value={"valid": True, "expires_at": expiry}),
+    )
     upgrade = AsyncMock(return_value=True)
     monkeypatch.setattr(subscription_service, "upgrade_subscription", upgrade)
     result = await billing.verify_purchase(
