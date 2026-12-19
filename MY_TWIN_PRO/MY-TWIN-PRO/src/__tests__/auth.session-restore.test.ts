@@ -19,20 +19,20 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
-const reset = jest.fn();
-const setTier = jest.fn();
-const resetDaily = jest.fn();
-const clearHistory = jest.fn();
-const resetRelationship = jest.fn();
-const resetAwareness = jest.fn();
+const mockReset = jest.fn();
+const mockSetTier = jest.fn();
+const mockResetDaily = jest.fn();
+const mockClearHistory = jest.fn();
+const mockResetRelationship = jest.fn();
+const mockResetAwareness = jest.fn();
 
 jest.mock('../../store/useTwinStore', () => ({
-  useTwinCoreStore: { getState: () => ({ userId: 'user-a', reset, setAuth: jest.fn(), setTier }) },
-  useCreditsStore: { getState: () => ({ setTier, resetDaily }) },
-  useCapabilityStore: { getState: () => ({ reset }) },
-  useConversationStore: { getState: () => ({ clearHistory }) },
-  useRelationshipStore: { getState: () => ({ reset: resetRelationship }) },
-  useAwarenessStore: { getState: () => ({ reset: resetAwareness }) },
+  useTwinCoreStore: { getState: () => ({ userId: 'user-a', mockReset, setAuth: jest.fn(), mockSetTier }) },
+  useCreditsStore: { getState: () => ({ mockSetTier, mockResetDaily }) },
+  useCapabilityStore: { getState: () => ({ mockReset }) },
+  useConversationStore: { getState: () => ({ mockClearHistory }) },
+  useRelationshipStore: { getState: () => ({ mockReset: mockResetRelationship }) },
+  useAwarenessStore: { getState: () => ({ mockReset: mockResetAwareness }) },
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -59,9 +59,9 @@ describe('session restoration under transient infrastructure failures', () => {
       });
       expect(removeToken).not.toHaveBeenCalled();
       expect(AsyncStorage.multiRemove).not.toHaveBeenCalled();
-      expect(reset).not.toHaveBeenCalled();
-      expect(resetRelationship).not.toHaveBeenCalled();
-      expect(resetAwareness).not.toHaveBeenCalled();
+      expect(mockReset).not.toHaveBeenCalled();
+      expect(mockResetRelationship).not.toHaveBeenCalled();
+      expect(mockResetAwareness).not.toHaveBeenCalled();
     },
   );
 });
