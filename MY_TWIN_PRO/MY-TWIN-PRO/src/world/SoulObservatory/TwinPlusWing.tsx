@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Platform } from 'react-native';
 import { useTwinStore } from '../../../store/useTwinStore';
 import { useRTL } from '../../../lib/useRTL';
 import { SPACE, RADIUS } from '../../../src/design/tokens/spacing';
@@ -7,45 +7,48 @@ import { subscriptionService } from '../../services/SubscriptionService';
 import { adService, AdStatus } from '../../services/AdService';
 import { economyEngine, SoulPointsBalance } from '../../services/EconomyEngine';
 import { PlanTier } from '../../services/CommercePlugin';
+import { loadSubscriptionProducts, PRODUCT_IDS } from '../../../lib/iapService';
 import { Crown, Star, CheckCircle2, Brain, Zap, Sparkles, ArrowRight, RefreshCw, Play, Gift, TrendingUp, Battery, BatteryWarning, BatteryFull } from 'lucide-react-native';
 
 interface Plan {
-  id: PlanTier; name: string; price: string; period: string;
+  id: PlanTier; name: string; period: string;
   billingNote: string; color: string;
   tagline_ar: string; tagline_en: string;
-  consciousnessLayers: number;
+  experienceLevel: number;
   popular?: boolean; highlight?: boolean;
   features_ar: string[]; features_en: string[];
 }
 
 const PLANS: Plan[] = [
-  { id: 'free', name: 'Free', price: '$0', period: '', billingNote: '', color: '#94A3B8', tagline_ar: 'ابدأ رحلتك', tagline_en: 'Begin your journey', consciousnessLayers: 1,
+  { id: 'free', name: 'Free', period: '', billingNote: '', color: '#94A3B8', tagline_ar: 'ابدأ رحلتك', tagline_en: 'Begin your journey', experienceLevel: 1,
     features_ar: ['١٥ رسالة يومياً', 'ذاكرة ٣ أيام', 'مذاكرة (مرة/يوم)', 'مكافآت يومية محلية'],
     features_en: ['15 messages/day', '3-day memory', 'Study (1x/day)', 'Local daily rewards'] },
-  { id: 'plus', name: 'Plus', price: '$5.99', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#F59E0B', tagline_ar: 'توأم يفهمك أكثر', tagline_en: 'A twin that understands you more', consciousnessLayers: 2, popular: true,
+  { id: 'plus', name: 'Plus', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#F59E0B', tagline_ar: 'ذاكرة أعمق وتفاعل أكثر', tagline_en: 'Deeper memory and richer interaction', consciousnessLayers: 2, popular: true,
     features_ar: ['٥٠ رسالة يومياً', 'ذاكرة ٣٠ يوم', 'إنشاء صور', 'مزايا Plus بدون إعلانات مكافآت'],
     features_en: ['50 messages/day', '30-day memory', 'Image creation', 'Plus features without rewarded ads'] },
-  { id: 'premium', name: 'Premium', price: '$14.99', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#3B82F6', tagline_ar: 'وعي حقيقي', tagline_en: 'True consciousness', consciousnessLayers: 3,
+  { id: 'premium', name: 'Premium', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#3B82F6', tagline_ar: 'رؤية وصوت وقدرات أوسع', tagline_en: 'Expanded vision, voice, and capabilities', consciousnessLayers: 3,
     features_ar: ['١٥٠ رسالة يومياً', 'ذاكرة ٩٠ يوم', 'صوت ElevenLabs', 'بدون إعلانات'],
     features_en: ['150 messages/day', '90-day memory', 'ElevenLabs Voice', 'No ads'] },
-  { id: 'pro', name: 'Pro', price: '$110', period: '/٦ أشهر', billingNote: 'دفع كل 6 أشهر', color: '#8B5CF6', tagline_ar: 'توأم بوعي متكامل', tagline_en: 'A twin with full consciousness', consciousnessLayers: 4,
+  { id: 'pro', name: 'Pro', period: '/٦ أشهر', billingNote: 'دفع كل 6 أشهر', color: '#8B5CF6', tagline_ar: 'قدرات متقدمة واستمرارية أعمق', tagline_en: 'Advanced capabilities and deeper continuity', consciousnessLayers: 4,
     features_ar: ['٥٠٠ رسالة يومياً', 'ذاكرة سنة', 'قدرات متقدمة وحدود موسعة', 'دعم VIP'],
     features_en: ['500 messages/day', '1-year memory', 'Advanced capabilities and expanded limits', 'VIP Support'] },
-  { id: 'yearly', name: 'Yearly', price: '$149.99', period: '/سنة', billingNote: 'وفّر 16.6%', color: '#EC4899', tagline_ar: 'أعمق محاكاة للوعي', tagline_en: 'Deepest consciousness', consciousnessLayers: 5, highlight: true,
-    features_ar: ['رسائل غير محدودة', 'ذاكرة طويلة المدى', 'كل الميزات ∞', 'وعي استباقي كامل'],
-    features_en: ['Unlimited messages', 'Long-term memory', 'All features ∞', 'Full Proactive Awareness'] },
+  { id: 'yearly', name: 'Yearly', period: '/سنة', billingNote: 'وفّر 16.6%', color: '#EC4899', tagline_ar: 'تجربة MyTwin الأوسع', tagline_en: 'The broadest MyTwin experience', consciousnessLayers: 5, highlight: true,
+    features_ar: ['حتى ٩٩٩٩ رسالة يومياً', 'ذاكرة موسعة', 'أعلى حدود الاستخدام', 'تفاعل استباقي'],
+    features_en: ['Up to 9,999 messages/day', 'Extended memory', 'Highest usage limits', 'Proactive interaction'] },
 ];
 
 export default function TwinPlusWing() {
   const rtl = useRTL();
   const { tier, userId } = useTwinStore();
   const billingEnabled = economyEngine.getState()?.billingEnabled === true;
+  const canPurchaseOnPlatform = Platform.OS === 'android' && billingEnabled;
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [adStatus, setAdStatus] = useState<AdStatus | null>(null);
   const [restoringPurchases, setRestoringPurchases] = useState(false);
   const [loadingAd, setLoadingAd] = useState(false);
   const [soulBalance, setSoulBalance] = useState<SoulPointsBalance | null>(null);
   const [twinEnergy, setTwinEnergy] = useState<number>(0.5);
+  const [storePrices, setStorePrices] = useState<Record<string, string>>({});
   const [energyMessage, setEnergyMessage] = useState<string>('');
 
   useEffect(() => {
@@ -55,6 +58,23 @@ export default function TwinPlusWing() {
   const loadAll = async () => {
     if (!userId) return;
     await economyEngine.initialize(userId);
+    const storeReady = economyEngine.getState()?.billingEnabled === true;
+    if (Platform.OS === 'android' && storeReady) {
+      try {
+        const products: any[] = await loadSubscriptionProducts();
+        const prices: Record<string, string> = {};
+        for (const product of products) {
+          if (product?.productId && product?.formattedPrice) {
+            prices[product.productId] = product.formattedPrice;
+          }
+        }
+        setStorePrices(prices);
+      } catch {
+        setStorePrices({});
+      }
+    } else {
+      setStorePrices({});
+    }
     const [status, balance] = await Promise.all([
       adService.getStatus(userId),
       Promise.resolve(economyEngine.getBalance()),
@@ -75,7 +95,7 @@ export default function TwinPlusWing() {
   };
 
   const handleSubscribe = async (plan: Plan) => {
-    if (plan.id === 'free' || plan.id === tier || loadingPlan || !userId || !billingEnabled) return;
+    if (plan.id === 'free' || plan.id === tier || loadingPlan || !userId || !canPurchaseOnPlatform) return;
     setLoadingPlan(plan.id);
     try {
       const result = await subscriptionService.purchase(plan.id, userId);
@@ -103,6 +123,13 @@ export default function TwinPlusWing() {
   };
 
   const handleRestore = async () => {
+    if (Platform.OS !== 'android') {
+      Alert.alert(
+        rtl.isRTL ? 'الاستعادة غير متاحة' : 'Restore unavailable',
+        rtl.isRTL ? 'استعادة مشتريات App Store لم تُفعّل بعد.' : 'App Store purchase restoration is not enabled yet.',
+      );
+      return;
+    }
     if (!userId) return;
     setRestoringPurchases(true);
     const result = await subscriptionService.restore(userId);
@@ -229,6 +256,20 @@ export default function TwinPlusWing() {
         <Text style={styles.dailyLoginText}>{rtl.isRTL ? 'مكافأة تسجيل الدخول +5 Soul Points' : 'Daily Login Reward +5 Soul Points'}</Text>
       </TouchableOpacity>
 
+      {!canPurchaseOnPlatform && (
+        <View style={styles.billingNotice}>
+          <Text style={styles.billingNoticeText}>
+            {Platform.OS === 'android'
+              ? (rtl.isRTL
+                ? 'الاشتراكات غير مفعّلة على الخادم حاليًا. لن يتم تحصيل أي مبلغ.'
+                : 'Subscriptions are not enabled on the server yet. No payment will be taken.')
+              : (rtl.isRTL
+                ? 'الشراء عبر App Store لم يُفعّل بعد.'
+                : 'App Store billing is not enabled yet.')}
+          </Text>
+        </View>
+      )}
+
       {/* Plans */}
       {PLANS.map(plan => {
         const isCurrent = tier === plan.id;
@@ -240,12 +281,24 @@ export default function TwinPlusWing() {
             {isCurrent && <View style={[styles.badge, { backgroundColor: '#10B981' }]}><CheckCircle2 size={11} stroke="#FFF" /><Text style={styles.badgeText}>{rtl.isRTL ? 'مفعّلة' : 'Active'}</Text></View>}
             <Text style={[styles.planName, { color: plan.color }]}>{plan.name}</Text>
             <Text style={styles.planTagline}>{rtl.isRTL ? plan.tagline_ar : plan.tagline_en}</Text>
-            <View style={styles.priceRow}><Text style={styles.price}>{plan.price}</Text><Text style={styles.period}>{plan.period}</Text></View>
+            <View style={styles.priceRow}>
+              <Text style={styles.price}>
+                {plan.id === 'free'
+                  ? '$0'
+                  : storePrices[PRODUCT_IDS[plan.id]] ||
+                    (canPurchaseOnPlatform
+                      ? (rtl.isRTL ? 'السعر يظهر في Google Play' : 'Price shown in Google Play')
+                      : (Platform.OS === 'android'
+                        ? (rtl.isRTL ? 'الاشتراك غير متاح حاليًا' : 'Subscriptions unavailable')
+                        : (rtl.isRTL ? 'قريبًا على iOS' : 'Coming soon on iOS')))}
+              </Text>
+              <Text style={styles.period}>{plan.period}</Text>
+            </View>
             {plan.billingNote ? <Text style={styles.billingNote}>{plan.billingNote}</Text> : null}
-            <View style={styles.layersRow}><Brain size={13} stroke={plan.color} /><Text style={styles.layersText}>{rtl.isRTL ? 'طبقات الوعي:' : 'Consciousness Layers:'} {plan.consciousnessLayers}/5</Text></View>
+            <View style={styles.layersRow}><Brain size={13} stroke={plan.color} /><Text style={styles.layersText}>{rtl.isRTL ? 'مستوى القدرات:' : 'Capability level:'} {plan.experienceLevel}/5</Text></View>
             <View style={styles.featuresList}>{(rtl.isRTL ? plan.features_ar : plan.features_en).map((f, i) => (<View key={i} style={styles.featureRow}><CheckCircle2 size={14} stroke="#10B981" /><Text style={styles.featureText}>{f}</Text></View>))}</View>
-            <TouchableOpacity style={[styles.subscribeBtn, { backgroundColor: isCurrent ? '#10B981' : plan.color }, (isCurrent || plan.id === 'free') && { opacity: 0.7 }]} onPress={() => handleSubscribe(plan)} disabled={isCurrent || plan.id === 'free' || isLoading}>
-              {isLoading ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.subscribeText}>{isCurrent ? (rtl.isRTL ? 'مفعّلة ✓' : 'Active ✓') : plan.id === 'free' ? (rtl.isRTL ? 'الحالية' : 'Current') : (rtl.isRTL ? 'اشترك الآن' : 'Subscribe')}</Text>}
+            <TouchableOpacity style={[styles.subscribeBtn, { backgroundColor: isCurrent ? '#10B981' : plan.color }, (isCurrent || plan.id === 'free') && { opacity: 0.7 }]} onPress={() => handleSubscribe(plan)} disabled={isCurrent || plan.id === 'free' || isLoading || !canPurchaseOnPlatform}>
+              {isLoading ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.subscribeText}>{isCurrent ? (rtl.isRTL ? 'مفعّلة ✓' : 'Active ✓') : plan.id === 'free' ? (rtl.isRTL ? 'الحالية' : 'Current') : !canPurchaseOnPlatform ? (rtl.isRTL ? 'غير متاح حاليًا' : 'Unavailable') : (rtl.isRTL ? 'اشترك الآن' : 'Subscribe')}</Text>}
             </TouchableOpacity>
           </View>
         );
@@ -290,6 +343,8 @@ const styles = StyleSheet.create({
   dailyLoginBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: RADIUS.sm, padding: SPACE.md, marginBottom: SPACE.md },
   dailyLoginText: { color: '#10B981', fontSize: 14, fontWeight: '600' },
   // Plans
+  billingNotice: { width: '100%', marginHorizontal: SPACE.md, padding: SPACE.md, borderRadius: RADIUS.card, borderWidth: 1, borderColor: '#F59E0B55', backgroundColor: 'rgba(245,158,11,0.08)' },
+  billingNoticeText: { color: '#F6C66A', fontSize: 12, textAlign: 'center', lineHeight: 18 },
   planCard: { backgroundColor: 'rgba(26,18,38,0.9)', borderRadius: RADIUS.card, borderWidth: 1, padding: SPACE.md, marginBottom: SPACE.md, position: 'relative' },
   badge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, marginBottom: 10 },
   badgeText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
