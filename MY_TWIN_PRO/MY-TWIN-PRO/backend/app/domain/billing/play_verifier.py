@@ -1,11 +1,20 @@
-"""Google Play server-side verification. Fail-closed by design."""
-import os, json, time, asyncio, logging
+"""Google Play Developer API verification. Fail closed and return the store expiry."""
+import os
+import json
+import time
+import asyncio
+import logging
+from datetime import datetime, timezone
+from typing import Optional, Dict, Any
+
 logger = logging.getLogger("play_verifier")
 _client = None
 
+
 def _get_client():
     global _client
-    if _client is not None: return _client
+    if _client is not None:
+        return _client
     raw = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "")
     if not raw:
         logger.error("GOOGLE_SERVICE_ACCOUNT_JSON not set")
@@ -14,24 +23,49 @@ def _get_client():
         from google.oauth2 import service_account
         from googleapiclient.discovery import build
         info = json.loads(raw)
+        if not info.get("client_email") or not info.get("private_key"):
+            raise ValueError("service account JSON missing required fields")
         creds = service_account.Credentials.from_service_account_info(
-            info, scopes=["https://www.googleapis.com/auth/androidpublisher"])
-        _client = build("androidpublisher", "v3", credentials=creds)
+            info,
+            scopes=["https://www.googleapis.com/auth/androidpublisher"],
+        )
+        _client = build("androidpublisher", "v3", credentials=creds, cache_discovery=False)
         return _client
-    except Exception as e:
-        logger.error(f"play client init failed: {e}")
+    except Exception as exc:
+        logger.error("Play client initialization failed (%s)", type(exc).__name__)
         return None
 
-async def verify_subscription(product_id: str, purchase_token: str) -> bool:
+
+async def verify_subscription_details(product_id: str, purchase_token: str) -> Optional[Dict[str, Any]]:
     package = os.getenv("ANDROID_PACKAGE_NAME", "com.soulsync.mytwin")
     client = _get_client()
-    if not client: return False
+    if not client:
+        return None
     try:
-        resp = await asyncio.to_thread(
+        response = await asyncio.to_thread(
             client.purchases().subscriptions()
             .get(packageName=package, subscriptionId=product_id, token=purchase_token)
-            .execute)
-        return int(resp.get("expiryTimeMillis", 0)) > int(time.time() * 1000)
-    except Exception as e:
-        logger.warning(f"verify failed: {e}")
-        return False
+            .execute
+        )
+        expiry_ms = int(response.get("expiryTimeMillis", 0) or 0)
+        now_ms = int(time.time() * 1000)
+        payment_state = response.get("paymentState")
+        if expiry_ms <= now_ms or payment_state == 0:
+            return None
+        expires_at = datetime.fromtimestamp(expiry_ms / 1000, tz=timezone.utc).isoformat()
+        return {
+            "valid": True,
+            "expires_at": expires_at,
+            "expiry_time_ms": expiry_ms,
+            "order_id": response.get("orderId"),
+            "auto_renewing": bool(response.get("autoRenewing", False)),
+            "acknowledgement_state": response.get("acknowledgementState"),
+            "payment_state": payment_state,
+        }
+    except Exception as exc:
+        logger.warning("Play subscription verification failed (%s)", type(exc).__name__)
+        return None
+
+
+async def verify_subscription(product_id: str, purchase_token: str) -> bool:
+    return await verify_subscription_details(product_id, purchase_token) is not None
