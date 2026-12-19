@@ -31,7 +31,10 @@ export class ExplorerPassBridge {
     this.timer = setTimeout(() => this.deactivatePass(), Math.max(0, exp - Date.now()));
   }
   deactivatePass(): void {
-    this.passActive = false; this.passExpiry = 0;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.passActive = false;
+    this.passExpiry = 0;
     EventBus.emit('EXPLORER_PASS_EXPIRED', { capability: this.capability });
   }
   isPassActive(capability?: string): boolean {
