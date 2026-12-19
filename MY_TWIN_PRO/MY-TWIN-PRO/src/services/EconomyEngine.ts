@@ -36,7 +36,7 @@ export class EconomyEngine {
         livingMessage: res?.energy?.living_message ?? '',
         tier: res?.subscription?.tier ?? 'free',
         messagesRemaining: res?.subscription?.messages_remaining ?? 0,
-        adsAvailable: !!res?.ads,
+        adsAvailable: res?.ads_enabled === true && !!res?.ads,
         energyAdsLeft: res?.ads?.energy_left ?? 0,
         capabilityAdsLeft: res?.ads?.capability_left ?? 0,
         restOptions: res?.rest_options ?? [],
@@ -46,11 +46,6 @@ export class EconomyEngine {
     } catch { return this.state; }
   }
   getState(): EconomyState | null { return this.state; }
-  async takeRest(): Promise<{ success: boolean; livingMessage: string }> {
-    const res = await apiPost('/api/economy/rest', {});
-    await this.refresh();
-    return { success: !!res?.success, livingMessage: res?.living_message ?? '' };
-  }
   async claimEnergyAd(): Promise<{ success: boolean; livingMessage: string }> {
     const res = await apiPost('/api/economy/ad-reward', { ad_type: 'energy' });
     await this.refresh();
