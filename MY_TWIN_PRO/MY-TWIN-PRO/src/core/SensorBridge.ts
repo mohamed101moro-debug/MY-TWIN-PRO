@@ -1,5 +1,5 @@
 import { devicePresenceEngine } from '../../engine/device/DevicePresenceEngine';
-import { SensorReadings, sensorCollector } from './SensorCollector';
+import { SensorReadings, SensorStartOptions, sensorCollector } from './SensorCollector';
 
 /**
  * Compatibility bridge between the shared sensor collector and MyTwin's
@@ -16,13 +16,17 @@ export class SensorBridge {
   private startPromise: Promise<void> | null = null;
   private unsubscribe: (() => void) | null = null;
 
-  async start(): Promise<void> {
+  async start(options: SensorStartOptions = {}): Promise<void> {
     if (this.startPromise) {
       await this.startPromise;
-      if (!this.active) return this.start();
+      if (!this.active) return this.start(options);
+      await sensorCollector.start(options);
       return;
     }
-    if (this.active) return;
+    if (this.active) {
+      await sensorCollector.start(options);
+      return;
+    }
 
     const generation = ++this.generation;
     this.active = true;
@@ -30,7 +34,7 @@ export class SensorBridge {
       if (this.active && this.generation === generation) this.applyReadings(readings);
     });
 
-    const pending = sensorCollector.start().catch((error) => {
+    const pending = sensorCollector.start(options).catch((error) => {
       if (this.generation === generation) {
         this.active = false;
         this.unsubscribe?.();
