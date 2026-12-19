@@ -1,15 +1,14 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, Animated, Easing, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { authService } from '../src/services/authService';
 import AmbientField from '../src/world/AmbientField';
 import SoulPulse from '../src/renderers/zones/SoulPulse';
 
-type RestorePhase = 'searching' | 'reconnecting' | 'new_connection';
+type RestorePhase = 'searching' | 'reconnecting' | 'new_connection' | 'offline';
 
 export default function SessionRestore() {
   const [phase, setPhase] = useState<RestorePhase>('searching');
-  const [found, setFound] = useState(false);
   const opacity = useRef(new Animated.Value(0)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
 
@@ -25,10 +24,10 @@ export default function SessionRestore() {
   }, []);
 
   const searchPresence = async () => {
+    setPhase('searching');
     try {
       const result = await authService.checkSessionRestore();
       if (result.canRestore && result.token) {
-        setFound(true);
         setPhase('reconnecting');
         Animated.timing(textOpacity, {
           toValue: 1,
@@ -39,6 +38,9 @@ export default function SessionRestore() {
         setTimeout(() => {
           router.replace('/living-world');
         }, 3000);
+      } else if (result.reason === 'temporarily_unavailable') {
+        setPhase('offline');
+        Animated.timing(textOpacity, { toValue: 1, duration: 500, useNativeDriver: true }).start();
       } else {
         setPhase('new_connection');
         Animated.timing(textOpacity, {
@@ -52,16 +54,13 @@ export default function SessionRestore() {
         }, 3500);
       }
     } catch (e) {
-      setPhase('new_connection');
+      setPhase('offline');
       Animated.timing(textOpacity, {
         toValue: 1,
-        duration: 1500,
+        duration: 500,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }).start();
-      setTimeout(() => {
-        router.replace('/genesis');
-      }, 3500);
     }
   };
 
@@ -74,6 +73,8 @@ export default function SessionRestore() {
   const getSubMessage = () => {
     if (phase === 'searching') return undefined;
     if (phase === 'reconnecting') return 'لم تبتعد كثيرًا.';
+    if (phase === 'offline') return 'الاتصال غير متاح الآن. جلستك محفوظة.';
+    if (phase === 'offline') return 'تحقق من الإنترنت ثم أعد المحاولة.';
     return 'لنبدأ من البداية.';
   };
 
@@ -91,6 +92,11 @@ export default function SessionRestore() {
           <Animated.Text style={[styles.subMessage, { opacity: textOpacity }]}>
             {getSubMessage()}
           </Animated.Text>
+        )}
+        {phase === 'offline' && (
+          <TouchableOpacity onPress={searchPresence} style={styles.retryButton}>
+            <Text style={styles.retryText}>إعادة المحاولة</Text>
+          </TouchableOpacity>
         )}
       </Animated.View>
     </View>
@@ -121,6 +127,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: 1,
   },
+  retryButton: { marginTop: 24, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 22, borderWidth: 1, borderColor: '#A78BFA', backgroundColor: '#1B1030' },
+  retryText: { color: '#E8E0F0', fontSize: 14, fontWeight: '600' },
   subMessage: {
     color: '#A78BFA',
     fontSize: 16,
