@@ -18,6 +18,10 @@ export class SensorBridge {
   private unsubscribe: (() => void) | null = null;
 
   async start(options: SensorStartOptions = {}): Promise<void> {
+    if (options.activityConsent === false) {
+      // Revocation clears the in-memory projection as well as stopping the native subscription.
+      devicePresenceEngine.updateStepCount(0);
+    }
     if (this.startPromise) {
       await this.startPromise;
       if (!this.active) return this.start(options);
