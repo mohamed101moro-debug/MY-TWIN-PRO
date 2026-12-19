@@ -1,5 +1,6 @@
 import { apiGet, apiPost, apiPostWithHeaders } from '../../lib/httpClient';
 import { presenceBridge } from '../core/PresenceBridge';
+import { EventBus } from '../core/EventBus';
 
 export type TwinEyeConsentScope =
   | 'camera'
@@ -179,6 +180,9 @@ class TwinEyeIntegrationService {
         granted,
         typeof result?.consent?.expires_at === 'string' ? result.consent.expires_at : undefined,
       );
+    }
+    if (scope === 'microphone' && !granted) {
+      EventBus.emit('MICROPHONE_CONSENT_REVOKED', {});
     }
     return result;
   }
