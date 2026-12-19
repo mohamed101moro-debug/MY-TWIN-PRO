@@ -33,6 +33,33 @@ jobs:
       - run: npx tsc --noEmit --pretty false
       - run: npm test -- --runInBand --passWithNoTests
 
+
+  android-native:
+    name: Android native module compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: MY_TWIN_PRO/MY-TWIN-PRO
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: MY_TWIN_PRO/MY-TWIN-PRO/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - run: npx expo prebuild --platform android --no-install --clean
+      - name: Compile generated Android app and BillingModule
+        env:
+          GRADLE_OPTS: -Xmx4g -Dorg.gradle.daemon=false
+        run: cd android && ./gradlew :app:compileDebugKotlin --no-daemon
+
   backend:
     name: Backend compile, tests, and architecture gates
     runs-on: ubuntu-latest
