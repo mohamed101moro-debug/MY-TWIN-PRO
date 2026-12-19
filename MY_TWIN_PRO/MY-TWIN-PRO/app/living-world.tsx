@@ -7,6 +7,7 @@ import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { apiPost, apiGet } from '../lib/httpClient';
+import { API_WS_URL } from '../lib/apiConfig';
 import { ADMOB } from '../lib/adConfig';
 import { useTwinBrain } from '../src/hooks/useTwinBrain';
 import { track } from '../lib/analytics';
@@ -143,7 +144,7 @@ export default function LivingWorld() {
     if (!userId) return;
     let ws: WebSocket | null = null; let alive = true; let retry: any = null;
     const connect = () => { try {
-      ws = new WebSocket('wss://live-game-show-production-317b.up.railway.app/ws/live?user_id=' + userId);
+      ws = new WebSocket(`${API_WS_URL}/ws/live?user_id=${encodeURIComponent(userId)}`);
       ws.onmessage = (e) => { try { const d = JSON.parse(String(e.data)); if (d?.type === 'presence' && typeof d.energy === 'number') stateBus.patch({ energy: clamp01(d.energy) }); } catch {} };
       ws.onclose = () => { if (alive) retry = setTimeout(connect, 15000); };
       ws.onerror = () => { try { ws?.close(); } catch {} };
