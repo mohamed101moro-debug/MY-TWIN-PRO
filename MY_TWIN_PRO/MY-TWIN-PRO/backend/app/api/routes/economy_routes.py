@@ -29,13 +29,13 @@ PRICING = [
             "إعلانات داخل المحادثة",
             "Energy محدود",
             "صوت عصبي مجاني (Edge TTS)",
-            "ذاكرة أساسية (7 أيام)",
+            "ذاكرة أساسية (3 أيام)",
             "Inner Life أساسي",
             "Soul Observatory محدود"
         ],
         "gating": {
             "messages_per_day": 15,
-            "memory_days": 7,
+            "memory_days": 3,
             "voice_provider": "edge-tts",
             "vision_enabled": False,
             "dreams_enabled": False,
@@ -78,7 +78,7 @@ PRICING = [
         "period": "month",
         "philosophy": "أفهمك",
         "features": [
-            "رسائل غير محدودة",
+            "150 رسالة يومياً",
             "طاقة عالية",
             "صوت ElevenLabs عربي",
             "نسخ صوتي مصقول (STT polishing)",
@@ -103,7 +103,7 @@ PRICING = [
     },
     {
         "tier": "pro",
-        "price": 89.99,
+        "price": 110,
         "period": "6months",
         "philosophy": "أعيش معك",
         "features": [
@@ -116,7 +116,7 @@ PRICING = [
             "إدراك حسي متقدم",
             "Inner Life عميق جدًا",
             "ميزات تجريبية مستقبلية",
-            "أقل قيود استخدام"
+            "500 رسالة يومياً"
         ],
         "gating": {
             "messages_per_day": 9999,
@@ -132,7 +132,7 @@ PRICING = [
     },
     {
         "tier": "yearly",
-        "price": 149.99,
+        "price": 199,
         "period": "year",
         "philosophy": "Best Value",
         "equivalent_monthly": 12.50,
