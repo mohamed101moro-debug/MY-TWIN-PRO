@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
+import * as FileSystem from 'expo-file-system/legacy';
 import { apiPost, apiGet } from '../lib/httpClient';
 import { API_WS_URL } from '../lib/apiConfig';
 import { fileStorageService } from '../src/services/FileStorageService';
@@ -24,7 +25,7 @@ import { useVoicePresence } from '../src/hooks/useVoicePresence';
 import { twinEyeIntegrationService } from '../src/services/TwinEyeIntegrationService';
 import ConsciousBeing from '../src/components/conscious/ConsciousBeing';
 import SoulObservatory from '../src/world/SoulObservatory/SoulObservatory';
-import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, Paperclip, Download } from 'lucide-react-native';
+import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, FileText, Download } from 'lucide-react-native';
 
 let _voiceEngine: any = null;
 const getVoice = () => { if (!_voiceEngine) { try { _voiceEngine = require('../engine/voice/VoiceEngine').voiceEngine; } catch {} } return _voiceEngine; };
@@ -46,7 +47,7 @@ const WINGS = [
   { key: 'intuition', label: 'الحدس', Icon: Sparkles },
   { key: 'goals', label: 'الأهداف', Icon: Target },
   { key: 'dreams', label: 'الأحلام', Icon: Moon },
-  { key: 'files', label: 'ملفاتي', Icon: Paperclip },
+  { key: 'files', label: 'ملفاتي', Icon: FileText },
 ];
 
 const emotionHaptic = async (em: string) => {
