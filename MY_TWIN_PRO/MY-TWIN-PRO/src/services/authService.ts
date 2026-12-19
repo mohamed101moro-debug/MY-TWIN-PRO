@@ -27,7 +27,8 @@ function resetAccountState(): void {
 
 async function hydrateAccountState(userId: string): Promise<void> {
   const core = useTwinCoreStore.getState();
-  if (core.userId !== userId) resetAccountState();
+  const accountChanged = core.userId !== userId;
+  if (accountChanged) resetAccountState();
   useTwinCoreStore.getState().setAuth(userId);
   try {
     const status = await apiGet('/api/billing/status');
@@ -35,8 +36,10 @@ async function hydrateAccountState(userId: string): Promise<void> {
     useTwinCoreStore.getState().setTier(tier as any);
     useCreditsStore.getState().setTier(tier as any);
   } catch {
-    useTwinCoreStore.getState().setTier('free');
-    useCreditsStore.getState().setTier('free');
+    if (accountChanged) {
+      useTwinCoreStore.getState().setTier('free');
+      useCreditsStore.getState().setTier('free');
+    }
   }
 }
 
