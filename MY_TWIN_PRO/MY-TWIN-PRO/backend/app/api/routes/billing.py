@@ -52,8 +52,9 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
     if not info:
         raise HTTPException(400, "INVALID_PRODUCT")
 
-    from app.domain.billing.play_verifier import verify_subscription
-    if not await verify_subscription(body.product_id, body.purchase_token):
+    from app.domain.billing.play_verifier import verify_subscription_details
+    verification = await verify_subscription_details(body.product_id, body.purchase_token)
+    if not verification:
         raise HTTPException(402, "PURCHASE_NOT_VERIFIED")
 
     db = get_db()
@@ -64,31 +65,66 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
     days = info["duration_days"]
     token_hash = hashlib.sha256(body.purchase_token.encode("utf-8")).hexdigest()
     now = datetime.now(timezone.utc)
-    expires_at = (now + timedelta(days=days)).isoformat()
+    expires_at = verification["expires_at"]
+    subscription_id = "play_" + token_hash[:24]
 
     try:
         existing_history = _first(
             db.table("purchase_history").select(
-                "id,user_id,tier,expires_at,verification_status"
+                "id,user_id,tier,product_id,expires_at,verification_status"
             ).eq("token_hash", token_hash).limit(1).execute()
         )
     except Exception as exc:
         logger.warning("Purchase history lookup failed (%s)", type(exc).__name__)
         raise HTTPException(503, "PURCHASE_STORE_UNAVAILABLE") from exc
 
-    if existing_history:
-        if existing_history.get("user_id") != user_id:
-            raise HTTPException(409, "TOKEN_ALREADY_USED")
-        status = existing_history.get("verification_status", "verified")
-        if status == "verified":
-            return {
-                "success": True,
-                "already_processed": True,
-                "tier": existing_history.get("tier", tier),
-                "expires_at": existing_history.get("expires_at"),
-            }
-        if status == "processing":
-            raise HTTPException(409, "PURCHASE_PROCESSING")
+    if existing_history and existing_history.get("user_id") != user_id:
+        raise HTTPException(409, "TOKEN_ALREADY_USED")
+
+    # A verified token may renew with a later store expiry. Sync that exact
+    # expiry instead of extending a locally guessed duration on every restore.
+    if existing_history and existing_history.get("verification_status") == "verified":
+        old_expiry = existing_history.get("expires_at")
+        profile = _first(
+            db.table("profiles").select("tier,subscription_expires")
+            .eq("id", user_id).limit(1).execute()
+        ) or {}
+        profile_expiry = profile.get("subscription_expires")
+        try:
+            old_dt = datetime.fromisoformat(str(old_expiry).replace("Z", "+00:00")) if old_expiry else None
+            new_dt = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+            profile_dt = datetime.fromisoformat(str(profile_expiry).replace("Z", "+00:00")) if profile_expiry else None
+        except ValueError:
+            old_dt = profile_dt = None
+            new_dt = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+        needs_profile_sync = (
+            profile.get("tier") != tier
+            or profile_dt is None
+            or profile_dt < new_dt
+        )
+        if needs_profile_sync:
+            if not await upgrade_subscription(
+                user_id, tier, days, expires_at=expires_at, subscription_id=subscription_id
+            ):
+                raise HTTPException(503, "SUBSCRIPTION_UPDATE_FAILED")
+        if old_dt is None or old_dt < new_dt or existing_history.get("tier") != tier:
+            db.table("purchase_history").update({
+                "product_id": body.product_id,
+                "tier": tier,
+                "duration_days": days,
+                "expires_at": expires_at,
+                "verified_at": now.isoformat(),
+            }).eq("token_hash", token_hash).eq("user_id", user_id).execute()
+        db.table("purchase_token_claims").update({
+            "status": "verified", "updated_at": now.isoformat(),
+        }).eq("token_hash", token_hash).eq("user_id", user_id).execute()
+        return {
+            "success": True,
+            "already_processed": True,
+            "renewed": bool(old_dt is None or old_dt < new_dt),
+            "tier": tier,
+            "expires_at": expires_at,
+        }
 
     claim = None
     try:
@@ -110,51 +146,51 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
             raise HTTPException(503, "PURCHASE_CLAIM_UNAVAILABLE")
         if claim.get("user_id") != user_id:
             raise HTTPException(409, "TOKEN_ALREADY_USED")
-        if claim.get("status") == "verified":
-            raise HTTPException(409, "PURCHASE_ALREADY_CLAIMED")
-        if claim.get("status") == "processing":
-            raise HTTPException(409, "PURCHASE_PROCESSING")
-        if claim.get("status") != "failed":
+        claim_status = claim.get("status")
+        if claim_status == "failed":
+            claimed = _first(db.table("purchase_token_claims").update({
+                "status": "processing", "updated_at": now.isoformat(),
+            }).eq("token_hash", token_hash).eq("user_id", user_id).eq(
+                "status", "failed"
+            ).select("token_hash").execute())
+            if not claimed:
+                raise HTTPException(409, "PURCHASE_PROCESSING")
+        elif claim_status not in ("processing", "verified"):
             raise HTTPException(409, "PURCHASE_CLAIM_CONFLICT")
-        claimed = _first(db.table("purchase_token_claims").update({
-            "status": "processing", "updated_at": now.isoformat(),
-        }).eq("token_hash", token_hash).eq("user_id", user_id).eq(
-            "status", "failed"
-        ).select("token_hash").execute())
-        if not claimed:
-            raise HTTPException(409, "PURCHASE_PROCESSING")
 
     try:
+        history_payload = {
+            "product_id": body.product_id,
+            "tier": tier,
+            "duration_days": days,
+            "expires_at": expires_at,
+            "verified_at": now.isoformat(),
+            "verification_status": "processing",
+        }
         if existing_history:
-            history_ready = _first(db.table("purchase_history").update({
-                "verification_status": "processing",
-                "product_id": body.product_id,
-                "tier": tier,
-                "duration_days": days,
-                "expires_at": expires_at,
-            }).eq("token_hash", token_hash).eq("user_id", user_id).eq(
-                "verification_status", "failed"
+            history_ready = _first(db.table("purchase_history").update(
+                history_payload
+            ).eq("token_hash", token_hash).eq("user_id", user_id).in_(
+                "verification_status", ["failed", "processing"]
             ).select("id").execute())
         else:
             history_ready = _first(db.table("purchase_history").insert({
+                **history_payload,
                 "user_id": user_id,
-                "product_id": body.product_id,
                 "token_hash": token_hash,
-                "tier": tier,
-                "duration_days": days,
-                "expires_at": expires_at,
-                "verified_at": now.isoformat(),
-                "verification_status": "processing",
             }).select("id").execute())
 
         if not history_ready:
             db.table("purchase_token_claims").update({
-                "status": "failed", "updated_at": datetime.now(timezone.utc).isoformat(),
-            }).eq("token_hash", token_hash).eq("status", "processing").execute()
+                "status": "failed", "updated_at": now.isoformat(),
+            }).eq("token_hash", token_hash).eq("user_id", user_id).eq(
+                "status", "processing"
+            ).execute()
             raise HTTPException(503, "PURCHASE_HISTORY_WRITE_FAILED")
 
-        from app.domain.billing.subscription_service import upgrade_subscription
-        if not await upgrade_subscription(user_id, tier, days):
+        if not await upgrade_subscription(
+            user_id, tier, days, expires_at=expires_at, subscription_id=subscription_id
+        ):
             db.table("purchase_history").update({
                 "verification_status": "failed",
             }).eq("token_hash", token_hash).eq("user_id", user_id).eq(
@@ -175,8 +211,10 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
             "verification_status", "processing"
         ).select("id").execute())
         if not history_verified:
-            # Leave the claim in processing: retries cannot extend the subscription again.
-            raise HTTPException(503, "PURCHASE_AUDIT_PENDING")
+            current = _first(db.table("purchase_history").select("id,verification_status")
+                .eq("token_hash", token_hash).eq("user_id", user_id).limit(1).execute())
+            if not current or current.get("verification_status") != "verified":
+                raise HTTPException(503, "PURCHASE_AUDIT_PENDING")
 
         claim_verified = _first(db.table("purchase_token_claims").update({
             "status": "verified", "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -184,7 +222,10 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
             "status", "processing"
         ).select("token_hash").execute())
         if not claim_verified:
-            raise HTTPException(503, "PURCHASE_CLAIM_AUDIT_PENDING")
+            current_claim = _first(db.table("purchase_token_claims").select("status")
+                .eq("token_hash", token_hash).eq("user_id", user_id).limit(1).execute())
+            if not current_claim or current_claim.get("status") != "verified":
+                raise HTTPException(503, "PURCHASE_CLAIM_AUDIT_PENDING")
 
         return {
             "success": True,
