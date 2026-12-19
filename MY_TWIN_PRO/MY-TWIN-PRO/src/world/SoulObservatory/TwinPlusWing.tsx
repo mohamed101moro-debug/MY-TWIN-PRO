@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { useTwinStore } from '../../../store/useTwinStore';
 import { useRTL } from '../../../lib/useRTL';
 import { SPACE, RADIUS } from '../../../src/design/tokens/spacing';
@@ -36,11 +36,9 @@ const PLANS: Plan[] = [
     features_en: ['Unlimited messages', 'Long-term memory', 'All features ∞', 'Full Proactive Awareness'] },
 ];
 
-const LANDING_PAGE = 'https://sirmarket7-cloud.github.io/Soul-Sync/subscribe.html';
-
 export default function TwinPlusWing() {
   const rtl = useRTL();
-  const { tier, twinName, userId } = useTwinStore();
+  const { tier, userId } = useTwinStore();
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [adStatus, setAdStatus] = useState<AdStatus | null>(null);
   const [restoringPurchases, setRestoringPurchases] = useState(false);
@@ -78,22 +76,29 @@ export default function TwinPlusWing() {
   const handleSubscribe = async (plan: Plan) => {
     if (plan.id === 'free' || plan.id === tier || loadingPlan || !userId) return;
     setLoadingPlan(plan.id);
-    const result = await subscriptionService.purchase(plan.id, userId);
-    if (result.success) {
-      // ✅ تحديث الطاقة بعد الترقية الناجحة
-      try {
-        const { apiGet } = require('../../lib/httpClient');
-        const energyRes = await apiGet(`/api/economy/energy/status?user_id=${userId}`);
-        if (energyRes?.energy !== undefined) {
-          setTwinEnergy(energyRes.energy);
-          setEnergyMessage('⚡ تم استعادة كامل طاقة التوأم بعد الترقية!');
-        }
-      } catch (e) {}
-      loadAll();
-    } else if (!result.cancelled) {
-      await Linking.openURL(`${LANDING_PAGE}?plan=${plan.id}&user=${encodeURIComponent(twinName || 'user')}`);
+    try {
+      const result = await subscriptionService.purchase(plan.id, userId);
+      if (result.success) {
+        try {
+          const { apiGet } = require('../../../lib/httpClient');
+          const energyRes = await apiGet('/api/economy/energy/status');
+          if (energyRes?.energy !== undefined) {
+            setTwinEnergy(energyRes.energy);
+            setEnergyMessage('⚡ تم استعادة طاقة التوأم بعد الترقية.');
+          }
+        } catch {}
+        await loadAll();
+      } else if (!result.cancelled) {
+        Alert.alert(
+          rtl.isRTL ? 'تعذر إتمام الاشتراك' : 'Purchase unavailable',
+          result.error || (rtl.isRTL ? 'تعذر التحقق من الشراء عبر Google Play.' : 'Google Play purchase verification failed.'),
+        );
+      }
+    } catch (error: any) {
+      Alert.alert(rtl.isRTL ? 'تعذر إتمام الاشتراك' : 'Purchase unavailable', String(error?.message || error).slice(0, 120));
+    } finally {
+      setLoadingPlan(null);
     }
-    setLoadingPlan(null);
   };
 
   const handleRestore = async () => {
