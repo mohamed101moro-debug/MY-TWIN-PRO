@@ -55,8 +55,6 @@ async function fetchWithTimeout(
       throw new Error('TIMEOUT');
     }
     throw err;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -321,8 +319,6 @@ export async function apiUpload(
     type: file.type || 'application/octet-stream',
   } as any);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchWithTimeout(
       `${BASE_URL}${endpoint}`,
