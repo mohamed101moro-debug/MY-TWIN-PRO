@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system';
 import { apiPost, apiGet } from '../lib/httpClient';
 import { fileStorageService } from '../src/services/FileStorageService';
 import { economyEngine } from '../src/services/EconomyEngine';
@@ -616,7 +616,7 @@ export default function LivingWorld() {
           {isListening ? <MicOff size={22} stroke={accent} /> : <Mic size={22} stroke={textSub} />}
         </TouchableOpacity>
         <TouchableOpacity onPress={handleFileUpload} disabled={uploadingFile} style={[styles.voiceBtn, uploadingFile && { opacity: 0.45 }]}>
-          <Paperclip size={21} stroke={uploadingFile ? accent : textSub} />
+          <FileText size={21} stroke={uploadingFile ? accent : textSub} />
         </TouchableOpacity>
         <TouchableOpacity onPress={() => { if (gating && gating.vision_enabled === false) { try { router.push('/paywall'); } catch {} } else handleVision(); }} style={styles.voiceBtn}>
           <Camera size={22} stroke={isVisioning ? accent : textSub} />
