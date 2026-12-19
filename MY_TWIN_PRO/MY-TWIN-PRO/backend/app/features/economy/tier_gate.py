@@ -28,7 +28,7 @@ async def get_gating(uid: str, db) -> dict:
     except Exception as exc:
         logger.warning("Tier lookup failed closed (%s)", type(exc).__name__)
         raise HTTPException(503, "SUBSCRIPTION_STATE_UNAVAILABLE") from exc
-    gating = gating_for_tier(tier)
+    gating = {**gating_for_tier(tier), "_tier": tier}
     _CACHE[uid] = (now, gating)
     return gating
 
@@ -41,20 +41,12 @@ async def assert_feature(uid: str, db, key: str):
 
 async def assert_daily_cap(uid: str, db):
     gating = await get_gating(uid, db)
-    cap = int(gating.get("messages_per_day", 15))
-    if cap >= 999:
-        return
+    tier = str(gating.get("_tier") or "free")
     try:
-        result = db.rpc("consume_daily_message", {"p_user_id": uid, "p_limit": cap}).execute()
-        consumed = result.data
-        if isinstance(consumed, list):
-            consumed = consumed[0] if consumed else None
-        if isinstance(consumed, dict):
-            consumed = next(iter(consumed.values()), None)
-        if consumed is None:
-            raise RuntimeError("daily_usage_rpc_returned_empty")
-        if int(consumed) < 0:
-            raise HTTPException(429, {"error": "DAILY_LIMIT", "limit": cap})
+        from app.domain.services.limits_service import check_message_limit
+        allowed, remaining = await check_message_limit(uid, tier)
+        if not allowed:
+            raise HTTPException(429, {"error": "DAILY_LIMIT", "remaining": remaining})
     except HTTPException:
         raise
     except Exception as exc:
