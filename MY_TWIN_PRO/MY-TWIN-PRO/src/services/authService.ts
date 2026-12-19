@@ -108,6 +108,7 @@ export class AuthService {
     const userId = await AsyncStorage.getItem(KEYS.USER);
     if (!token || !userId) {
       resetAccountState();
+      if (!token) await AsyncStorage.removeItem(KEYS.USER).catch(() => {});
       return { canRestore: false, reason: 'no_session' };
     }
     try {
@@ -118,8 +119,8 @@ export class AuthService {
       }
     } catch (error: any) {
       const message = String(error?.message || error).toLowerCase();
-      if (message.includes('network') || message.includes('timeout') || message.includes('fetch failed')) {
-        return { canRestore: false, reason: 'offline' };
+      if (message.includes('network') || message.includes('timeout') || message.includes('fetch failed') || message.includes('انتهت مهلة الاتصال') || message.includes('لا يوجد اتصال') || /http 5\\d\\d/.test(message)) {
+        return { canRestore: false, reason: 'temporarily_unavailable' };
       }
     }
     await removeToken();
