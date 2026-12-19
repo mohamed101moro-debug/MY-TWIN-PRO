@@ -38,7 +38,9 @@ export function syncInitialTheme(): void {
   try { /* الثيم يُدار لحظيًا عبر useColorScheme داخل المكونات */ } catch {}
 }
 export function useAppTheme() {
-  const __stored = useTwinStore((st: any) => st.theme); const scheme = __stored ?? useColorScheme();;
+  const __stored = useTwinStore((st: any) => st.theme);
+  const systemScheme = useColorScheme();
+  const scheme = __stored ?? systemScheme;
   const isDark = scheme !== 'light';
   const colors = isDark ? DARK : LIGHT;
   return { isDark, colors, theme: colors };
