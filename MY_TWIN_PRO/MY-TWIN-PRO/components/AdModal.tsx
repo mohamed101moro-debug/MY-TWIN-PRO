@@ -27,7 +27,7 @@ export function AdModal({ visible, onClose, mode = 'energy', capability = 'gener
     economyEngine.refresh().then(s => setLeft({
       energy: s?.energyAdsLeft ?? 0, capability: s?.capabilityAdsLeft ?? 0, available: !!s?.adsAvailable,
     }));
-    adService.loadAd().then(() => setAdLoaded(adService.isReady())).catch(() => setAdLoaded(false));
+    if (left.available) adService.loadAd().then(() => setAdLoaded(adService.isReady())).catch(() => setAdLoaded(false));
   }, [visible]);
 
   const remaining = mode === 'energy' ? left.energy : left.capability;
