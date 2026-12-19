@@ -7,8 +7,8 @@ import { useTwinCoreStore, useCreditsStore, useCapabilityStore, useConversationS
 const KEYS = { USER: 'mytwin-user', LAST_SESSION: 'mytwin-last-session' };
 
 export interface AuthResult {
-  token: string; user_id: string; onboarded: boolean;
-  twin_name?: string; isNewUser: boolean;
+  token?: string; user_id: string; onboarded: boolean;
+  twin_name?: string; isNewUser: boolean; requires_email_confirmation?: boolean;
 }
 export interface SessionRestoreResult {
   canRestore: boolean; token?: string; user_id?: string; reason?: string;
@@ -61,6 +61,9 @@ export class AuthService {
 
   async signup(email: string, password: string, twinName: string = 'توأمك', lang: string = 'ar'): Promise<AuthResult> {
     const data = await apiPost('/api/auth/signup', { email: email.trim(), password, twin_name: twinName, lang });
+    if (data?.status === 'pending' && data?.requires_email_confirmation && data?.user_id) {
+      return { user_id: data.user_id, onboarded: false, twin_name: twinName, isNewUser: true, requires_email_confirmation: true };
+    }
     if (data?.token && data?.user_id) {
       await persistSession(data.token, data.user_id, data.refresh_token);
       return { token: data.token, user_id: data.user_id, onboarded: !!data.onboarded, twin_name: twinName, isNewUser: true };
