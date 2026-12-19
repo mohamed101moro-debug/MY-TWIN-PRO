@@ -15,6 +15,10 @@ export class SubscriptionService {
   private isInitialized = false;
   private initializedUserId: string | null = null;
 
+  getCurrentTier(): PlanTier {
+    return this.currentTier;
+  }
+
   async initialize(userId: string): Promise<void> {
     if (this.isInitialized && this.initializedUserId === userId) return;
     this.isInitialized = false;
