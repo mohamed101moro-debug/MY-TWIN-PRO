@@ -62,7 +62,7 @@ export function AdModal({ visible, onClose, mode = 'energy', capability = 'gener
 
   const handleRest = useCallback(async () => {
     setLoading(true); setInfo('');
-    try { const r = await economyEngine.takeRest(); setInfo(r.livingMessage); setTimeout(onClose, 1000); }
+    try { const r = await economyEngine.takeRest(); if (!r.success) throw new Error(r.livingMessage || 'REST_FAILED'); setInfo(r.livingMessage); setTimeout(onClose, 1000); }
     catch (e) { setInfo(livingError(e)); }
     finally { setLoading(false); }
   }, [onClose]);
