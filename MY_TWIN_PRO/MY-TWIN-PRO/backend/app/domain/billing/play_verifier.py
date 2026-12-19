@@ -69,3 +69,8 @@ async def verify_subscription_details(product_id: str, purchase_token: str) -> O
 
 async def verify_subscription(product_id: str, purchase_token: str) -> bool:
     return await verify_subscription_details(product_id, purchase_token) is not None
+
+
+def is_google_play_configured() -> bool:
+    """Validate service-account JSON and build the publisher client once."""
+    return _get_client() is not None
