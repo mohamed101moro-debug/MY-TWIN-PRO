@@ -29,17 +29,21 @@ export class AdService {
   async showAd(_userId?: string, kind: 'energy' | 'capability' = 'energy', capability = 'general'): Promise<AdReward> {
     const shown = await this.rewardedAd.show();
     if (!shown) return { success: false, livingMessage: 'لم يكتمل الإعلان.' };
-    const res = kind === 'capability'
-      ? await economyEngine.claimCapabilityAd(capability)
-      : await economyEngine.claimEnergyAd();
-    if (!res.success) return { success: false, livingMessage: res.livingMessage };
+
     if (kind === 'capability') {
-      if (!res.expiresAt || !explorerPassBridge.acceptServerGrant(res.expiresAt, capability)) {
+      const result = await economyEngine.claimCapabilityAd(capability);
+      if (!result.success) return { success: false, livingMessage: result.livingMessage };
+      if (!result.expiresAt || !explorerPassBridge.acceptServerGrant(result.expiresAt, capability)) {
         return { success: false, livingMessage: 'تعذر تأكيد مدة المكافأة من الخادم.' };
       }
+      EventBus.emit('AD_REWARD_EARNED', { points: 10 });
+      return { success: true, livingMessage: result.livingMessage, expiresAt: result.expiresAt };
     }
+
+    const result = await economyEngine.claimEnergyAd();
+    if (!result.success) return { success: false, livingMessage: result.livingMessage };
     EventBus.emit('AD_REWARD_EARNED', { points: 10 });
-    return { success: true, livingMessage: res.livingMessage, expiresAt: res.expiresAt };
+    return { success: true, livingMessage: result.livingMessage };
   }
   async canWatch(_userId?: string): Promise<boolean> { return (await this.getStatus()).can_watch; }
 }
