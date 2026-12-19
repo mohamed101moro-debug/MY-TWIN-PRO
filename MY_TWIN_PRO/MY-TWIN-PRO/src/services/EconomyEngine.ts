@@ -11,7 +11,7 @@ export interface SoulPointTransaction {
   source: 'ad'|'daily_login'|'study_session'|'dream'|'journal'|'referral'|'achievement'|'goal'|'surprise';
   amount: number; timestamp: string; description: string;
 }
-export interface SoulPointsBalance { total: number; earned_today: number; lifetime: number; history: SoulPointTransaction[]; }
+export interface SoulPointsBalance { total: number; earned_today: number; lifetime: number; history: SoulPointTransaction[]; last_daily_login_date?: string; }
 export interface EconomyState {
   energyLevel: number; mood: string; livingMessage: string;
   tier: string; messagesRemaining: number;
@@ -85,7 +85,7 @@ export class EconomyEngine {
     return true;
   }
   getBalance(): SoulPointsBalance { return { ...this.balance, history: [...this.balance.history] }; }
-  async claimDailyLogin(userId?: string): Promise<number> { return this.addPoints('daily_login', 5, 'تسجيل الدخول اليومي'); }
+  async isDailyLoginClaimedToday(): Promise<boolean> {\n    await this.load();\n    return this.balance.last_daily_login_date === new Date().toISOString().slice(0, 10);\n  }\n  async claimDailyLogin(userId?: string): Promise<number> {\n    await this.load();\n    const today = new Date().toISOString().slice(0, 10);\n    if (this.balance.last_daily_login_date === today) return this.balance.total;\n    this.balance.last_daily_login_date = today;\n    return this.addPoints('daily_login', 5, 'تسجيل الدخول اليومي');\n  }
   async rewardStudySession(): Promise<number> { return this.addPoints('study_session', 15, 'إنهاء جلسة دراسة'); }
   async rewardDream(): Promise<number> { return this.addPoints('dream', 10, 'استكشاف حلم'); }
   async rewardReferral(): Promise<number> { return this.addPoints('referral', 100, 'أحضرت روحاً جديدة'); }
