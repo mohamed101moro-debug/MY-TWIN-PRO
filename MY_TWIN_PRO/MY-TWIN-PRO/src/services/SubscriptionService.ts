@@ -4,28 +4,28 @@ import { EventBus } from '../core/EventBus';
 const TIER_CAPABILITIES: Record<PlanTier, string[]> = {
   free: [
     'chat', 'weather', 'search', 'translate', 'summarize',
-    'study', 'content', 'business', 'code', 'smart_home',
+    'study', 'content', 'business', 'code', 'smart_home', 'task_manager',
   ],
   plus: [
     'chat', 'weather', 'search', 'translate', 'summarize',
-    'study', 'content', 'business', 'code', 'smart_home',
+    'study', 'content', 'business', 'code', 'smart_home', 'task_manager',
     'dreams', 'coach',
   ],
   premium: [
     'chat', 'weather', 'search', 'translate', 'summarize',
-    'study', 'content', 'business', 'code', 'smart_home',
+    'study', 'content', 'business', 'code', 'smart_home', 'task_manager',
     'dreams', 'coach', 'vision', 'prediction', 'proactive',
     'deep_search', 'shadow_mode',
   ],
   pro: [
     'chat', 'weather', 'search', 'translate', 'summarize',
-    'study', 'content', 'business', 'code', 'smart_home',
+    'study', 'content', 'business', 'code', 'smart_home', 'task_manager',
     'dreams', 'coach', 'vision', 'prediction', 'proactive',
     'deep_search', 'shadow_mode', 'priority_inference',
   ],
   yearly: [
     'chat', 'weather', 'search', 'translate', 'summarize',
-    'study', 'content', 'business', 'code', 'smart_home',
+    'study', 'content', 'business', 'code', 'smart_home', 'task_manager',
     'dreams', 'coach', 'vision', 'prediction', 'proactive',
     'deep_search', 'shadow_mode',
   ],
