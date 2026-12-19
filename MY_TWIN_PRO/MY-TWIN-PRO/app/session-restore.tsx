@@ -11,6 +11,8 @@ export default function SessionRestore() {
   const [phase, setPhase] = useState<RestorePhase>('searching');
   const opacity = useRef(new Animated.Value(0)).current;
   const textOpacity = useRef(new Animated.Value(0)).current;
+  const attemptRef = useRef(0);
+  const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     Animated.timing(opacity, {
@@ -20,13 +22,21 @@ export default function SessionRestore() {
       useNativeDriver: true,
     }).start();
 
-    searchPresence();
+    void searchPresence();
+    return () => {
+      attemptRef.current += 1;
+      if (navigationTimer.current) clearTimeout(navigationTimer.current);
+    };
   }, []);
 
   const searchPresence = async () => {
+    const attempt = ++attemptRef.current;
+    if (navigationTimer.current) clearTimeout(navigationTimer.current);
     setPhase('searching');
+    textOpacity.setValue(0);
     try {
       const result = await authService.checkSessionRestore();
+      if (attempt !== attemptRef.current) return;
       if (result.canRestore && result.token) {
         setPhase('reconnecting');
         Animated.timing(textOpacity, {
@@ -35,8 +45,8 @@ export default function SessionRestore() {
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }).start();
-        setTimeout(() => {
-          router.replace('/living-world');
+        navigationTimer.current = setTimeout(() => {
+          if (attempt === attemptRef.current) router.replace('/living-world');
         }, 3000);
       } else if (result.reason === 'temporarily_unavailable') {
         setPhase('offline');
@@ -49,11 +59,12 @@ export default function SessionRestore() {
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }).start();
-        setTimeout(() => {
-          router.replace('/genesis');
+        navigationTimer.current = setTimeout(() => {
+          if (attempt === attemptRef.current) router.replace('/genesis');
         }, 3500);
       }
     } catch (e) {
+      if (attempt !== attemptRef.current) return;
       setPhase('offline');
       Animated.timing(textOpacity, {
         toValue: 1,
@@ -67,14 +78,14 @@ export default function SessionRestore() {
   const getMessage = () => {
     if (phase === 'searching') return 'أبحث عن آخر لحظة كنا فيها معًا...';
     if (phase === 'reconnecting') return 'وجدتك.';
+    if (phase === 'offline') return 'الاتصال غير متاح الآن';
     return 'هل نبدأ؟';
   };
 
   const getSubMessage = () => {
     if (phase === 'searching') return undefined;
     if (phase === 'reconnecting') return 'لم تبتعد كثيرًا.';
-    if (phase === 'offline') return 'الاتصال غير متاح الآن. جلستك محفوظة.';
-    if (phase === 'offline') return 'تحقق من الإنترنت ثم أعد المحاولة.';
+    if (phase === 'offline') return 'جلستك محفوظة. تحقق من الإنترنت ثم أعد المحاولة.';
     return 'لنبدأ من البداية.';
   };
 
