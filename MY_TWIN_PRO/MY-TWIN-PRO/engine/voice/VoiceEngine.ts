@@ -1,7 +1,7 @@
 import { Audio } from 'expo-av';
 import * as Speech from 'expo-speech';
 import * as FileSystem from 'expo-file-system';
-import { apiPost } from '../../lib/httpClient';
+import { apiPost, apiGet } from '../../lib/httpClient';
 import { stateBus } from '../../src/core/StateBus';
 import { EventBus } from '../../src/core/EventBus';
 export class VoiceEngine {
@@ -9,8 +9,20 @@ export class VoiceEngine {
   private isSpeaking = false;
   private recording: Audio.Recording | null = null;
   private sound: Audio.Sound | null = null;
-  start(): void { if (this.isActive) return; this.isActive = true; console.log('[VoiceEngine] 🎤 started'); }
-  stop(): void { this.isActive = false; this.stopSpeaking(); this.stopListening(); }
+  private consentRevokeUnsub: (() => void) | null = null;
+  start(): void {
+    if (this.isActive) return;
+    this.isActive = true;
+    this.consentRevokeUnsub = EventBus.on('MICROPHONE_CONSENT_REVOKED', () => { void this.stopListening(); });
+    console.log('[VoiceEngine] 🎤 started');
+  }
+  stop(): void {
+    this.isActive = false;
+    this.consentRevokeUnsub?.();
+    this.consentRevokeUnsub = null;
+    this.stopSpeaking();
+    void this.stopListening();
+  }
   speak(text: string, emotion: string = 'neutral'): void {
     if (!this.isActive || !text) return;
     this.isSpeaking = true;
@@ -59,6 +71,12 @@ export class VoiceEngine {
   async startListening(): Promise<void> {
     if (!this.isActive) return;
     try {
+      const consentResponse: any = await apiGet('/api/consent');
+      const microphoneConsent = (consentResponse?.consents || []).find(
+        (item: any) => item?.scope === 'microphone' && item?.granted === true &&
+          typeof item?.expires_at === 'string' && Date.parse(item.expires_at) > Date.now(),
+      );
+      if (!microphoneConsent || !this.isActive) return;
       const permission = await Audio.requestPermissionsAsync();
       if (!permission.granted) return;
       await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
