@@ -6,6 +6,7 @@ CREATOR ROUTES v2.0 – مسارات الاستوديو الإبداعي الك�
 """
 from fastapi import APIRouter, HTTPException, Query, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_daily_feature
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
@@ -90,7 +91,7 @@ class DashboardRequest(BaseModel):
 # ============================================================
 # المسارات – 22 نقطة نهاية
 # ============================================================
-@router.post("/analyze")
+@router.post("/analyze", dependencies=[Depends(require_daily_feature("content"))])
 async def analyze(req: AnalyzeRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -98,14 +99,14 @@ async def analyze(req: AnalyzeRequest):
         return await creator.analyzer.analyze_idea(req.idea, req.content_type, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/outline")
+@router.post("/outline", dependencies=[Depends(require_daily_feature("content"))])
 async def outline(req: OutlineRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
         return await creator.generate_outline(req.user_id, req.title, req.type, req.genre, req.language, req.theory, req.format_type)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/write")
+@router.post("/write", dependencies=[Depends(require_daily_feature("content"))])
 async def write(req: WriteRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -114,7 +115,7 @@ async def write(req: WriteRequest):
         return result
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/brand-voice/create")
+@router.post("/brand-voice/create", dependencies=[Depends(require_daily_feature("content"))])
 async def create_brand_voice(req: CreateBrandVoiceRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -130,7 +131,7 @@ async def list_brand_voices(user_id: str):
         return {"brands": await creator.style.list_brand_voices(user_id)}
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/style-match")
+@router.post("/style-match", dependencies=[Depends(require_daily_feature("content"))])
 async def style_match(req: StyleMatchRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -138,7 +139,7 @@ async def style_match(req: StyleMatchRequest):
         return await creator.style.match_style(req.user_id, req.brand_name, req.content, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/story/character")
+@router.post("/story/character", dependencies=[Depends(require_daily_feature("content"))])
 async def build_character(req: StoryCharacterRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -156,7 +157,7 @@ async def get_characters(user_id: str):
         return {"characters": await creator.story.get_characters(user_id)}
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/story/dialogue")
+@router.post("/story/dialogue", dependencies=[Depends(require_daily_feature("content"))])
 async def generate_dialogue(req: StoryDialogueRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -164,7 +165,7 @@ async def generate_dialogue(req: StoryDialogueRequest):
         return await creator.story.generate_dialogue(req.user_id, req.character1, req.character2, req.situation, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/edit/rewrite")
+@router.post("/edit/rewrite", dependencies=[Depends(require_daily_feature("content"))])
 async def rewrite(req: EditRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -172,7 +173,7 @@ async def rewrite(req: EditRequest):
         return await creator.editor.rewrite(req.user_id, req.text, req.instruction, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/edit/compress")
+@router.post("/edit/compress", dependencies=[Depends(require_daily_feature("content"))])
 async def compress(req: CompressRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -180,7 +181,7 @@ async def compress(req: CompressRequest):
         return await creator.editor.compress(req.user_id, req.text, req.target_length, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/edit/expand")
+@router.post("/edit/expand", dependencies=[Depends(require_daily_feature("content"))])
 async def expand(req: ExpandRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -188,7 +189,7 @@ async def expand(req: ExpandRequest):
         return await creator.editor.expand(req.user_id, req.text, req.additional_points, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/edit/grammar")
+@router.post("/edit/grammar", dependencies=[Depends(require_daily_feature("content"))])
 async def grammar(req: GrammarRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -196,7 +197,7 @@ async def grammar(req: GrammarRequest):
         return await creator.editor.grammar_check(req.user_id, req.text, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/edit/tone-shift")
+@router.post("/edit/tone-shift", dependencies=[Depends(require_daily_feature("content"))])
 async def tone_shift(req: ToneShiftRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -204,7 +205,7 @@ async def tone_shift(req: ToneShiftRequest):
         return await creator.editor.tone_shift(req.user_id, req.text, req.target_tone, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/seo/optimize")
+@router.post("/seo/optimize", dependencies=[Depends(require_daily_feature("content"))])
 async def seo_optimize(req: SEORequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -212,7 +213,7 @@ async def seo_optimize(req: SEORequest):
         return await creator.seo.seo_optimize(req.user_id, req.content, req.keywords, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/seo/keywords")
+@router.post("/seo/keywords", dependencies=[Depends(require_daily_feature("content"))])
 async def generate_keywords(req: KeywordsRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -220,7 +221,7 @@ async def generate_keywords(req: KeywordsRequest):
         return await creator.seo.generate_keywords(req.user_id, req.topic, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/seo/meta")
+@router.post("/seo/meta", dependencies=[Depends(require_daily_feature("content"))])
 async def generate_meta(req: MetaRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -228,7 +229,7 @@ async def generate_meta(req: MetaRequest):
         return await creator.seo.generate_meta_description(req.user_id, req.content, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/ad-copy")
+@router.post("/ad-copy", dependencies=[Depends(require_daily_feature("content"))])
 async def ad_copy(req: AdCopyRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -237,7 +238,7 @@ async def ad_copy(req: AdCopyRequest):
         return result
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/calendar")
+@router.post("/calendar", dependencies=[Depends(require_daily_feature("content"))])
 async def generate_calendar(req: CalendarRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -247,7 +248,7 @@ async def generate_calendar(req: CalendarRequest):
         return result
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/research")
+@router.post("/research", dependencies=[Depends(require_daily_feature("content"))])
 async def research(req: ResearchRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -257,7 +258,7 @@ async def research(req: ResearchRequest):
         return result
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/fact-check")
+@router.post("/fact-check", dependencies=[Depends(require_daily_feature("content"))])
 async def fact_check(req: FactCheckRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -265,7 +266,7 @@ async def fact_check(req: FactCheckRequest):
         return await creator.research.fact_check(req.user_id, req.text, req.language)
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/critic/review")
+@router.post("/critic/review", dependencies=[Depends(require_daily_feature("content"))])
 async def critic_review(req: CriticReviewRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -275,7 +276,7 @@ async def critic_review(req: CriticReviewRequest):
         return result
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/repurpose")
+@router.post("/repurpose", dependencies=[Depends(require_daily_feature("content"))])
 async def repurpose(req: RepurposeRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
@@ -285,7 +286,7 @@ async def repurpose(req: RepurposeRequest):
         return result
     except Exception as e: raise HTTPException(500, str(e))
 
-@router.post("/repurpose/batch")
+@router.post("/repurpose/batch", dependencies=[Depends(require_daily_feature("content"))])
 async def batch_repurpose(req: BatchRepurposeRequest):
     try:
         from app.features.creator.creator_orchestrator import creator
