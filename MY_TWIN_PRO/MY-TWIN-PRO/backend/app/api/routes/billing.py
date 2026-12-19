@@ -46,6 +46,7 @@ def _first(result):
     return data if isinstance(data, dict) else None
 
 
+@router.post("/verify")
 async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_current_user_id)):
     info = TIER_MAP.get(body.product_id)
     if not info:
