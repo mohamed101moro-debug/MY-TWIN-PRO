@@ -138,26 +138,30 @@ class SensorCollector {
   }
 
   private async startSensors(generation: number, activityConsent: boolean): Promise<void> {
-    await this.attach(generation, () => Accelerometer.isAvailableAsync(), () => {
-      Accelerometer.setUpdateInterval(100);
-      return Accelerometer.addListener((sample) => {
-        const value = toVector(sample);
-        if (!value || !this.isCurrent(generation)) return;
-        this.readings.accelerometer = value;
-        this.readings.lastMotionTs = Date.now();
-        this.notify(generation);
+    // Motion and step data are all covered by the explicit activity consent.
+    if (activityConsent) {
+      await this.attach(generation, () => Accelerometer.isAvailableAsync(), () => {
+        Accelerometer.setUpdateInterval(100);
+        return Accelerometer.addListener((sample) => {
+          const value = toVector(sample);
+          if (!value || !this.isCurrent(generation)) return;
+          this.readings.accelerometer = value;
+          this.readings.lastMotionTs = Date.now();
+          this.notify(generation);
+        });
       });
-    });
-
-    await this.attach(generation, () => Gyroscope.isAvailableAsync(), () => {
-      Gyroscope.setUpdateInterval(150);
-      return Gyroscope.addListener((sample) => {
-        const value = toVector(sample);
-        if (!value || !this.isCurrent(generation)) return;
-        this.readings.gyroscope = value;
-        this.notify(generation);
+  
+      await this.attach(generation, () => Gyroscope.isAvailableAsync(), () => {
+        Gyroscope.setUpdateInterval(150);
+        return Gyroscope.addListener((sample) => {
+          const value = toVector(sample);
+          if (!value || !this.isCurrent(generation)) return;
+          this.readings.gyroscope = value;
+          this.notify(generation);
+        });
       });
-    });
+  
+      }
 
     await this.attach(generation, () => Magnetometer.isAvailableAsync(), () => {
       Magnetometer.setUpdateInterval(200);
