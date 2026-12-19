@@ -115,6 +115,13 @@ async def execute_ai(
     if len(request.selected_models) > MAX_PARALLEL_MODELS:
         raise HTTPException(status_code=422, detail="too_many_selected_models")
 
+    if request.mode == "single" and len(request.selected_models) > 1:
+        raise HTTPException(status_code=422, detail="single_mode_accepts_one_model")
+    if request.mode == "parallel" and not 2 <= len(request.selected_models) <= MAX_PARALLEL_MODELS:
+        raise HTTPException(status_code=422, detail="parallel_mode_requires_two_or_three_models")
+    if request.mode not in {"single", "parallel"}:
+        raise HTTPException(status_code=422, detail="unsupported_execution_mode")
+
     try:
         allowed, remaining = await check_message_limit(user_id, tier)
         if not allowed:
@@ -128,8 +135,6 @@ async def execute_ai(
             )
 
         if request.mode == "single":
-            if len(request.selected_models) > 1:
-                raise HTTPException(status_code=422, detail="single_mode_accepts_one_model")
             selected_model = request.selected_models[0] if request.selected_models else None
             response, provider = await ai_gateway.route(
                 prompt=prompt,
@@ -147,10 +152,6 @@ async def execute_ai(
                 "context": {"source": "mytwin", "attached": context_attached},
             }
 
-        if request.mode != "parallel":
-            raise HTTPException(status_code=422, detail="unsupported_execution_mode")
-        if not 2 <= len(request.selected_models) <= MAX_PARALLEL_MODELS:
-            raise HTTPException(status_code=422, detail="parallel_mode_requires_two_or_three_models")
         results = await ai_gateway.route_many(
             prompt=prompt,
             selected_models=request.selected_models,
