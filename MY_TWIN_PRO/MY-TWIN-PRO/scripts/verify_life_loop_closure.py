@@ -38,7 +38,7 @@ check("brain does not speak from lifecycle intention", "TWIN_SPEAK" not in brain
 life_fn = brain.split("    async def _process_life_intention", 1)[1].split("    async def _engine_cycle", 1)[0]
 check("brain does not generate dreams from lifecycle intention", "dream(" not in life_fn)
 check("conversational retrieval excludes engine outputs by default", 'include_engine_outputs: bool = False' in memory)
-check("engine outputs can still be retrieved explicitly", 'include_engine_outputs=True' in memory)
+check("engine outputs are retrieved only from their owning namespace", 'async def get_engine_outputs' in memory and 'eq("arabic_category", engine_name)' in memory)
 check("lifecycle evidence uses durable storage", "mytwin.lifecycle_evidence.v1" in bridge and "AsyncStorage" in bridge)
 check("queued evidence flushes after session readiness", 'lifeIntentionBridge.onSessionReady(this.userId)' in bootstrap)
 check("LifeRhythm start is idempotent", 'if (this.intervalId) return;' in rhythm)
