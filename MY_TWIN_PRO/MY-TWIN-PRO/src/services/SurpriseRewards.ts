@@ -20,7 +20,6 @@ const SURPRISES: SurpriseReward[] = [
 ];
 
 export class SurpriseRewards {
-  private lastSurpriseDate: string = '';
   private readonly DAYS_BETWEEN_SURPRISES = 7;
 
   constructor() {
