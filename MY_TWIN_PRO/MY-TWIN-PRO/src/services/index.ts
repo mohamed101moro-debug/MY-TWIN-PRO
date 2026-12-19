@@ -14,3 +14,6 @@ export type { Achievement } from './AchievementEconomy';
 export { SurpriseRewards, surpriseRewards } from './SurpriseRewards';
 export { EconomyEngine, economyEngine } from './EconomyEngine';
 export type { SoulPointsBalance, SoulPointTransaction } from './EconomyEngine';
+
+export { twinEyeIntegrationService } from './TwinEyeIntegrationService';
+export type { TwinEyeConsentScope, TwinEyeTask, TwinEyeAIRequest, TwinEyeMemoryEvent } from './TwinEyeIntegrationService';
