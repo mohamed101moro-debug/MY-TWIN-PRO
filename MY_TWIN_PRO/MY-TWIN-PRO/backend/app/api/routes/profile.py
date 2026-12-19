@@ -32,7 +32,12 @@ async def get_profile(user_id: str = Depends(get_current_user_id)):
     db = get_db()
     profile = {}
     try:
-        r = db.table("profiles").select("*").eq("id", user_id).single().execute()
+        r = db.table("profiles").select(
+            "id,email,full_name,twin_name,twin_gender,twin_style,lang,"
+            "voice_personality,country_code,birthday,gender,phone,referral_code,"
+            "onboarded,onboarded_at,tier,attachment_style,journey_phase,"
+            "created_at,updated_at,last_active"
+        ).eq("id", user_id).single().execute()
         if r.data:
             profile = r.data
     except: pass
