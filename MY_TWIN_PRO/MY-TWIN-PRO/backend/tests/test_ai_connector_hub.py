@@ -162,7 +162,8 @@ async def test_context_endpoint_uses_authenticated_owner_and_existing_memory(mon
 
     monkeypatch.setattr(twin_eye_ai.mytwin_context_bridge, "get_context", fake_context)
     result = await twin_eye_ai.get_mytwin_context(
-        query="my goals", lang="ar", user_id="owner-1",
+        request=twin_eye_ai.TwinEyeContextRequest(query="my goals", lang="ar"),
+        user_id="owner-1",
     )
     assert result["source"] == "mytwin"
     assert result["memories"][0]["content"] == "goal"
