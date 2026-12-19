@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { apiPost, apiGet } from '../lib/httpClient';
 import { API_WS_URL } from '../lib/apiConfig';
 import { fileStorageService } from '../src/services/FileStorageService';
+import { economyEngine } from '../src/services/EconomyEngine';
 import { ADMOB } from '../lib/adConfig';
 import { useTwinBrain } from '../src/hooks/useTwinBrain';
 import { track } from '../lib/analytics';
@@ -155,6 +156,8 @@ export default function LivingWorld() {
     connect();
     return () => { alive = false; clearTimeout(retry); try { ws?.close(); } catch {} };
   }, [userId]);
+
+  useEffect(() => { if (userId) void economyEngine.initialize(userId); }, [userId]);
 
   useEffect(() => {
     if (!userId) return;
