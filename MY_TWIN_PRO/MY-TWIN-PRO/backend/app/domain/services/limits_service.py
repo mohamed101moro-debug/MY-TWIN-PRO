@@ -48,33 +48,32 @@ async def _increment_db_usage(user_id: str, usage_type: str, today: str, current
         logger.warning(f"Failed to increment db usage: {e}")
 
 async def check_message_limit(uid: str, tier: str) -> Tuple[bool, int]:
-    """التحقق من حد الرسائل اليومي (مع تخزين مزدوج)"""
+    """Consume one daily message atomically in PostgreSQL (single source of truth)."""
     from app.domain.services.tier_service import get_daily_messages
     today = _get_today()
-    key = f"msg:{uid}:{today}"
-    
-    # 1. جلب من الكاش
-    used_cache = get(key)
-    if used_cache is not None:
-        used = used_cache
-    else:
-        # 2. جلب من Supabase
-        used = await _get_db_usage(uid, "messages", today)
-        cache_set(key, used, 86400)
-    
     limit = get_daily_messages(tier)
-    if limit >= 9999:  # باقة غير محدودة
-        return True, 9999
-    
-    if used >= limit:
-        return False, 0
-    
-    # 3. زيادة العداد
-    cache_set(key, used + 1, 86400)
-    await _increment_db_usage(uid, "messages", today, used)
-    
-    remaining = limit - used - 1
-    return True, remaining
+    if limit >= 9999:
+        return True, limit
+    try:
+        result = get_db().rpc(
+            "consume_daily_message",
+            {"p_user_id": uid, "p_limit": limit},
+        ).execute()
+        consumed = result.data
+        if isinstance(consumed, list):
+            consumed = consumed[0] if consumed else None
+        if isinstance(consumed, dict):
+            consumed = next(iter(consumed.values()), None)
+        if consumed is None:
+            raise RuntimeError("daily_usage_rpc_returned_empty")
+        consumed = int(consumed)
+        if consumed < 0:
+            return False, 0
+        cache_set(f"msg:{uid}:{today}", consumed, 86400)
+        return True, max(0, limit - consumed)
+    except Exception as exc:
+        logger.error("Atomic daily message usage failed (%s)", type(exc).__name__)
+        raise RuntimeError("USAGE_COUNTER_UNAVAILABLE") from exc
 
 
 async def check_feature_usage(uid: str, tier: str, feature: str) -> Tuple[bool, int]:
