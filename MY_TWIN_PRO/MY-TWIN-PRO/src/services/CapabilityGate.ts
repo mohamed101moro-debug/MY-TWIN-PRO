@@ -9,6 +9,8 @@ const CLIENT_TO_CAPABILITY: Record<string, string> = {
   translate: 'translate',
   summarize: 'summarize',
   study: 'study',
+  pass: 'task_manager',
+  task_manager: 'task_manager',
   dream: 'dreams',
   dreams: 'dreams',
   content: 'content',
