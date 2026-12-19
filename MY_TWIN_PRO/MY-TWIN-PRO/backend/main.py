@@ -1,4 +1,4 @@
-# DEPRECATED — نسخة أولية للرجوع فقط. الخلفية الحية = backend/app/ (FastAPI factory).
+# Active Railway runtime entrypoint: backend/Dockerfile starts `uvicorn main:app`.
 """MyTwin API v23.0.0 — Soul Kernel boot + governed + graceful."""
 import logging, sys, os, time, uuid
 from pathlib import Path
