@@ -28,6 +28,7 @@ export interface SensorReadings {
 
 type SensorSubscription = { remove: () => void };
 type SensorListener = (readings: Readonly<SensorReadings>) => void;
+export interface SensorStartOptions { activityConsent?: boolean; }
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -49,6 +50,7 @@ class SensorCollector {
   private running = false;
   private generation = 0;
   private startPromise: Promise<void> | null = null;
+  private activityConsent = false;
   private readings: SensorReadings = {
     accelerometer: null,
     gyroscope: null,
@@ -108,7 +110,11 @@ class SensorCollector {
     }
   }
 
-  async start(): Promise<void> {
+  async start(options: SensorStartOptions = {}): Promise<void> {
+    if (typeof options.activityConsent === "boolean" && options.activityConsent !== this.activityConsent) {
+      this.activityConsent = options.activityConsent;
+      if (this.running) this.stop();
+    }
     if (this.startPromise) {
       await this.startPromise;
       if (!this.running) return this.start();
@@ -118,7 +124,7 @@ class SensorCollector {
 
     this.running = true;
     const generation = ++this.generation;
-    const pending = this.startSensors(generation)
+    const pending = this.startSensors(generation, this.activityConsent)
       .catch((error) => {
         if (this.generation === generation) this.stop();
         throw error;
@@ -130,7 +136,7 @@ class SensorCollector {
     return pending;
   }
 
-  private async startSensors(generation: number): Promise<void> {
+  private async startSensors(generation: number, activityConsent: boolean): Promise<void> {
     await this.attach(generation, () => Accelerometer.isAvailableAsync(), () => {
       Accelerometer.setUpdateInterval(100);
       return Accelerometer.addListener((sample) => {
@@ -211,25 +217,28 @@ class SensorCollector {
       };
     });
 
-    await this.attach(generation, () => Pedometer.isAvailableAsync(), async () => {
-      const now = new Date();
-      const dayStart = new Date(now);
-      dayStart.setHours(0, 0, 0, 0);
-      const baseline = await Pedometer.getStepCountAsync(dayStart, now);
-      if (!this.isCurrent(generation) || !baseline || !isFiniteNumber(baseline.steps)) return null;
-
-      let lastSessionSteps = 0;
-      this.readings.steps = Math.max(0, baseline.steps);
-      this.notify(generation);
-      return Pedometer.watchStepCount((sample) => {
-        if (!this.isCurrent(generation) || !isFiniteNumber(sample?.steps)) return;
-        const sessionSteps = Math.max(0, sample.steps);
-        if (sessionSteps < lastSessionSteps) return;
-        lastSessionSteps = sessionSteps;
-        this.readings.steps = Math.max(0, baseline.steps) + sessionSteps;
+    // Activity history is opt-in; no pedometer reads occur without verified consent.
+    if (activityConsent) {
+      await this.attach(generation, () => Pedometer.isAvailableAsync(), async () => {
+        const now = new Date();
+        const dayStart = new Date(now);
+        dayStart.setHours(0, 0, 0, 0);
+        const baseline = await Pedometer.getStepCountAsync(dayStart, now);
+        if (!this.isCurrent(generation) || !baseline || !isFiniteNumber(baseline.steps)) return null;
+  
+        let lastSessionSteps = 0;
+        this.readings.steps = Math.max(0, baseline.steps);
         this.notify(generation);
+        return Pedometer.watchStepCount((sample) => {
+          if (!this.isCurrent(generation) || !isFiniteNumber(sample?.steps)) return;
+          const sessionSteps = Math.max(0, sample.steps);
+          if (sessionSteps < lastSessionSteps) return;
+          lastSessionSteps = sessionSteps;
+          this.readings.steps = Math.max(0, baseline.steps) + sessionSteps;
+          this.notify(generation);
+        });
       });
-    });
+    }
   }
 
   stop(): void {
