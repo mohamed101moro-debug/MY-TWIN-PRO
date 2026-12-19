@@ -255,6 +255,26 @@ async def energy_status(
     }
 
 
+@router.post("/rest")
+async def rest_energy(uid: str = Depends(get_current_user_id)):
+    cooldown_key = "energy_rest:" + uid
+    if cget(cooldown_key):
+        raise HTTPException(429, "REST_COOLDOWN_ACTIVE")
+    try:
+        from app.engine.energy.twin_energy_engine import twin_energy_engine
+        state = await twin_energy_engine.restore_energy(uid, amount=0.10, source="rest")
+        cset(cooldown_key, True, 1800)
+        return {
+            "success": True,
+            "energy": state.get("energy", 0.5),
+            "living_message": "استراحة قصيرة أعادت جزءًا من طاقتك. يمكنك العودة للحوار.",
+            "cooldown_seconds": 1800,
+        }
+    except Exception as exc:
+        logger.error("Energy rest failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "ENERGY_REST_UNAVAILABLE") from exc
+
+
 @router.post("/ad-reward")
 async def ad_reward(uid: str = Depends(get_current_user_id)):
     # Client callbacks are not proof of an ad impression. Keep rewards disabled
