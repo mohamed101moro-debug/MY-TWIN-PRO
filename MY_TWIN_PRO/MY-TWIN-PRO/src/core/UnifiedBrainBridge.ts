@@ -59,7 +59,7 @@ class UnifiedBrainBridge {
 
   async getTwinState(): Promise<any> {
     try {
-      return await apiGet(`/api/twin/state/${this.userId}`) || {};
+      return await apiGet('/api/twin/state') || {};
     } catch (e) { return {}; }
   }
 
