@@ -24,6 +24,8 @@ export class EconomyEngine {
   private balance: SoulPointsBalance = { total: 0, earned_today: 0, lifetime: 0, history: [] };
   private state: EconomyState | null = null;
   private loaded = false;
+  private currentUserId: string | null = null;
+  private loadedUserId: string | null = null;
 
   /* ── الطاقة (الخادم هو الحقيقة) ─────────────────────────── */
   async refresh(): Promise<EconomyState | null> {
@@ -67,15 +69,32 @@ export class EconomyEngine {
   }
 
   /* ── نقاط الروح (محفوظة، غير وهمية، بقرار المالك) ───────── */
-  private async load(): Promise<void> {
-    if (this.loaded) return;
-    try { const raw = await AsyncStorage.getItem(POINTS_KEY); if (raw) this.balance = JSON.parse(raw); } catch {}
+  private async load(userId?: string): Promise<void> {
+    if (userId) this.currentUserId = userId;
+    const owner = this.currentUserId || 'anonymous';
+    if (this.loaded && this.loadedUserId === owner) return;
+    this.balance = { total: 0, earned_today: 0, lifetime: 0, history: [] };
+    try {
+      const raw = await AsyncStorage.getItem(POINTS_KEY + ':' + owner);
+      if (raw) this.balance = JSON.parse(raw);
+    } catch {}
     this.loaded = true;
+    this.loadedUserId = owner;
   }
   private async persist(): Promise<void> {
-    try { await AsyncStorage.setItem(POINTS_KEY, JSON.stringify(this.balance)); } catch {}
+    try {
+      const owner = this.currentUserId || 'anonymous';
+      await AsyncStorage.setItem(POINTS_KEY + ':' + owner, JSON.stringify(this.balance));
+    } catch {}
   }
-  async initialize(userId?: string): Promise<void> { await this.load(); await this.refresh(); }
+  async initialize(userId?: string): Promise<void> {
+    if (userId && this.currentUserId !== userId) {
+      this.currentUserId = userId;
+      this.loaded = false;
+    }
+    await this.load(userId);
+    await this.refresh();
+  }
   async addPoints(source: SoulPointTransaction['source'], amount: number, description: string): Promise<number> {
     await this.load();
     this.balance.total += amount; this.balance.earned_today += amount; this.balance.lifetime += amount;
@@ -94,7 +113,17 @@ export class EconomyEngine {
     return true;
   }
   getBalance(): SoulPointsBalance { return { ...this.balance, history: [...this.balance.history] }; }
-  async isDailyLoginClaimedToday(): Promise<boolean> {\n    await this.load();\n    return this.balance.last_daily_login_date === new Date().toISOString().slice(0, 10);\n  }\n  async claimDailyLogin(userId?: string): Promise<number> {\n    await this.load();\n    const today = new Date().toISOString().slice(0, 10);\n    if (this.balance.last_daily_login_date === today) return this.balance.total;\n    this.balance.last_daily_login_date = today;\n    return this.addPoints('daily_login', 5, 'تسجيل الدخول اليومي');\n  }
+  async isDailyLoginClaimedToday(userId?: string): Promise<boolean> {
+    await this.load(userId);
+    return this.balance.last_daily_login_date === new Date().toISOString().slice(0, 10);
+  }
+  async claimDailyLogin(userId?: string): Promise<number> {
+    await this.load(userId);
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.balance.last_daily_login_date === today) return this.balance.total;
+    this.balance.last_daily_login_date = today;
+    return this.addPoints('daily_login', 5, 'تسجيل الدخول اليومي');
+  }
   async rewardStudySession(): Promise<number> { return this.addPoints('study_session', 15, 'إنهاء جلسة دراسة'); }
   async rewardDream(): Promise<number> { return this.addPoints('dream', 10, 'استكشاف حلم'); }
   async rewardReferral(): Promise<number> { return this.addPoints('referral', 100, 'أحضرت روحاً جديدة'); }
