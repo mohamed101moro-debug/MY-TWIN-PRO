@@ -1,11 +1,10 @@
 import { EventBus } from '../core/EventBus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { economyEngine } from './EconomyEngine';
-import { explorerPassBridge } from './ExplorerPassBridge';
 
 interface SurpriseReward {
   id: string;
-  type: 'soul_points' | 'explorer_pass';
+  type: 'soul_points';
   amount: number;
   message_ar: string;
   message_en: string;
@@ -25,19 +24,8 @@ export class SurpriseRewards {
     this.listenToEvents();
   }
 
-  /** الاستماع لأحداث منح المفاجآت */
-  private listenToEvents(): void {
-    // مستمع SURPRISE_EXPLORER_PASS
-    EventBus.on('SURPRISE_EXPLORER_PASS', async (payload: any) => {
-      const userId = payload?.userId;
-      if (userId) {
-        const activated = await explorerPassBridge.activatePass(userId);
-        if (activated) console.log('[Surprise] Server-authorized Explorer Pass activated');
-      }
-    });
-
-
-  }
+  /** Surprise rewards are local Soul Points only; server entitlements stay server-owned. */
+  private listenToEvents(): void {}
 
   /** التحقق من استحقاق هدية مفاجئة */
   async checkForSurprise(userId: string): Promise<{ eligible: boolean; reward?: SurpriseReward }> {
@@ -69,11 +57,6 @@ export class SurpriseRewards {
       case 'soul_points':
         await economyEngine.surpriseReward(reward.amount, reward.message_ar);
         break;
-      case 'explorer_pass': {
-        const activated = await explorerPassBridge.activatePass(userId);
-        if (!activated) return;
-        break;
-      }
     }
 
     EventBus.emit('SURPRISE_GRANTED', {
