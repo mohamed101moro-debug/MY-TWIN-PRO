@@ -8,7 +8,7 @@ Run with:
 pytest -q backend/tests
 ```
 
-The suite must not require production credentials or contact production services. Feature tests inject deterministic AI and memory dependencies. API contract tests exercise public health endpoints and assert authentication boundaries for protected routes. TCMA tests use fake database adapters for user/engine isolation.
+The suite must not require production credentials or contact production services. Feature tests inject deterministic AI and memory dependencies. API contract tests exercise public health endpoints and assert authentication boundaries for protected routes. TCMA tests use fake database adapters for user/engine isolation. Private file storage tests use a fake storage/database adapter to verify owner-scoped listing, signed downloads, and deletion, including cross-account denial without touching another user's object.
 
 ## Isolated Supabase integration tests
 
