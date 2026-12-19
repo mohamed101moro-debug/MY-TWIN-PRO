@@ -55,6 +55,7 @@ export interface CapabilityState {
   interpretDream: (userId: string, dreamText: string, lang: string) => Promise<any>;
   getUserStats: (userId: string) => Promise<void>;
   getRecommendations: (userId: string) => Promise<void>;
+  reset: () => void;
 }
 
 const consumeIfNeeded = (capability: string): boolean => {
@@ -183,4 +184,5 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
   getRecommendations: async (userId) => {
     try { const res = await apiGet(`/api/recommendations/daily?user_id=${userId}`); set({ recommendations: res.recommendations?.map((r: any) => r.message) || [] }); } catch (e) {}
   },
+  reset: () => set({ activeStudySession: null, activeBusinessProject: null, activeLifePlan: null, recentDreams: [], tasks: [], recommendations: [], proactiveMessage: '', userStats: null }),
 }));
