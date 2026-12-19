@@ -63,7 +63,7 @@ export default function TwinPlusWing() {
     
     // ✅ جلب طاقة الكيان من economy API
     try {
-      const { apiGet } = require('../../lib/httpClient');
+      const { apiGet } = require('../../../lib/httpClient');
       const energyRes = await apiGet(`/api/economy/energy/status?user_id=${userId}`);
       if (energyRes?.energy !== undefined) {
         setTwinEnergy(energyRes.energy);
@@ -137,7 +137,11 @@ export default function TwinPlusWing() {
 
   const handleDailyLogin = async () => {
     if (!userId) return;
-    if (await economyEngine.isDailyLoginClaimedToday()) {\n      Alert.alert('☀️', rtl.isRTL ? 'حصلت على مكافأة اليوم بالفعل.' : 'Daily reward already claimed.');\n      return;\n    }\n    const newTotal = await economyEngine.claimDailyLogin(userId);
+    if (await economyEngine.isDailyLoginClaimedToday(userId)) {
+      Alert.alert('☀️', rtl.isRTL ? 'حصلت على مكافأة اليوم بالفعل.' : 'Daily reward already claimed.');
+      return;
+    }
+    const newTotal = await economyEngine.claimDailyLogin(userId);
     
     Alert.alert('☀️', rtl.isRTL ? `+5 Soul Points! الرصيد: ${newTotal}` : `+5 Soul Points! Balance: ${newTotal}`);
     setSoulBalance(economyEngine.getBalance());
