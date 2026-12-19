@@ -255,7 +255,7 @@ async def economy_balance(
         },
         "ads": None,
         "ads_enabled": False,
-        "billing_enabled": bool(os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")),
+        "billing_enabled": _billing_ready(),
         "rest_options": [],
     }
 
