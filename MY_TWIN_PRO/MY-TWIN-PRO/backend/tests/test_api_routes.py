@@ -1,64 +1,48 @@
-"""اختبارات API الأساسية - محدثة لـ v18.0.0"""
-import pytest
+"""Current public API contract tests (no production credentials or AI calls)."""
 from fastapi.testclient import TestClient
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+
 from main import app
 
 client = TestClient(app)
 
-def test_root():
+
+def test_root_reports_current_living_runtime_contract():
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json()["status"] == "running"
-    assert response.json()["twin_os_kernel"] == True
+    payload = response.json()
+    assert payload["name"] == "My Twin"
+    assert payload["status"] == "alive"
+    assert "kernel" in payload
+    assert isinstance(payload["engines"], int)
 
-def test_health():
+
+def test_health_reports_current_api_contract():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json()["api"] == "healthy"
+    payload = response.json()
+    assert payload["api"] == "healthy"
+    assert payload["version"]
+    assert "kernel" in payload
+    assert isinstance(payload["disabled"], list)
 
-def test_chat_missing_fields():
-    response = client.post("/api/chat", json={})
-    assert response.status_code == 422
 
-def test_chat_valid():
-    response = client.post("/api/chat", json={
-        "message": "مرحباً", "lang": "ar", "user_id": "test_user"
-    })
+def test_compatibility_health_endpoint_is_live():
+    response = client.get("/api/health")
     assert response.status_code == 200
-    data = response.json()
-    assert "reply" in data
-    assert len(data["reply"]) > 0
+    assert response.json() == {
+        "ok": True,
+        "status": "healthy",
+        "service": "my-twin-pro",
+    }
 
-def test_avatar_get():
-    response = client.get("/api/avatar/get?user_id=test&gender=female")
-    assert response.status_code == 200
 
-def test_consciousness_status():
-    response = client.get("/api/consciousness/status?user_id=test")
-    assert response.status_code == 200
-    assert "unified_feeling" in response.json()
+def test_chat_requires_a_verified_user():
+    response = client.post("/api/chat", json={"message": "مرحباً", "lang": "ar"})
+    assert response.status_code == 401
 
-def test_projects_list():
-    response = client.get("/api/projects?user_id=test")
-    assert response.status_code == 200
-    assert "projects" in response.json()
 
-def test_study_start():
-    response = client.post("/api/study/start", json={
-        "user_id": "test", "concept": "gravity", "language": "ar"
-    })
-    assert response.status_code == 200
-
-def test_pass_dashboard():
-    response = client.get("/api/pass/dashboard?user_id=test")
-    assert response.status_code == 200
-
-def test_smart_home_status():
-    response = client.get("/api/smart-home/status?user_id=test")
-    assert response.status_code == 200
-
-def test_ads_status():
-    response = client.get("/api/ads/status")
-    assert response.status_code == 200
+def test_profile_and_memory_routes_require_a_verified_user():
+    profile = client.get("/api/profile/")
+    memories = client.get("/api/memories/")
+    assert profile.status_code == 401
+    assert memories.status_code == 401

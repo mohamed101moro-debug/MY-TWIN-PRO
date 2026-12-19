@@ -4,9 +4,6 @@ import uuid
 
 import pytest
 
-# Legacy suites target removed contracts; their reactivation is tracked in TESTING.md.
-collect_ignore = ["test_api_routes.py", "test_memory_engine.py"]
-
 
 @pytest.fixture(autouse=True)
 def isolated_supabase_for_integration(request, monkeypatch):

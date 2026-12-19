@@ -1,5 +1,9 @@
-# Legacy test quarantine
+# Historical legacy-test quarantine record
 
-`test_api_routes.py` و`test_memory_engine.py` هما اختبارات تاريخية خارج عقد الإصدار الحالي. الأول يستورد التطبيق مع افتراضات Supabase خارجية، والثاني يستورد `backend.memory_engine` الذي لم يعد وحدة موجودة في البنية الحالية.
+This file records the former quarantine decision. The quarantine has been resolved on the current phase-one test branch:
 
-تم عزلهما من الجمع التلقائي عبر `conftest.py` بدلاً من اعتبارهما ناجحين. بوابة CI تستخدم اختبارات release مركزة ومعلنة صراحة. إعادة أي اختبار إلى البوابة تتطلب إما mock/staging contract جديداً أو نقله إلى وحدة الإنتاج الحالية مع معيار قبول محدث.
+- `test_api_routes.py` now targets the active FastAPI root, health, chat, profile, and memory route contracts.
+- `test_memory_engine.py` now tests the current TCMA importance and unified-memory interfaces; it no longer imports the removed `backend.memory_engine` module.
+- Both modules are included in normal pytest collection. Do not add them to `collect_ignore` again.
+
+The current test strategy and isolated integration-test requirements are documented in `TESTING.md`.
