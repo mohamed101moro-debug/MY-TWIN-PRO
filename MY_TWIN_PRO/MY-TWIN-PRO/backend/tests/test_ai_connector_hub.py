@@ -231,7 +231,7 @@ async def test_context_bridge_reads_from_mytwin_owned_engines(monkeypatch):
                 "importance": 80,
             }]}
 
-        async def get_engine_outputs(self, user_id, engine_name, limit=5):
+        async def get_engine_outputs(self, user_id, engine_name, limit=5, strict=False):
             calls["events"] = (user_id, engine_name, limit)
             return [{
                 "content": '[ENGINE:twin_eye_event]{"event_type":"task_completed","summary":"Build passed"}'
@@ -346,3 +346,33 @@ async def test_engine_memory_reads_are_scoped_to_requested_engine(monkeypatch):
     assert ("arabic_category", "twin_eye_event") in calls["filters"]
     assert calls["limit"] == 3
     assert result[0]["content"].startswith("[ENGINE:twin_eye_event]")
+
+
+@pytest.mark.asyncio
+async def test_strict_mytwin_memory_retrieval_does_not_silently_return_empty(monkeypatch):
+    from app.memory import unified_memory
+
+    monkeypatch.setattr(unified_memory, "DB_AVAILABLE", False)
+
+    with pytest.raises(RuntimeError, match="memory_store_unavailable"):
+        await unified_memory.unified_memory_engine.retrieve(
+            user_id="owner-4",
+            query="continuity",
+            strict=True,
+        )
+
+    assert await unified_memory.unified_memory_engine.retrieve(
+        user_id="owner-4",
+        query="continuity",
+    ) == {"memories": [], "count": 0}
+
+
+@pytest.mark.asyncio
+async def test_strict_engine_memory_read_fails_closed_when_store_is_unavailable(monkeypatch):
+    from app.memory import unified_memory
+
+    monkeypatch.setattr(unified_memory, "DB_AVAILABLE", False)
+    with pytest.raises(RuntimeError, match="memory_store_unavailable"):
+        await unified_memory.unified_memory_engine.get_engine_outputs(
+            "owner-4", "twin_eye_event", strict=True,
+        )
