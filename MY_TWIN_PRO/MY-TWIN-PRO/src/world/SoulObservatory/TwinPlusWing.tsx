@@ -92,7 +92,7 @@ export default function TwinPlusWing() {
       } else if (!result.cancelled) {
         Alert.alert(
           rtl.isRTL ? 'تعذر إتمام الاشتراك' : 'Purchase unavailable',
-          result.error || (rtl.isRTL ? 'تعذر التحقق من الشراء عبر Google Play.' : 'Google Play purchase verification failed.'),
+          result.message || (rtl.isRTL ? 'تعذر التحقق من الشراء عبر Google Play.' : 'Google Play purchase verification failed.'),
         );
       }
     } catch (error: any) {
