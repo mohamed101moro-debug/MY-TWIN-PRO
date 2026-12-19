@@ -28,7 +28,7 @@ TIER_CONFIGS: Dict[str, Dict[str, Any]] = {
         "ads_required": False, "memory_days": 365, "models": ["gemini", "openrouter", "groq"], "voice": "elevenlabs", "coaching": True, "dreams_feature": True, "study": True,
     },
     "yearly": {
-        "name": "Yearly", "price": 199, "billing_period": "yearly", "daily_messages": 9999,
+        "name": "Yearly", "price": 149.99, "billing_period": "yearly", "daily_messages": 9999,
         "daily_features": {"chat": 9999, "study": 9999, "content": 9999, "business": 9999, "code_lab": 9999, "life_coach": 9999, "dreams": 9999, "smart_home": 9999, "search": 9999, "translate": 9999, "summarize": 9999, "weather": 9999, "news": 9999, "currency": 9999, "voice": 9999},
         "ads_required": False, "memory_days": 999, "models": ["gemini", "openrouter", "groq"], "voice": "elevenlabs", "coaching": True, "dreams_feature": True, "study": True,
     },
