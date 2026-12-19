@@ -130,7 +130,27 @@ class UnifiedMemoryEngine:
         except: return 0
 
     async def get_engine_outputs(self, user_id, engine_name, limit=5):
-        return (await self.retrieve(user_id, f"[ENGINE:{engine_name}]", limit=limit, include_engine_outputs=True)).get("memories", [])
+        """Return only records owned by the requested engine namespace."""
+        if not DB_AVAILABLE:
+            return []
+        try:
+            safe_limit = max(1, min(int(limit), 100))
+            result = get_db().table(TABLE_NAME).select(
+                "id,expressed_text,real_emotion,importance,created_at,arabic_category"
+            ).eq("user_id", user_id).eq(
+                "arabic_category", engine_name
+            ).order("created_at", desc=True).limit(safe_limit).execute()
+            rows = getattr(result, "data", None) or []
+            return [{
+                "id": row.get("id"),
+                "content": row.get("expressed_text", ""),
+                "emotion": row.get("real_emotion", "neutral"),
+                "importance": row.get("importance", 40),
+                "created_at": row.get("created_at"),
+            } for row in rows if isinstance(row, dict)]
+        except Exception as exc:
+            logger.warning("Engine memory read failed for %s (%s)", engine_name, type(exc).__name__)
+            return []
     async def get_capability_memories(self, user_id, capability, limit=10):
         return (await self.retrieve(user_id, capability, limit=limit)).get("memories", [])
     async def get_on_this_day(self, user_id, limit=5):
