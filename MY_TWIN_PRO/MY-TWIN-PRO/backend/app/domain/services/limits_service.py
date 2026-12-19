@@ -1,72 +1,45 @@
-"""
-Limits Service v7.0 – متكامل مع Supabase و Tier Service
-===========================================================
-- حدود يومية لكل باقة (من tier_service)
-- تخزين في Supabase + Redis Cache
-- آمن ضد فقدان البيانات
-"""
+"""Atomic per-user daily limits backed by PostgreSQL as the source of truth."""
 import logging
-from typing import Dict, Tuple, Optional
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
+from typing import Dict, Tuple
+
 from app.infrastructure.cache.cache_service import get, set as cache_set
 from app.infrastructure.database.supabase_client import get_db
 
 logger = logging.getLogger(__name__)
 
+
 def _get_today() -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
-def _get_today_start() -> str:
-    return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
 
-async def _get_db_usage(user_id: str, usage_type: str, today: str) -> int:
-    """جلب الاستخدام من Supabase (مصدر دائم)"""
-    try:
-        db = get_db()
-        res = db.table("daily_usage").select("count").eq(
-            "user_id", user_id
-        ).eq("usage_type", usage_type).eq("date", today).single().execute()
-        if res.data:
-            return res.data.get("count", 0)
-        return 0
-    except Exception as e:
-        logger.debug(f"Failed to get db usage: {e}")
-        return 0
+def _rpc_integer(data) -> int:
+    value = data
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if isinstance(value, dict):
+        value = next(iter(value.values()), None)
+    if value is None:
+        raise RuntimeError("daily_usage_rpc_returned_empty")
+    return int(value)
 
-async def _increment_db_usage(user_id: str, usage_type: str, today: str, current_count: int):
-    """زيادة عداد الاستخدام في Supabase"""
-    try:
-        db = get_db()
-        db.table("daily_usage").upsert({
-            "user_id": user_id,
-            "usage_type": usage_type,
-            "date": today,
-            "count": current_count + 1,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }).execute()
-    except Exception as e:
-        logger.warning(f"Failed to increment db usage: {e}")
 
 async def check_message_limit(uid: str, tier: str) -> Tuple[bool, int]:
-    """Consume one daily message atomically in PostgreSQL (single source of truth)."""
+    """Atomically consume one daily message in PostgreSQL."""
     from app.domain.services.tier_service import get_daily_messages
+
     today = _get_today()
     limit = get_daily_messages(tier)
+    if limit <= 0:
+        return False, 0
     if limit >= 9999:
         return True, limit
+
     try:
-        result = get_db().rpc(
+        consumed = _rpc_integer(get_db().rpc(
             "consume_daily_message",
             {"p_user_id": uid, "p_limit": limit},
-        ).execute()
-        consumed = result.data
-        if isinstance(consumed, list):
-            consumed = consumed[0] if consumed else None
-        if isinstance(consumed, dict):
-            consumed = next(iter(consumed.values()), None)
-        if consumed is None:
-            raise RuntimeError("daily_usage_rpc_returned_empty")
-        consumed = int(consumed)
+        ).execute().data)
         if consumed < 0:
             return False, 0
         cache_set(f"msg:{uid}:{today}", consumed, 86400)
@@ -77,61 +50,81 @@ async def check_message_limit(uid: str, tier: str) -> Tuple[bool, int]:
 
 
 async def check_feature_usage(uid: str, tier: str, feature: str) -> Tuple[bool, int]:
-    """التحقق من حد استخدام ميزة معينة"""
+    """Atomically consume one daily feature unit; client caches are never authoritative."""
     from app.domain.services.tier_service import get_feature_limit, get_tier_features
-    
-    # 1. التحقق من صلاحية الميزة للباقة
+
     features = get_tier_features(tier)
     if feature in features and not features[feature]:
         return False, 0
 
-    today = _get_today()
-    key = f"feat:{uid}:{feature}:{today}"
-    
-    # 2. جلب من الكاش
-    used_cache = get(key)
-    if used_cache is not None:
-        used = used_cache
-    else:
-        used = await _get_db_usage(uid, f"feature:{feature}", today)
-        cache_set(key, used, 86400)
-    
     limit = get_feature_limit(tier, feature)
-    if limit >= 9999:
-        return True, 9999
-    
-    if used >= limit:
+    if limit <= 0:
         return False, 0
-    
-    # 3. زيادة العداد
-    cache_set(key, used + 1, 86400)
-    await _increment_db_usage(uid, f"feature:{feature}", today, used)
-    
-    remaining = limit - used - 1
-    return True, remaining
+    if limit >= 9999:
+        return True, limit
+
+    today = _get_today()
+    try:
+        consumed = _rpc_integer(get_db().rpc(
+            "consume_daily_feature",
+            {
+                "p_user_id": uid,
+                "p_feature": feature,
+                "p_limit": limit,
+            },
+        ).execute().data)
+        if consumed < 0:
+            return False, 0
+        cache_set(f"feat:{uid}:{feature}:{today}", consumed, 86400)
+        return True, max(0, limit - consumed)
+    except Exception as exc:
+        logger.error("Atomic daily feature usage failed (%s)", type(exc).__name__)
+        raise RuntimeError("FEATURE_COUNTER_UNAVAILABLE") from exc
 
 
 def get_usage_summary(uid: str, tier: str) -> Dict:
-    """ملخص الاستخدام اليومي (متزامن - من الكاش فقط للسرعة)"""
+    """Read daily usage from PostgreSQL, falling back to cache only on read failure."""
     from app.domain.services.tier_service import get_daily_messages, get_all_feature_limits
+
     today = _get_today()
-    
-    msg_used = get(f"msg:{uid}:{today}") or 0
     msg_limit = get_daily_messages(tier)
-    
     all_feature_limits = get_all_feature_limits()
+    usage_by_type: Dict[str, int] = {}
+
+    try:
+        rows = (
+            get_db().table("daily_usage")
+            .select("usage_type,count")
+            .eq("user_id", uid)
+            .eq("date", today)
+            .execute()
+        ).data or []
+        usage_by_type = {
+            str(row.get("usage_type") or ""): int(row.get("count") or 0)
+            for row in rows
+        }
+    except Exception as exc:
+        logger.warning("Daily usage summary DB read failed (%s)", type(exc).__name__)
+        usage_by_type["messages"] = int(get(f"msg:{uid}:{today}") or 0)
+        for feature in all_feature_limits:
+            usage_by_type[f"feature:{feature}"] = int(
+                get(f"feat:{uid}:{feature}:{today}") or 0
+            )
+
+    msg_used = usage_by_type.get("messages", 0)
+    cache_set(f"msg:{uid}:{today}", msg_used, 86400)
     feature_usage = {}
-    for feature in all_feature_limits:
-        key = f"feat:{uid}:{feature}:{today}"
-        used = get(key) or 0
-        limit = all_feature_limits.get(feature, {}).get(tier, 0)
+    for feature, tier_limits in all_feature_limits.items():
+        used = usage_by_type.get(f"feature:{feature}", 0)
+        limit = int(tier_limits.get(tier, 0))
+        cache_set(f"feat:{uid}:{feature}:{today}", used, 86400)
         if used > 0 or limit > 0:
             feature_usage[feature] = {
                 "used": used,
                 "limit": limit,
                 "remaining": max(0, limit - used),
             }
-    
+
     return {
         "messages": {
             "used": msg_used,
@@ -143,14 +136,13 @@ def get_usage_summary(uid: str, tier: str) -> Dict:
 
 
 async def reset_daily_usage(user_id: str):
-    """إعادة تعيين الاستخدام اليومي (تُستدعى عند منتصف الليل)"""
+    """Prune historical daily counters; today's counters remain intact."""
     today = _get_today()
-    db = get_db()
     try:
-        db.table("daily_usage").delete().eq("user_id", user_id).lt("date", today).execute()
-        logger.debug(f"Daily usage reset for {user_id}")
-    except Exception as e:
-        logger.warning(f"Failed to reset daily usage: {e}")
+        get_db().table("daily_usage").delete().eq("user_id", user_id).lt("date", today).execute()
+        logger.debug("Daily usage reset for user")
+    except Exception as exc:
+        logger.warning("Daily usage cleanup failed (%s)", type(exc).__name__)
 
 
-logger.info("✅ Limits Service v7.0 initialized — Supabase + Cache")
+logger.info("Limits Service initialized — atomic PostgreSQL counters")
