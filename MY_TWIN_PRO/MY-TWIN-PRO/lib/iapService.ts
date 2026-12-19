@@ -1,6 +1,6 @@
 /**
  * iapService.ts – SoulSync MyTwin AI
- * Google Play Billing v7 عبر NativeModules.BillingModule
+ * Google Play Billing 6.2.1 عبر NativeModules.BillingModule
  * متوافق مع SDK 52 + Old Architecture + بدون مكتبات خارجية
  */
 
@@ -50,7 +50,7 @@ export async function initializeIAP(): Promise<boolean> {
   try {
     await BillingModule.startConnection();
     _initialized = true;
-    console.log('[IAP] ✅ Google Play Billing v7 connected');
+    console.log('[IAP] ✅ Google Play Billing 6.2.1 connected');
     return true;
   } catch (err: any) {
     console.error('[IAP] startConnection failed:', err?.message);
