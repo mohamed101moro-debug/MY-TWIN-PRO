@@ -1,6 +1,6 @@
 /** AuthService v3 — توكن موحد (mytwin-token) + أخطاء حية + استعادة كريمة.
  * يغلق فجوة تعدد أماكن حفظ التوكن بين httpClient وبقية الطبقات. */
-import { apiPost, apiGet, setToken, removeToken, getStoredToken } from '../../lib/httpClient';
+import { apiPost, apiGet, setToken, setRefreshToken, removeToken, getStoredToken } from '../../lib/httpClient';
 import { googleLogin } from '../../lib/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -14,8 +14,9 @@ export interface SessionRestoreResult {
   canRestore: boolean; token?: string; user_id?: string; reason?: string;
 }
 
-async function persistSession(token: string, userId: string): Promise<void> {
-  await setToken(token);                      // مفتاح httpClient الموحد
+async function persistSession(token: string, userId: string, refreshToken?: string): Promise<void> {
+  await setToken(token);
+  if (refreshToken) await setRefreshToken(refreshToken);
   await AsyncStorage.setItem(KEYS.USER, userId);
 }
 
@@ -23,8 +24,8 @@ export class AuthService {
   async login(email: string, password: string): Promise<AuthResult> {
     const data = await apiPost('/api/auth/login', { email: email.trim(), password });
     if (data?.token && data?.user_id) {
-      await persistSession(data.token, data.user_id);
-      return { token: data.token, user_id: data.user_id, onboarded: true, isNewUser: false };
+      await persistSession(data.token, data.user_id, data.refresh_token);
+      return { token: data.token, user_id: data.user_id, onboarded: !!data.onboarded, isNewUser: !data.onboarded };
     }
     throw new Error(data?.message || 'بيانات الدخول غير صحيحة.');
   }
@@ -32,8 +33,8 @@ export class AuthService {
   async signup(email: string, password: string, twinName: string = 'توأمك', lang: string = 'ar'): Promise<AuthResult> {
     const data = await apiPost('/api/auth/signup', { email: email.trim(), password, twin_name: twinName, lang });
     if (data?.token && data?.user_id) {
-      await persistSession(data.token, data.user_id);
-      return { token: data.token, user_id: data.user_id, onboarded: false, twin_name: twinName, isNewUser: true };
+      await persistSession(data.token, data.user_id, data.refresh_token);
+      return { token: data.token, user_id: data.user_id, onboarded: !!data.onboarded, twin_name: twinName, isNewUser: true };
     }
     throw new Error(data?.message || 'تعذر إنشاء الحساب. حاول مرة أخرى.');
   }
@@ -41,8 +42,8 @@ export class AuthService {
   async loginWithGoogle(lang: string = 'ar'): Promise<AuthResult> {
     const data = await googleLogin(lang);
     if (data?.token && data?.user_id) {
-      await persistSession(data.token, data.user_id);
-      return { token: data.token, user_id: data.user_id, onboarded: data.onboarded || false, isNewUser: !data.onboarded };
+      await persistSession(data.token, data.user_id, data.refresh_token);
+      return { token: data.token, user_id: data.user_id, onboarded: !!data.onboarded, isNewUser: !data.onboarded };
     }
     throw new Error(data?.message || 'تعذر تسجيل الدخول بـ Google. حاول مرة أخرى.');
   }
