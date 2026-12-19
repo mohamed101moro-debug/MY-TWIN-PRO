@@ -16,7 +16,7 @@ Twin Energy Engine v2.0 — طاقة الكيان المتكاملة
 """
 import logging
 from typing import Dict, Any, Optional
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 logger = logging.getLogger("twin_energy_engine")
 
@@ -103,6 +103,24 @@ class TwinEnergyEngine:
         
         # تطبيع
         total_energy = max(0.05, min(1.0, total_energy))
+
+        # A recent server-authorized rest/upgrade may temporarily lift the
+        # computed baseline. The override is persisted in TwinInternalState.
+        try:
+            from app.twin_state.internal_state import twin_internal_state
+            persisted = await twin_internal_state.get_state(user_id)
+            override_until = persisted.get("energy_override_until")
+            override_value = persisted.get("energy_override")
+            if override_until and override_value is not None:
+                expiry = datetime.fromisoformat(str(override_until).replace("Z", "+00:00"))
+                if expiry > now:
+                    total_energy = max(total_energy, min(1.0, max(0.05, float(override_value))))
+                else:
+                    persisted.pop("energy_override", None)
+                    persisted.pop("energy_override_until", None)
+                    await twin_internal_state._save_state(user_id, persisted)
+        except Exception:
+            pass
         
         # ═══════════════════════════════════════════
         # 7. تحديد الحالة والتوصية
@@ -172,7 +190,15 @@ class TwinEnergyEngine:
         drain = 0.01 + (intensity * 0.02)
         current = self._states[user_id]["energy"]
         self._states[user_id]["energy"] = max(0.05, current - drain)
-        
+        try:
+            from app.twin_state.internal_state import twin_internal_state
+            istate = await twin_internal_state.get_state(user_id)
+            istate["energy_level"] = self._states[user_id]["energy"]
+            if istate.get("energy_override_until"):
+                istate["energy_override"] = self._states[user_id]["energy"]
+            await twin_internal_state._save_state(user_id, istate)
+        except Exception:
+            pass
         return self._states[user_id]
     
     async def restore_energy(
@@ -201,6 +227,9 @@ class TwinEnergyEngine:
             from app.twin_state.internal_state import twin_internal_state
             istate = await twin_internal_state.get_state(user_id)
             istate["energy_level"] = self._states[user_id]["energy"]
+            istate["energy_override"] = self._states[user_id]["energy"]
+            duration = timedelta(minutes=30) if source == "rest" else timedelta(hours=24)
+            istate["energy_override_until"] = (datetime.now(timezone.utc) + duration).isoformat()
             await twin_internal_state._save_state(user_id, istate)
         except Exception:
             pass
