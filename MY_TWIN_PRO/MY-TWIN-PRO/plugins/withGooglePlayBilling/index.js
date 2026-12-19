@@ -81,7 +81,7 @@ class BillingModule(reactContext: ReactApplicationContext) :
                     item.putString("title", detail.title)
                     item.putString("description", detail.description)
                     val phase = detail.subscriptionOfferDetails
-                        ?.firstOrNull()?.pricingPhases?.pricingPhaseList?.firstOrNull()
+                        ?.firstOrNull()?.pricingPhases?.pricingPhaseList?.lastOrNull()
                     if (phase != null) {
                         item.putString("formattedPrice", phase.formattedPrice)
                         item.putString("priceCurrencyCode", phase.priceCurrencyCode)
