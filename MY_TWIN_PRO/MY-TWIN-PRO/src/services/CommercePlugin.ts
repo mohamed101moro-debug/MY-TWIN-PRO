@@ -1,4 +1,5 @@
 import { apiGet } from '../../lib/httpClient';
+import { API_BASE_URL } from '../../lib/apiConfig';
 import {
   initializeIAP,
   purchaseSubscription as iapPurchase,
@@ -28,9 +29,7 @@ export interface PurchaseResult {
   needsRestore?: boolean;
 }
 
-const API_URL = typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL
-  ? process.env.EXPO_PUBLIC_API_URL
-  : 'https://live-game-show-production-317b.up.railway.app';
+const API_URL = API_BASE_URL;
 
 export class CommercePlugin {
   private initialized = false;
