@@ -9,33 +9,32 @@ import { explorerPassBridge } from '../../services/ExplorerPassBridge';
 import { economyEngine, SoulPointsBalance } from '../../services/EconomyEngine';
 import { PlanTier } from '../../services/CommercePlugin';
 import { loadSubscriptionProducts, PRODUCT_IDS } from '../../../lib/iapService';
-import { Crown, Star, CheckCircle2, Brain, Zap, Sparkles, ArrowRight, RefreshCw, Play, Gift, TrendingUp, Battery, BatteryWarning, BatteryFull } from 'lucide-react-native';
+import { Crown, CheckCircle2, Zap, Sparkles, ArrowRight, RefreshCw, Play, Gift, TrendingUp, Battery, BatteryWarning, BatteryFull } from 'lucide-react-native';
 
 interface Plan {
   id: PlanTier; name: string; period: string;
   billingNote: string; color: string;
   tagline_ar: string; tagline_en: string;
-  experienceLevel: number;
-  popular?: boolean; highlight?: boolean;
+  highlight?: boolean;
   features_ar: string[]; features_en: string[];
 }
 
 const PLANS: Plan[] = [
-  { id: 'free', name: 'Free', period: '', billingNote: '', color: '#94A3B8', tagline_ar: 'ابدأ رحلتك', tagline_en: 'Begin your journey', experienceLevel: 1,
+  { id: 'free', name: 'Free', period: '', billingNote: '', color: '#94A3B8', tagline_ar: 'ابدأ رحلتك', tagline_en: 'Begin your journey',
     features_ar: ['١٥ رسالة يومياً', 'ذاكرة ٣ أيام', 'مذاكرة (مرة/يوم)', 'مكافآت يومية محلية'],
     features_en: ['15 messages/day', '3-day memory', 'Study (1x/day)', 'Local daily rewards'] },
-  { id: 'plus', name: 'Plus', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#F59E0B', tagline_ar: 'ذاكرة أعمق وتفاعل أكثر', tagline_en: 'Deeper memory and richer interaction', experienceLevel: 2, popular: true,
-    features_ar: ['٥٠ رسالة يومياً', 'ذاكرة ٣٠ يوم', 'إنشاء صور', 'مزايا Plus بدون إعلانات مكافآت'],
-    features_en: ['50 messages/day', '30-day memory', 'Image creation', 'Plus features without rewarded ads'] },
-  { id: 'premium', name: 'Premium', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#3B82F6', tagline_ar: 'رؤية وصوت وقدرات أوسع', tagline_en: 'Expanded vision, voice, and capabilities', experienceLevel: 3,
-    features_ar: ['١٥٠ رسالة يومياً', 'ذاكرة ٩٠ يوم', 'صوت ElevenLabs', 'بدون إعلانات'],
-    features_en: ['150 messages/day', '90-day memory', 'ElevenLabs Voice', 'No ads'] },
-  { id: 'pro', name: 'Pro', period: '/٦ أشهر', billingNote: 'دفع كل 6 أشهر', color: '#8B5CF6', tagline_ar: 'قدرات متقدمة واستمرارية أعمق', tagline_en: 'Advanced capabilities and deeper continuity', experienceLevel: 4,
-    features_ar: ['٥٠٠ رسالة يومياً', 'ذاكرة سنة', 'قدرات متقدمة وحدود موسعة', 'دعم VIP'],
-    features_en: ['500 messages/day', '1-year memory', 'Advanced capabilities and expanded limits', 'VIP Support'] },
-  { id: 'yearly', name: 'Yearly', period: '/سنة', billingNote: 'وفّر 16.6%', color: '#EC4899', tagline_ar: 'تجربة MyTwin الأوسع', tagline_en: 'The broadest MyTwin experience', experienceLevel: 5, highlight: true,
-    features_ar: ['حتى ٩٩٩٩ رسالة يومياً', 'ذاكرة موسعة', 'أعلى حدود الاستخدام', 'تفاعل استباقي'],
-    features_en: ['Up to 9,999 messages/day', 'Extended memory', 'Highest usage limits', 'Proactive interaction'] },
+  { id: 'plus', name: 'Plus', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#F59E0B', tagline_ar: 'ذاكرة أعمق وتفاعل أكثر', tagline_en: 'Deeper memory and richer interaction',
+    features_ar: ['٥٠ رسالة يومياً', 'ذاكرة ٣٠ يوم', 'مكالمات صوتية', 'Rituals يومية', 'Presence محسّنة'],
+    features_en: ['50 messages/day', '30-day memory', 'Voice calls', 'Daily rituals', 'Enhanced presence'] },
+  { id: 'premium', name: 'Premium', period: '/شهر', billingNote: 'تدفع شهرياً', color: '#3B82F6', tagline_ar: 'رؤية وصوت وقدرات أوسع', tagline_en: 'Expanded vision, voice, and capabilities',
+    features_ar: ['١٥٠ رسالة يومياً', 'ذاكرة ٩٠ يوم', 'صوت ElevenLabs عربي', 'رؤية مشتركة', 'تنبؤات سلوكية', 'تحليل أحلام', 'تفاعل استباقي'],
+    features_en: ['150 messages/day', '90-day memory', 'Arabic ElevenLabs voice', 'Shared vision', 'Behavioral predictions', 'Dream analysis', 'Proactive interaction'] },
+  { id: 'pro', name: 'Pro', period: '/٦ أشهر', billingNote: 'دفع كل 6 أشهر', color: '#8B5CF6', tagline_ar: 'قدرات متقدمة واستمرارية أعمق', tagline_en: 'Advanced capabilities and deeper continuity',
+    features_ar: ['٥٠٠ رسالة يومياً', 'ذاكرة سنة', 'أولوية استدلال AI', 'تنبؤات متقدمة', 'استقلالية متقدمة', 'إدراك حسي متقدم', 'ميزات تجريبية مستقبلية'],
+    features_en: ['500 messages/day', '1-year memory', 'Priority AI inference', 'Advanced predictions', 'Advanced autonomy', 'Advanced sensory capabilities', 'Experimental features'] },
+  { id: 'yearly', name: 'Yearly', period: '/سنة', billingNote: 'وفّر 16.6%', color: '#EC4899', tagline_ar: 'تجربة MyTwin الأوسع', tagline_en: 'The broadest MyTwin experience', highlight: true,
+    features_ar: ['حتى ٩٩٩٩ رسالة يومياً', 'ذاكرة ممتدة', 'كل مزايا Premium', 'ميزات مبكرة'],
+    features_en: ['Up to 9,999 messages/day', 'Extended memory', 'All Premium features', 'Early access features'] },
 ];
 
 export default function TwinPlusWing() {
@@ -279,7 +278,6 @@ export default function TwinPlusWing() {
         const isLoading = loadingPlan === plan.id;
         return (
           <View key={plan.id} style={[styles.planCard, { borderColor: plan.color + '40' }, plan.highlight && { borderColor: plan.color, borderWidth: 2 }, isCurrent && { borderColor: '#10B981', borderWidth: 2 }]}>
-            {plan.popular && !isCurrent && <View style={[styles.badge, { backgroundColor: plan.color }]}><Star size={11} stroke="#FFF" /><Text style={styles.badgeText}>{rtl.isRTL ? 'الأكثر شيوعاً' : 'Most Popular'}</Text></View>}
             {plan.highlight && !isCurrent && <View style={[styles.badge, { backgroundColor: plan.color }]}><Crown size={11} stroke="#FFF" /><Text style={styles.badgeText}>{rtl.isRTL ? 'أفضل قيمة' : 'Best Value'}</Text></View>}
             {isCurrent && <View style={[styles.badge, { backgroundColor: '#10B981' }]}><CheckCircle2 size={11} stroke="#FFF" /><Text style={styles.badgeText}>{rtl.isRTL ? 'مفعّلة' : 'Active'}</Text></View>}
             <Text style={[styles.planName, { color: plan.color }]}>{plan.name}</Text>
@@ -298,7 +296,6 @@ export default function TwinPlusWing() {
               <Text style={styles.period}>{plan.period}</Text>
             </View>
             {plan.billingNote ? <Text style={styles.billingNote}>{plan.billingNote}</Text> : null}
-            <View style={styles.layersRow}><Brain size={13} stroke={plan.color} /><Text style={styles.layersText}>{rtl.isRTL ? 'مستوى القدرات:' : 'Capability level:'} {plan.experienceLevel}/5</Text></View>
             <View style={styles.featuresList}>{(rtl.isRTL ? plan.features_ar : plan.features_en).map((f, i) => (<View key={i} style={styles.featureRow}><CheckCircle2 size={14} stroke="#10B981" /><Text style={styles.featureText}>{f}</Text></View>))}</View>
             <TouchableOpacity style={[styles.subscribeBtn, { backgroundColor: isCurrent ? '#10B981' : plan.color }, (isCurrent || plan.id === 'free') && { opacity: 0.7 }]} onPress={() => handleSubscribe(plan)} disabled={isCurrent || plan.id === 'free' || isLoading || !canPurchaseOnPlatform}>
               {isLoading ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.subscribeText}>{isCurrent ? (rtl.isRTL ? 'مفعّلة ✓' : 'Active ✓') : plan.id === 'free' ? (rtl.isRTL ? 'الحالية' : 'Current') : !canPurchaseOnPlatform ? (rtl.isRTL ? 'غير متاح حاليًا' : 'Unavailable') : (rtl.isRTL ? 'اشترك الآن' : 'Subscribe')}</Text>}
@@ -357,8 +354,6 @@ const styles = StyleSheet.create({
   price: { color: '#E8E0F0', fontSize: 30, fontWeight: '800' },
   period: { color: '#6B5B8A', fontSize: 13 },
   billingNote: { color: '#10B981', fontSize: 11, marginTop: 4 },
-  layersRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginVertical: SPACE.sm },
-  layersText: { color: '#A78BFA', fontSize: 12, fontWeight: '600' },
   featuresList: { marginBottom: SPACE.sm, gap: 6 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   featureText: { color: '#E8E0F0', fontSize: 13 },
