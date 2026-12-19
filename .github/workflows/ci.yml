@@ -78,37 +78,10 @@ jobs:
           cache-dependency-path: MY_TWIN_PRO/MY-TWIN-PRO/backend/requirements-dev.txt
       - run: pip install -q -r backend/requirements-dev.txt
       - run: python -m compileall -q backend/app backend/main.py
-      - name: Contract and lifecycle tests
+      - name: Full backend test suite
         env:
           PYTHONPATH: backend
-        run: >-
-          pytest -q
-          backend/tests/test_life_loop_closure.py
-          backend/tests/test_s5_5_3_production_gate_contract.py
-          backend/tests/test_s6a_entity_identity_foundation.py
-          backend/tests/test_s6v_visual_presence_policy.py
-          backend/tests/test_challenge_routes.py
-          backend/tests/test_readiness.py
-          backend/tests/test_auth_contract.py
-          backend/tests/test_auth_missing_header.py
-          backend/tests/test_lifecycle_identity_security_migration.py
-          backend/tests/test_task_runtime_schema_security.py
-          backend/tests/test_account_lifecycle_migration.py
-          backend/tests/test_ai_gateway.py
-          backend/tests/test_ai_connector_hub.py
-          backend/tests/test_infrastructure.py
-          backend/tests/test_execution_gateway.py
-          backend/tests/test_user_scope.py
-          backend/tests/test_sensor_consent.py
-          backend/tests/test_billing_security.py
-          backend/tests/test_task_runtime.py
-          backend/tests/test_tool_executor_cache_safety.py
-          backend/tests/test_private_file_storage_contract.py
-          backend/tests/test_route_registry_contract.py
-          backend/tests/test_tier_entitlement_contract.py
-          backend/tests/test_feature_gate_dependency.py
-          backend/tests/test_tier_gate_expiry.py
-          backend/tests/test_atomic_feature_limits.py
+        run: pytest -q backend/tests
       - name: Architecture gates
         shell: bash
         run: |
