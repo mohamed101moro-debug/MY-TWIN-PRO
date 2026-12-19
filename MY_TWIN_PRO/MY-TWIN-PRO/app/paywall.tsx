@@ -35,8 +35,8 @@ const DEMO_PRESENCE: any = {
 export default function Paywall() {
   const { colors } = useAppTheme(); const rtl = useRTL(); const router = useRouter();
   const userId = useTwinStore(s => s.userId) || '';
-  const billingReady = ov?.billing_enabled === true;
   const [ov, setOv] = useState<any>(null); const [toast, setToast] = useState('');
+  const billingReady = ov?.billing_enabled === true;
   const refresh = useCallback(async () => { try { setOv(await apiGet('/api/economy/overview')); } catch {} }, []);
   useEffect(() => { refresh(); }, [refresh]);
   const buy = async (plan: any) => {
