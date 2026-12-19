@@ -1,5 +1,6 @@
 import { stateBus } from './StateBus';
 import { sensorBridge } from './SensorBridge';
+import { SensorStartOptions } from './SensorCollector';
 import { devicePresenceEngine } from '../../engine/device/DevicePresenceEngine';
 
 const clamp01 = (n: unknown, fallback = 0) => {
@@ -21,19 +22,25 @@ class PresenceClient {
   private startPromise: Promise<void> | null = null;
   private lastPresentTs = 0;
 
-  async start(): Promise<void> {
+  async start(options: SensorStartOptions = {}): Promise<void> {
     if (this.startPromise) {
       await this.startPromise;
-      if (!this.active) return this.start();
+      if (!this.active) return this.start(options);
+      await sensorBridge.start(options);
+      this.projectNow();
       return;
     }
-    if (this.active) return;
+    if (this.active) {
+      await sensorBridge.start(options);
+      this.projectNow();
+      return;
+    }
 
     this.active = true;
     const generation = ++this.generation;
     const pending = (async () => {
       try {
-        await sensorBridge.start();
+        await sensorBridge.start(options);
         if (!this.active || this.generation !== generation) {
           sensorBridge.stop();
           return;
