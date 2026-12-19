@@ -85,3 +85,6 @@ try:
     api_router.include_router(billing_routes.router)
 except Exception:
     pass
+
+from app.api.routes import files as files_routes
+api_router.include_router(files_routes.router)
