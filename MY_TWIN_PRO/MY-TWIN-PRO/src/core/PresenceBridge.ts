@@ -12,12 +12,15 @@ class PresenceBridge {
   private touchTimer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
   private activityConsentGranted = false;
+  private activityConsentExpiresAt = 0;
+  private activityConsentTimer: ReturnType<typeof setTimeout> | null = null;
 
   start(): void {
     if (this.active) return;
     this.active = true;
     presenceEngine.start();
-    void presenceClient.start({ activityConsent: this.activityConsentGranted });
+    void presenceClient.start({ activityConsent: this.hasActiveActivityConsent() });
+    this.scheduleActivityConsentExpiry();
     this.appStateSub = AppState.addEventListener('change', (state) => this.handleAppState(state));
     this.unsubs.push(EventBus.on('AI_START_THINKING', () => stateBus.patch({ thinking: true, focus: Math.max(Number(stateBus.getState().focus ?? 0.5), 0.72) })));
     this.unsubs.push(EventBus.on('AI_FINISH_THINKING', () => stateBus.patch({ thinking: false })));
@@ -41,7 +44,8 @@ class PresenceBridge {
     // `inactive` is a transient iOS state (Control Center, notification shade,
     // interruptions). Keep the runtime alive; only suspend on actual background.
     if (next === 'active') {
-      presenceEngine.start(); void presenceClient.start({ activityConsent: this.activityConsentGranted });
+      presenceEngine.start(); void presenceClient.start({ activityConsent: this.hasActiveActivityConsent() });
+      this.scheduleActivityConsentExpiry();
     } else if (next === 'background') {
         // Backgrounding is a real interruption boundary: stop active media/recording and
       // let VoiceEngine emit lifecycle END events before suspending presence sensors.
@@ -56,10 +60,31 @@ class PresenceBridge {
    * Apply only after the authenticated /api/consent update has succeeded.
    * Activity collection is off by default and is restarted immediately on revoke.
    */
-  async applyActivityConsent(granted: boolean): Promise<void> {
-    this.activityConsentGranted = granted === true;
+  private hasActiveActivityConsent(): boolean {
+    return this.activityConsentGranted && this.activityConsentExpiresAt > Date.now();
+  }
+
+  private scheduleActivityConsentExpiry(): void {
+    if (this.activityConsentTimer) clearTimeout(this.activityConsentTimer);
+    this.activityConsentTimer = null;
+    if (!this.hasActiveActivityConsent()) return;
+    const delay = Math.max(0, this.activityConsentExpiresAt - Date.now());
+    this.activityConsentTimer = setTimeout(() => {
+      this.activityConsentGranted = false;
+      this.activityConsentExpiresAt = 0;
+      if (this.active && AppState.currentState === 'active') {
+        void presenceClient.start({ activityConsent: false });
+      }
+    }, delay);
+  }
+
+  async applyActivityConsent(granted: boolean, expiresAt?: string): Promise<void> {
+    const expiry = granted && expiresAt ? Date.parse(expiresAt) : 0;
+    this.activityConsentExpiresAt = Number.isFinite(expiry) && expiry > Date.now() ? expiry : 0;
+    this.activityConsentGranted = granted === true && this.activityConsentExpiresAt > 0;
+    this.scheduleActivityConsentExpiry();
     if (!this.active) return;
-    await presenceClient.start({ activityConsent: this.activityConsentGranted });
+    await presenceClient.start({ activityConsent: this.hasActiveActivityConsent() });
   }
 
   touch(): void {
@@ -78,6 +103,7 @@ class PresenceBridge {
     this.appStateSub?.remove(); this.appStateSub = null;
     this.unsubs.forEach((u) => { try { u(); } catch {} }); this.unsubs = [];
     if (this.touchTimer) clearTimeout(this.touchTimer); this.touchTimer = null;
+    if (this.activityConsentTimer) clearTimeout(this.activityConsentTimer); this.activityConsentTimer = null;
     presenceClient.stop(); presenceEngine.stop();
   }
 }
