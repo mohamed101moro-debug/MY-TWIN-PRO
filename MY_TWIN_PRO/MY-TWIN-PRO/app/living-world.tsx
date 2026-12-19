@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, StyleSheet, KeyboardAvoidingView,
-  Platform, TouchableOpacity, ScrollView, Dimensions, useColorScheme,
+  Platform, TouchableOpacity, ScrollView, Dimensions, useColorScheme, Alert,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,6 +19,7 @@ import { presenceBridge } from '../src/core/PresenceBridge';
 import { EventBus } from '../src/core/EventBus';
 import { devicePresenceEngine } from '../engine/device/DevicePresenceEngine';
 import { useVoicePresence } from '../src/hooks/useVoicePresence';
+import { twinEyeIntegrationService } from '../src/services/TwinEyeIntegrationService';
 import ConsciousBeing from '../src/components/conscious/ConsciousBeing';
 import SoulObservatory from '../src/world/SoulObservatory/SoulObservatory';
 import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera } from 'lucide-react-native';
@@ -299,7 +300,45 @@ export default function LivingWorld() {
         finally { stateBus.patch({ thinking: false }); }
       }
     } else {
-      try { const ok = await voicePresence.startRecording(); if (ok) { setIsListening(true); stateBus.patch({ listening: true }); try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {} } } catch {}
+      const beginRecording = async () => {
+        const ok = await voicePresence.startRecording();
+        if (ok) {
+          setIsListening(true);
+          stateBus.patch({ listening: true });
+          try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+        }
+      };
+      try {
+        const scopes = await twinEyeIntegrationService.getActiveConsents();
+        if (!scopes.includes('microphone')) {
+          Alert.alert(
+            lang === 'ar' ? 'إذن استخدام الميكروفون' : 'Microphone permission',
+            lang === 'ar'
+              ? 'سيُستخدم الصوت لتحويل كلامك إلى نص. لن تُحفظ ملفات التسجيل الخام في ذاكرة MyTwin. هل توافق على تفعيل الميكروفون لمدة 30 يومًا؟'
+              : 'Audio is used to transcribe your speech. Raw recordings are not stored in MyTwin memory. Enable microphone consent for 30 days?',
+            [
+              { text: lang === 'ar' ? 'إلغاء' : 'Cancel', style: 'cancel' },
+              {
+                text: lang === 'ar' ? 'موافقة' : 'Allow',
+                onPress: () => {
+                  void (async () => {
+                    try {
+                      await twinEyeIntegrationService.updateConsent('microphone', true, 30);
+                      await beginRecording();
+                    } catch (error: any) {
+                      setDiag('MIC CONSENT: ' + String(error?.message || error).slice(0, 60));
+                    }
+                  })();
+                },
+              },
+            ],
+          );
+          return;
+        }
+        await beginRecording();
+      } catch (error: any) {
+        setDiag('MIC CONSENT: ' + String(error?.message || error).slice(0, 60));
+      }
     }
   }, [isListening, lang, userId, voicePresence]);
 
