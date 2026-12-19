@@ -5,6 +5,7 @@ LIFE COACH ROUTES v2.0 – مسارات كاملة للمنظومة
 """
 from fastapi import APIRouter, HTTPException, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
+from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
@@ -93,7 +94,7 @@ class PreventiveRequest(BaseModel):
 # ============================================================
 # المسارات
 # ============================================================
-@router.post("/session")
+@router.post("/session", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def session(req: SessionRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -101,7 +102,7 @@ async def session(req: SessionRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/nutrition")
+@router.post("/nutrition", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def nutrition(req: NutritionRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -116,7 +117,7 @@ async def nutrition(req: NutritionRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/fitness")
+@router.post("/fitness", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def fitness(req: FitnessRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -130,7 +131,7 @@ async def fitness(req: FitnessRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/sleep")
+@router.post("/sleep", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def sleep_analysis(req: SleepRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -140,7 +141,7 @@ async def sleep_analysis(req: SleepRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/assess-goal")
+@router.post("/assess-goal", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def assess_goal(req: GoalAssessmentRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -148,7 +149,7 @@ async def assess_goal(req: GoalAssessmentRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/decision")
+@router.post("/decision", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def decision(req: DecisionRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -156,7 +157,7 @@ async def decision(req: DecisionRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/financial")
+@router.post("/financial", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def financial(req: FinancialRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -170,7 +171,7 @@ async def financial(req: FinancialRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/career")
+@router.post("/career", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def career(req: CareerRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -179,7 +180,7 @@ async def career(req: CareerRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/relationship")
+@router.post("/relationship", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def relationship(req: RelationshipRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
@@ -187,7 +188,7 @@ async def relationship(req: RelationshipRequest):
     except Exception as e:
         raise HTTPException(500, str(e))
 
-@router.post("/preventive")
+@router.post("/preventive", dependencies=[Depends(require_daily_feature("life_coach"))])
 async def preventive(req: PreventiveRequest):
     try:
         from app.features.life_coach.life_coach_orchestrator import life_coach
