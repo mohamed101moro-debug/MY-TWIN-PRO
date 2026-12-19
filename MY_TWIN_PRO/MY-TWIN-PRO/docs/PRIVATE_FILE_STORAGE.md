@@ -37,3 +37,10 @@ The database migration, private bucket, table, RLS flag and owner SELECT policy 
 - CI completion for the latest commits.
 
 Do not expose the service-role key to the mobile app. Do not store raw camera, microphone or screen captures by default.
+
+## Verification update — 2026-12-19
+
+- The authenticated mobile screen integration is present in `app/living-world.tsx`: the file picker uploads through `FileStorageService`, the Files wing lists owner-scoped metadata, tap requests a five-minute signed URL, and long-press requests deletion after confirmation.
+- Railway production confirms that unauthenticated `GET /api/files` returns HTTP 401 (verified on deployment commit `1310a66f32a5a803755999e7f22e5572c597f1fa`).
+- The private bucket exists with `public=false`, a 20 MiB limit and the declared MIME allowlist. The bucket currently contains zero objects, so this is infrastructure verification, not proof of a real user upload.
+- Still required: authenticated round-trip testing with two distinct user accounts, signed URL ownership checks, deletion/rollback checks, and Android device validation. No authenticated file object has been uploaded as part of this audit.
