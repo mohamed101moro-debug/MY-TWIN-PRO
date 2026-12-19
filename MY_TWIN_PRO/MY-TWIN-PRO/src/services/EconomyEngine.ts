@@ -39,6 +39,7 @@ export class EconomyEngine {
         tier: res?.subscription?.tier ?? 'free',
         messagesRemaining: res?.subscription?.messages_remaining ?? 0,
         adsAvailable: res?.ads_enabled === true && !!res?.ads,
+        billingEnabled: res?.billing_enabled === true,
         energyAdsLeft: res?.ads?.energy_left ?? 0,
         capabilityAdsLeft: res?.ads?.capability_left ?? 0,
         restOptions: res?.rest_options ?? [],
