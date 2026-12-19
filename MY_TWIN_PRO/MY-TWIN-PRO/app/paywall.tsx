@@ -113,7 +113,7 @@ export default function Paywall() {
 
         {ov?.referral_code ? (
           <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 10 }}>
-            {rtl.isRTL ? `كود الإحالة: ${ov.referral_code} — 100 نقطة لك و10 رسائل لصديقك` : `Referral: ${ov.referral_code} — 100 points for you, 10 messages for your friend`}
+            {rtl.isRTL ? `كود الإحالة الخاص بك: ${ov.referral_code} — شاركه مع صديقك` : `Your referral code: ${ov.referral_code} — share it with a friend`}
           </Text>
         ) : null}
       </ScrollView>
