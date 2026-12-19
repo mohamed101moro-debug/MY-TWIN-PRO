@@ -41,6 +41,16 @@ export async function shareVision(userId: string, lang: string): Promise<VisionR
     } catch {}
   }
   try {
+    const latestScopes = await twinEyeIntegrationService.getActiveConsents();
+    if (!latestScopes.includes('camera')) return null;
+    if (!latestScopes.includes('location')) {
+      latitude = null;
+      longitude = null;
+    }
+  } catch {
+    return null;
+  }
+  try {
     const r: any = await apiPost('/api/vision/describe', {
       image_base64: b64,
       user_id: userId,
