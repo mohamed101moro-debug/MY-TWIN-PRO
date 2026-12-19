@@ -17,8 +17,8 @@ alter table public.user_consents enable row level security;
 
 drop policy if exists user_consents_select_own on public.user_consents;
 create policy user_consents_select_own
-    on public.user_consents for select
-    using (auth.uid() = user_id);
+    on public.user_consents for select to authenticated
+    using ((select auth.uid()) = user_id);
 
 revoke all on public.user_consents from anon, authenticated;
 grant select (user_id, scope, granted, granted_at, expires_at, updated_at)
