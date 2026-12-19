@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, StyleSheet, KeyboardAvoidingView,
-  Platform, TouchableOpacity, ScrollView, Dimensions, useColorScheme, Alert,
+  Platform, TouchableOpacity, ScrollView, Dimensions, useColorScheme, Alert, Linking,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { apiPost, apiGet } from '../lib/httpClient';
 import { API_WS_URL } from '../lib/apiConfig';
+import { fileStorageService } from '../src/services/FileStorageService';
 import { ADMOB } from '../lib/adConfig';
 import { useTwinBrain } from '../src/hooks/useTwinBrain';
 import { track } from '../lib/analytics';
@@ -23,7 +24,7 @@ import { useVoicePresence } from '../src/hooks/useVoicePresence';
 import { twinEyeIntegrationService } from '../src/services/TwinEyeIntegrationService';
 import ConsciousBeing from '../src/components/conscious/ConsciousBeing';
 import SoulObservatory from '../src/world/SoulObservatory/SoulObservatory';
-import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera } from 'lucide-react-native';
+import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, Paperclip, Download } from 'lucide-react-native';
 
 let _voiceEngine: any = null;
 const getVoice = () => { if (!_voiceEngine) { try { _voiceEngine = require('../engine/voice/VoiceEngine').voiceEngine; } catch {} } return _voiceEngine; };
@@ -42,6 +43,7 @@ const WINGS = [
   { key: 'intuition', label: 'الحدس', Icon: Sparkles },
   { key: 'goals', label: 'الأهداف', Icon: Target },
   { key: 'dreams', label: 'الأحلام', Icon: Moon },
+  { key: 'files', label: 'ملفاتي', Icon: Paperclip },
 ];
 
 const emotionHaptic = async (em: string) => {
@@ -77,7 +79,8 @@ export default function LivingWorld() {
   const [isVisioning, setIsVisioning] = useState(false);
   const [wing, setWing] = useState<string | null>(null);
   const [activeWing, setActiveWing] = useState<string | null>(null);
-  const [wingData, setWingData] = useState<Array<{ k: string; v: string }>>([]);
+  const [wingData, setWingData] = useState<Array<{ k: string; v: string; id?: string }>>([]);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [online, setOnline] = useState(true);
   const [diag, setDiag] = useState('');
   const [tele, setTele] = useState<{ n: number; hb: number | null } | null>(null);
@@ -236,6 +239,14 @@ export default function LivingWorld() {
         const d: any = await apiGet(`/api/dreams/history/${encodeURIComponent(userId)}`);
         const arr = Array.isArray(d) ? d : (d?.dreams || []);
         setWingData(arr.slice(0, 8).map((x: any) => ({ k: x.kind || 'حلم', v: String(x.summary || x.text || '').slice(0, 60) })));
+      } else if (key === 'files') {
+        const d: any = await apiGet('/api/files?limit=30&offset=0');
+        const arr = Array.isArray(d?.files) ? d.files : [];
+        setWingData(arr.map((file: any) => ({
+          id: String(file.id),
+          k: String(file.mime_type || 'ملف').split('/').pop() || 'ملف',
+          v: String(file.file_name || 'ملف') + ' · ' + Math.max(1, Math.round(Number(file.size_bytes || 0) / 1024)) + ' KB',
+        })));
       } else if (key === 'perception') {
         const s: any = devicePresenceEngine.getSensors();
         setWingData([
@@ -260,6 +271,55 @@ export default function LivingWorld() {
       setWingData([{ k: 'تنبيه', v: String(e?.message || e).slice(0, 80) }]);
     }
   }, [userId, light, gating]);
+
+  const openStoredFile = useCallback(async (fileId: string) => {
+    try {
+      const result = await fileStorageService.getDownload(fileId);
+      if (!result?.url) throw new Error('DOWNLOAD_URL_UNAVAILABLE');
+      await Linking.openURL(result.url);
+    } catch (error: any) {
+      Alert.alert(lang === 'ar' ? 'تعذر فتح الملف' : 'Unable to open file', String(error?.message || error).slice(0, 120));
+    }
+  }, [lang]);
+
+  const deleteStoredFile = useCallback((fileId: string) => {
+    Alert.alert(
+      lang === 'ar' ? 'حذف الملف' : 'Delete file',
+      lang === 'ar' ? 'سيُحذف الملف الخاص نهائيًا.' : 'This private file will be permanently deleted.',
+      [
+        { text: lang === 'ar' ? 'إلغاء' : 'Cancel', style: 'cancel' },
+        { text: lang === 'ar' ? 'حذف' : 'Delete', style: 'destructive', onPress: () => {
+          void (async () => {
+            try {
+              await fileStorageService.delete(fileId);
+              await openWing('files');
+            } catch (error: any) {
+              Alert.alert(lang === 'ar' ? 'تعذر الحذف' : 'Delete failed', String(error?.message || error).slice(0, 120));
+            }
+          })();
+        }},
+      ],
+    );
+  }, [lang, openWing]);
+
+  const handleFileUpload = useCallback(async () => {
+    if (uploadingFile) return;
+    setUploadingFile(true);
+    try {
+      const uploaded = await fileStorageService.pickAndUpload();
+      if (uploaded) {
+        setDiag(lang === 'ar' ? 'تم حفظ ' + uploaded.file_name + ' بشكل خاص' : uploaded.file_name + ' saved privately');
+        await openWing('files');
+      }
+    } catch (error: any) {
+      Alert.alert(
+        lang === 'ar' ? 'تعذر رفع الملف' : 'File upload failed',
+        String(error?.message || error).slice(0, 140),
+      );
+    } finally {
+      setUploadingFile(false);
+    }
+  }, [uploadingFile, lang, openWing]);
 
   const handleSend = useCallback(async () => {
     if (!inputText.trim() || isThinking) return;
@@ -478,10 +538,18 @@ export default function LivingWorld() {
           <ScrollView style={{ maxHeight: 180 }}>
             {wingData.length === 0 && <Text style={{ color: textSub, padding: 8 }}>لا بيانات بعد — سأتعلم منك.</Text>}
             {wingData.map((d, i) => (
-              <View key={i} style={[styles.panelRow, { borderBottomColor: border }]}>
+              <TouchableOpacity
+                key={d.id || i}
+                activeOpacity={d.id ? 0.7 : 1}
+                disabled={!d.id}
+                onPress={() => d.id && openStoredFile(d.id)}
+                onLongPress={() => d.id && deleteStoredFile(d.id)}
+                style={[styles.panelRow, { borderBottomColor: border }]}
+              >
                 <Text style={{ color: accent, fontSize: 11, width: 70 }}>{d.k}</Text>
                 <Text style={{ color: textC, fontSize: 13, flex: 1 }}>{d.v}</Text>
-              </View>
+                {d.id ? <Download size={15} stroke={accent} /> : null}
+              </TouchableOpacity>
             ))}
           </ScrollView>
         </View>
@@ -498,6 +566,9 @@ export default function LivingWorld() {
       <View style={[styles.inputContainer, { backgroundColor: card, borderColor: border }]}>
         <TouchableOpacity onPress={toggleListening} style={[styles.voiceBtn, isListening && { backgroundColor: accent + '22' }]}>
           {isListening ? <MicOff size={22} stroke={accent} /> : <Mic size={22} stroke={textSub} />}
+        </TouchableOpacity>
+        <TouchableOpacity onPress={handleFileUpload} disabled={uploadingFile} style={[styles.voiceBtn, uploadingFile && { opacity: 0.45 }]}>
+          <Paperclip size={21} stroke={uploadingFile ? accent : textSub} />
         </TouchableOpacity>
         <TouchableOpacity onPress={() => { if (gating && gating.vision_enabled === false) { try { router.push('/paywall'); } catch {} } else handleVision(); }} style={styles.voiceBtn}>
           <Camera size={22} stroke={isVisioning ? accent : textSub} />
