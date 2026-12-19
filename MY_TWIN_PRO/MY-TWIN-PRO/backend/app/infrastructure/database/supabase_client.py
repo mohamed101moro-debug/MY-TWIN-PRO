@@ -9,16 +9,22 @@ logger = logging.getLogger("supabase_client")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 
-if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
-    raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY are required")
-
 _db: Client | None = None
 
+
 def get_service_role_db() -> Client:
+    """Create the privileged client on first use, not while importing modules.
+
+    Importing API routers and service modules must remain safe in build/test
+    environments that intentionally have no production credentials. Actual
+    database access still fails closed when configuration is absent.
+    """
     global _db
     if _db is None:
+        if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+            raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY are required")
         _db = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY)
-        logger.info("✅ Supabase service_role client created")
+        logger.info("Supabase service_role client created")
     return _db
 
 def get_db() -> Client:
