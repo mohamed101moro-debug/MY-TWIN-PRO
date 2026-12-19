@@ -3,14 +3,14 @@
 ## Deployed database contract
 
 - Target Supabase project: `nckgqvpocawknhkruhip` (My Twin, eu-central-1).
-- Applied migration version: `20261219021821_private_user_file_storage`.
+- Applied migrations: `20261219021821_private_user_file_storage` and `20261219022057_secure_trigger_search_paths_and_fk_indexes`.
 - Private Storage bucket: `mytwin-private-files` (`public=false`, maximum object size 20 MiB).
 - Postgres table: `public.user_files`; metadata and SHA-256 only. File bytes remain in Storage.
 - RLS is enabled. The only table policy is owner-scoped SELECT for authenticated users; client write privileges are revoked. Backend operations use the service-role client only after validating the caller's JWT and active profile.
 - Object paths are generated server-side as `<auth-user-id>/<uuid>.<extension>`.
 - Allowlisted types: JPEG, PNG, WebP, PDF, UTF-8 text/Markdown/CSV/JSON, DOCX, XLSX and PPTX.
 - Download URLs are signed for five minutes.
-- The migration was applied to the connected MyTwin project on 2026-12-19. A separate staging project was not used for this operation.
+- The migrations were applied to the connected MyTwin project on 2026-12-19. A separate staging project was not used for this operation. The second migration pins `search_path` for two trigger functions and adds indexes for four foreign keys.
 
 ## API
 
