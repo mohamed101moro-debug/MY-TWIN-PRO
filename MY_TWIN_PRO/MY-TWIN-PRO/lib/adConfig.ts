@@ -10,7 +10,9 @@ export interface AdMobConfig {
   iosRewarded: string;
 }
 const isDevBuild = typeof __DEV__ !== 'undefined' && __DEV__;
-const env = typeof process !== 'undefined' ? process.env : {};
+const env: Record<string, string | undefined> = typeof process !== 'undefined'
+  ? process.env as Record<string, string | undefined>
+  : {};
 
 export const ADMOB: AdMobConfig = {
   useTest: isDevBuild,
