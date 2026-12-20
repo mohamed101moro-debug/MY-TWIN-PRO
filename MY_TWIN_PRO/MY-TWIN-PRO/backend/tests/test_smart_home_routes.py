@@ -61,3 +61,42 @@ async def test_home_assistant_device_action_route_rejects_non_owner(monkeypatch)
             "free",
         )
     assert error.value.status_code == 403
+
+
+def test_smart_home_device_discovery_http_uses_authenticated_owner(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[routes.get_current_user_id] = lambda: "owner-a"
+    monkeypatch.setattr(ha, "connection_status", lambda user_id: {
+        "authorized_owner": user_id == "owner-a",
+        "configured": True,
+        "connected": False,
+    })
+    monkeypatch.setattr(ha, "ha_check_connection", AsyncMock(return_value=True))
+    monkeypatch.setattr(ha, "discover_devices", AsyncMock(return_value=[
+        {"entity_id": "light.office", "name": "Office", "domain": "light", "state": "off"},
+    ]))
+
+    with TestClient(app) as client:
+        response = client.get("/api/smart-home/devices")
+
+    assert response.status_code == 200
+    assert response.json()["devices"][0]["entity_id"] == "light.office"
+
+
+def test_smart_home_http_rejects_foreign_user_id_in_query(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[routes.get_current_user_id] = lambda: "owner-a"
+
+    with TestClient(app) as client:
+        response = client.get("/api/smart-home/status?user_id=owner-b")
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "user_scope_mismatch"
