@@ -74,7 +74,7 @@ class BasePlugin(ABC):
             logger.info(f"✅ Plugin '{self.plugin_id}' v{self.version} initialized")
             return True
         except Exception as e:
-            logger.error(f"❌ Plugin '{self.plugin_id}' initialization failed: {e}")
+            logger.error("Plugin %s initialization failed (%s)", self.plugin_id, type(e).__name__)
             return False
     
     async def _on_initialize(self):
@@ -89,7 +89,7 @@ class BasePlugin(ABC):
             logger.info(f"👋 Plugin '{self.plugin_id}' shut down")
             return True
         except Exception as e:
-            logger.error(f"Plugin '{self.plugin_id}' shutdown failed: {e}")
+            logger.error("Plugin %s shutdown failed (%s)", self.plugin_id, type(e).__name__)
             return False
     
     async def _on_shutdown(self):
