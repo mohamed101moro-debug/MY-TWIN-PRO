@@ -41,9 +41,12 @@ class FakeDB:
     def __init__(self, query_factory):
         self.query_factory = query_factory
         self.calls = []
+        self.queries = []
     def table(self, name):
         self.calls.append(name)
-        return self.query_factory(name)
+        query = self.query_factory(name)
+        self.queries.append((name, query))
+        return query
 
 
 @pytest.mark.asyncio
@@ -115,7 +118,7 @@ async def test_verified_purchase_token_replay_does_not_extend_subscription(monke
 async def test_restore_uses_original_expiry_without_extending(monkeypatch):
     expiry = (datetime.now(timezone.utc) + timedelta(days=9)).isoformat()
     db = FakeDB(lambda name: FakeQuery(
-        data=[{"tier": "plus", "expires_at": expiry, "product_id": "mytwin_plus_monthly"}]
+        data=[{"tier": "plus", "expires_at": expiry, "product_id": "mytwin_plus_monthly", "token_hash": "a" * 64}]
         if name == "purchase_history" else [{"id": "user-a"}],
         table_name=name,
     ))
@@ -126,6 +129,8 @@ async def test_restore_uses_original_expiry_without_extending(monkeypatch):
     assert result["success"] is True
     assert result["expires_at"] == expiry
     assert "without extending" in result["message"]
+    profile_update = next(query.update_values for name, query in db.queries if name == "profiles")
+    assert profile_update["subscription_id"] == "play_" + ("a" * 24)
     upgrade.assert_not_awaited()
 
 @pytest.mark.asyncio
