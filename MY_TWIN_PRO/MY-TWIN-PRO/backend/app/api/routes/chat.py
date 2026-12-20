@@ -77,23 +77,34 @@ async def chat(req: ChatRequest, user_id: str = Depends(get_current_user_id), ti
         pass
 
     res = None
+    kernel_attempted = False
     try:
         from app.core.soul_core import soul_kernel, SoulEvent
         if soul_kernel.state.value == "active":
+            kernel_attempted = True
             res = await soul_kernel.dispatch(SoulEvent("user_message", {
                 "user_id": user_id, "message": message, "lang": req.lang,
                 "perception": req.perception, "history": req.history,
                 "device_info": req.device_info, "tier": tier}, user_id=user_id, source="chat"))
-            if res and res.get("error"): res = None
+            if not isinstance(res, dict) or res.get("error") or not res.get("reply"):
+                logger.error("[%s] canonical interaction pipeline failed (%s)", rid,
+                             (res or {}).get("error", "empty_pipeline_result") if isinstance(res, dict) else "invalid_result")
+                return build_envelope({"reply": FAILURE["still_here"], "emotion": "neutral", "intensity": 0.2,
+                    "silence_ms": 1200, "limits": {"can_send": True, "remaining": 0}}, rid)
     except Exception as e:
-        logger.warning(f"[{rid}] kernel dispatch failed: {e}")
-    if not res:
+        if kernel_attempted:
+            logger.error("[%s] canonical interaction pipeline raised (%s)", rid, type(e).__name__)
+            return build_envelope({"reply": FAILURE["still_here"], "emotion": "neutral", "intensity": 0.2,
+                "silence_ms": 1200, "limits": {"can_send": True, "remaining": 0}}, rid)
+        logger.warning("[%s] kernel unavailable; using the single direct brain fallback (%s)", rid, type(e).__name__)
+
+    if not kernel_attempted:
         try:
             from app.twin_brain.unified_brain import unified_brain
             res = await unified_brain.process(user_id, message, req.lang, perception=req.perception,
                 history=req.history, device_info=req.device_info, tier=tier)
         except Exception as e:
-            logger.error(f"[{rid}] brain error: {e}")
+            logger.error("[%s] brain fallback failed (%s)", rid, type(e).__name__)
             return build_envelope({"reply": FAILURE["still_here"], "emotion": "neutral", "intensity": 0.2,
                 "silence_ms": 1200, "limits": {"can_send": True, "remaining": 0}}, rid)
     reply = res.get("reply", "")
@@ -136,7 +147,24 @@ async def chat(req: ChatRequest, user_id: str = Depends(get_current_user_id), ti
             ev = await append_event(user_id, "Experience", {"emotion": res.get("emotion"), "importance": int(40 + (res.get("intensity") or 0.5) * 40)})
             if ev.get("first"):
                 await bump_identity(user_id, "first_experience", "أول تجربة مشتركة")
-            await experience_engine.process_event(user_id, {"type": "message", "content": message[:200], "emotion": res.get("emotion"), "importance": int(40 + (res.get("intensity") or 0.5) * 40)})
+            if not kernel_attempted:
+                await experience_engine.process_event(user_id, {"type": "message", "content": message[:200], "emotion": res.get("emotion"), "importance": int(40 + (res.get("intensity") or 0.5) * 40)})
+                try:
+                    from app.twin_state.working_memory import working_memory
+                    await working_memory.add_interaction(user_id, message, reply, res.get("emotion") or "neutral")
+                except Exception:
+                    logger.warning("[%s] fallback working-memory write failed", rid)
+                try:
+                    from app.memory.archive.raw_archive import archive_message
+                    await archive_message(user_id, message, "user", {"primary": res.get("emotion"), "intensity": res.get("intensity")})
+                    await archive_message(user_id, reply, "twin", {"primary": res.get("emotion"), "intensity": res.get("intensity")})
+                except Exception:
+                    logger.warning("[%s] fallback raw archive write failed", rid)
+                try:
+                    from app.twin_state.world_model import world_model_engine
+                    await world_model_engine.update_world(user_id, message, reply)
+                except Exception:
+                    logger.warning("[%s] fallback world-model update failed", rid)
             try:
                 from app.twin_state.event_store import get_timeline
                 _evs = await get_timeline(user_id, 12)
