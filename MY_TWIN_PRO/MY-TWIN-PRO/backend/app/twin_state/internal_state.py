@@ -61,7 +61,7 @@ class TwinInternalState:
                 data.setdefault("personality_dna", dict(DEFAULT_DNA))
                 return data
         except Exception as e:
-            logger.debug(f"get_state select: {e}")
+            logger.debug("get_state select failed (%s)", type(e).__name__)
         return {"user_id": user_id, "mood": "unknown", "energy_level": 0.5,
                 "curiosity": 0.5, "bond_depth": 0.0, "last_thought": "",
                 "pending_questions": [], "cognitive_load": 0.0,
@@ -72,6 +72,14 @@ class TwinInternalState:
     async def _save_state(self, user_id: str, state: Dict[str, Any]) -> bool:
         """حفظ الحالة — تحذير صريح إن فشل (لا ابتلاع صامت)."""
         try:
+            raw_dna = state.get("personality_dna")
+            raw_dna = raw_dna if isinstance(raw_dna, dict) else {}
+            personality_dna = {}
+            for key, default in DEFAULT_DNA.items():
+                try:
+                    personality_dna[key] = max(0.0, min(1.0, float(raw_dna.get(key, default))))
+                except (TypeError, ValueError):
+                    personality_dna[key] = default
             payload = {
                 "user_id": user_id,
                 "mood": state.get("mood", "unknown"),
@@ -86,16 +94,13 @@ class TwinInternalState:
                 "continuity_revision": max(0, int(state.get("continuity_revision", 0) or 0)),
                 "continuity_schema_version": "s5.5",
                 "last_life_intention": state.get("last_life_intention"),
-                "personality_dna": {
-                    key: max(0.0, min(1.0, float((state.get("personality_dna") or {}).get(key, default))))
-                    for key, default in DEFAULT_DNA.items()
-                },
+                "personality_dna": personality_dna,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
             get_db().table("twin_internal_states").upsert(payload, on_conflict="user_id").execute()
             return True
         except Exception as e:
-            logger.warning(f"⚠️ _save_state FAILED for {user_id}: {e}")
+            logger.warning("_save_state failed (%s)", type(e).__name__)
             return False
     async def update_field(self, user_id: str, key: str, value: Any):
         st = await self.get_state(user_id); st[key] = value; await self._save_state(user_id, st)
