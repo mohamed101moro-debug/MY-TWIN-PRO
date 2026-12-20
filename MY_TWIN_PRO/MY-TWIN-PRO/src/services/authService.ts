@@ -50,7 +50,7 @@ async function persistSession(token: string, userId: string, refreshToken?: stri
   } catch (error) {
     // A session is not committed unless its credentials are safely persisted.
     await removeToken();
-    await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]).catch(() => {});
+    try { await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]); } catch {}
     throw error;
   }
 }
