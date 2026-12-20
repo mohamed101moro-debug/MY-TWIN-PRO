@@ -14,11 +14,15 @@ from app.infrastructure.database.supabase_client import get_db
 logger = logging.getLogger("dev_routes")
 DEV_SECRET = os.getenv("DEV_SECRET", "")
 APP_ENV = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "production")).lower()
+DEV_ROUTES_ENABLED = os.getenv("ENABLE_DEV_ROUTES", "false").lower() == "true"
 
 def require_dev_access(x_dev_secret: str = Header(None, alias="X-Dev-Secret")):
-    if APP_ENV not in {"development", "dev", "test"}:
+    # Defense in depth: environment alone must never expose privileged dev routes.
+    if not DEV_ROUTES_ENABLED or APP_ENV not in {"development", "dev", "test"}:
         raise HTTPException(404, "NOT_FOUND")
-    if not DEV_SECRET or not hmac.compare_digest(x_dev_secret or "", DEV_SECRET):
+    if not DEV_SECRET:
+        raise HTTPException(404, "NOT_FOUND")
+    if not hmac.compare_digest(x_dev_secret or "", DEV_SECRET):
         raise HTTPException(403, "DEV_ACCESS_DENIED")
 
 router = APIRouter(
@@ -66,7 +70,8 @@ async def get_dev_token(body: DevTokenRequest):
             }).execute()
             return {"token": result.session.access_token, "user_id": result.user.id, "created": True}
     except Exception as e:
-        raise HTTPException(500, f"Failed: {e}")
+        logger.error("Dev test-user creation failed (%s)", type(e).__name__)
+        raise HTTPException(500, "DEV_USER_SETUP_FAILED")
     
     raise HTTPException(500, "Could not create or login user")
 
