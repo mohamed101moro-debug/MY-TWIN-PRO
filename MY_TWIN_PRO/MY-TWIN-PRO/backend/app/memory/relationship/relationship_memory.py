@@ -24,9 +24,9 @@ async def store_relationship_snapshot(
             "openness": dimensions.get("openness", 0),
             "attachment": dimensions.get("attachment", 0),
             "comfort": dimensions.get("comfort", 0),
-            "relationship_stage": stage,
-            "close_circle": close_circle or [],
-            "sensitive_topics": sensitive_topics or [],
+            "bond_level": dimensions.get("bond_level", dimensions.get("trust", 0)),
+            "stage": stage,
+            "interaction_count": max(0, int(dimensions.get("interaction_count", 0) or 0)),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
         res = db.table(TABLE_NAME).insert(payload).execute()
@@ -50,7 +50,7 @@ async def get_relationship_insights(user_id: str) -> Dict[str, Any]:
                 "trend": "stable",
                 "trust_level": first.get("trust", 0),
                 "openness_level": first.get("openness", 0),
-                "stage": first.get("relationship_stage", "stranger"),
+                "stage": first.get("stage", "stranger"),
                 "insights": [],
                 "cultural_note": "",
             }
