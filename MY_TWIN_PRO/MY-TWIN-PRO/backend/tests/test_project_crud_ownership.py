@@ -91,7 +91,7 @@ def memory_db(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_project_list_returns_only_authenticated_owners_rows(memory_db):
-    result = await projects.get_projects(user_id="owner-a")
+    result = await projects.get_projects(user_id="owner-a", limit=50)
     assert [row["id"] for row in result["projects"]] == ["a-project"]
 
 
