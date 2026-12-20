@@ -27,7 +27,8 @@ def isolated_supabase_for_integration(request, monkeypatch):
 
 @pytest.fixture
 def test_user_id():
-    return f"test_{uuid.uuid4().hex[:10]}"
+    # identity_model, person_nodes and memory_graph tables use UUID user_id columns.
+    return str(uuid.uuid4())
 
 
 @pytest.fixture
