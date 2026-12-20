@@ -25,6 +25,8 @@ export interface UnifiedResponse {
   twin_emotional_state: any;
   twin_state_update: any;
   extended?: any;
+  capability_denied?: boolean;
+  capability_reason?: string;
 }
 
 class UnifiedBrainBridge {
@@ -34,10 +36,10 @@ class UnifiedBrainBridge {
   setUserId(id: string): void { this.userId = id; }
   setLang(lang: string): void { this.lang = lang; }
 
-  async process(message: string, perception: PerceptionData, tier: string = 'free', deviceInfo: any = {}): Promise<UnifiedResponse> {
+  async process(message: string, perception: PerceptionData, tier: string = 'free', deviceInfo: any = {}, requestedCapability?: string): Promise<UnifiedResponse> {
     return await apiPost('/api/chat', {
       message, lang: this.lang,
-      perception, tier, device_info: deviceInfo,
+      perception, tier, device_info: deviceInfo, requested_capability: requestedCapability,
     });
   }
 

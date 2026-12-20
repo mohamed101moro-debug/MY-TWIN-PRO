@@ -20,30 +20,33 @@ CAPABILITY_TIERS = {
 LEVEL = {"free": 0, "plus": 1, "premium": 2, "pro": 3, "yearly": 4}
 
 async def can_use_capability(user_id: str, tier: str, capability: str) -> dict:
-    """يعيد {allowed, reason} بأسباب داخلية (لا تُعرض للمستخدم)."""
-    # ✅ مصدر الحقيقة للباقة: الكاش ثم الـ DB (التوكن قد يحمل باقة قديمة)
-    try:
-        from app.infrastructure.cache.cache_service import get as _cg, set as _cs
-        _live = _cg(f"tier:{user_id}")
-        if not _live:
-            _r = get_db().table("profiles").select("tier").eq("id", user_id).single().execute()
-            _live = (_r.data or {}).get("tier") or tier
-            try: _cs(f"tier:{user_id}", _live, 600)
-            except Exception: pass
-        if _live: tier = _live
-    except Exception:
-        pass
-    if LEVEL.get(tier, 0) < LEVEL.get(CAPABILITY_TIERS.get(capability, "free"), 0):
+    """Fail-closed capability authorization using the effective server-resolved tier.
+
+    The caller supplies the tier returned by get_user_tier(), which validates the
+    active subscription against the database. Do not replace it with JWT metadata,
+    a stale cache entry, or a direct profiles.tier read.
+    """
+    required_tier = CAPABILITY_TIERS.get(capability)
+    if not user_id or required_tier is None:
+        return {"allowed": False, "reason": "invalid_identity_or_capability"}
+    if LEVEL.get(tier, 0) < LEVEL[required_tier]:
         return {"allowed": False, "reason": "tier_locked"}
-    db = get_db()
-    active = db.table("capability_passes").select("id").eq("user_id", user_id) \
-        .eq("capability", capability).gt("expires_at", datetime.now(timezone.utc).isoformat()) \
-        .execute()
-    if active.data:
-        return {"allowed": True, "reason": "pass_active"}
-    energy = db.table("twin_internal_states").select("energy_level") \
-        .eq("user_id", user_id).maybe_single().execute()
-    level = (energy.data or {}).get("energy_level", 0.5) if energy.data else 0.5
-    if level <= 0.15:
-        return {"allowed": False, "reason": "energy_low"}
-    return {"allowed": True, "reason": "energy_ok"}
+
+    try:
+        db = get_db()
+        active = db.table("capability_passes").select("id").eq("user_id", user_id) \
+            .eq("capability", capability).gt(
+                "expires_at", datetime.now(timezone.utc).isoformat()
+            ).execute()
+        if active.data:
+            return {"allowed": True, "reason": "pass_active"}
+
+        energy = db.table("twin_internal_states").select("energy_level") \
+            .eq("user_id", user_id).maybe_single().execute()
+        level = (energy.data or {}).get("energy_level", 0.5) if energy.data else 0.5
+        if level <= 0.15:
+            return {"allowed": False, "reason": "energy_low"}
+        return {"allowed": True, "reason": "energy_ok"}
+    except Exception:
+        # If entitlement/energy state cannot be verified, deny the protected capability.
+        return {"allowed": False, "reason": "service_unavailable"}

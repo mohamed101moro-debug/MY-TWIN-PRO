@@ -31,15 +31,25 @@ export function useTwinBrain(initialUserId: string = '', initialLang: string = '
         contextual_prompt: unifiedPerceptionEngine.getContextualPrompt(),
       };
       const perceptionData: PerceptionData = { typingSpeed: perception.typingSpeed, messageLength: message.length, absenceDurationMinutes: perception.absenceDuration, timeOfDay: perception.timeOfDay, userState: perception.userState };
-      const response = await bridgeRef.current.process(message, perceptionData, tier, device_info);
-      // Activate the matching in-app capability panel only after a successful brain response.
-      try {
-        const intent = capabilityResolver.resolve(message);
-        if (intent.capability !== 'general' && intent.confidence >= 0.6 && capabilityResolver.canActivate(intent.capability)) {
-          capabilityResolver.activate(intent.capability);
-        }
-      } catch (capabilityError) {
-        console.warn('[CapabilityResolver] activation skipped:', capabilityError);
+      const intent = capabilityResolver.resolve(message);
+      const backendCapability: Record<string, string> = {
+        study: 'study',
+        business: 'business',
+        dream: 'dream',
+        life_coach: 'life_coach',
+        content_creator: 'creator',
+        code_lab: 'code_lab',
+        task_manager: 'task_manager',
+        ai_image: 'image_lab',
+        smart_home: 'smart_home',
+      };
+      const requestedCapability = intent.confidence >= 0.6 && intent.capability !== 'general'
+        ? backendCapability[intent.capability]
+        : undefined;
+      const response = await bridgeRef.current.process(message, perceptionData, tier, device_info, requestedCapability);
+      // The backend is authoritative: never open a protected panel after a denied capability request.
+      if (requestedCapability && response && !response.capability_denied) {
+        capabilityResolver.activate(intent.capability);
       }
       if (response) {
         (stateBus as any).updateFromUnifiedResponse?.(response);

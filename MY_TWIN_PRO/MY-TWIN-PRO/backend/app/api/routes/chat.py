@@ -1,7 +1,7 @@
 """CHAT v12 — routed through Soul Kernel (fallback direct brain) + envelope v2."""
 import logging, uuid
 from datetime import datetime, timezone
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from app.api.dependencies.auth import get_current_user_id, get_user_tier
@@ -18,7 +18,7 @@ class ChatRequest(BaseModel):
     use_voice: bool = False
     perception: Optional[Dict] = None
     device_info: Optional[Dict] = None
-    requested_capability: Optional[str] = None
+    requested_capability: Optional[Literal['study', 'dream', 'business', 'creator', 'code_lab', 'image_lab', 'smart_home', 'task_manager', 'life_coach']] = None
 SILENCE_MS = {"sadness": 2200, "fear": 1600, "anger": 2500, "joy": 800}
 async def _opening(user_id: str, phase: str) -> str:
     try:
@@ -54,13 +54,27 @@ async def chat(req: ChatRequest, user_id: str = Depends(get_current_user_id), ti
         await assert_daily_cap(user_id, get_db())
     except ImportError:
         pass
-    gate_note = None
     if req.requested_capability:
         from app.core.capability_gate import can_use_capability
-        g = await can_use_capability(user_id, tier, req.requested_capability)
-        if not g["allowed"]:
-            gate_note = (ENERGY["exhausted"] if g["reason"] == "energy_low"
-                         else "هذه القدرة تنفتح تدريجيًا مع علاقتنا وباقتك الحالية.")
+        gate = await can_use_capability(user_id, tier, req.requested_capability)
+        if not gate["allowed"]:
+            if gate["reason"] == "energy_low":
+                denial = ENERGY["exhausted"]
+            elif gate["reason"] == "service_unavailable":
+                denial = "هذه القدرة غير متاحة مؤقتًا. حاول مرة أخرى لاحقًا."
+            else:
+                denial = "هذه القدرة غير متاحة ضمن باقتك الحالية."
+            return build_envelope({
+                "reply": denial,
+                "emotion": "neutral",
+                "intensity": 0.2,
+                "bond_level": 0,
+                "phase": "capability_locked",
+                "silence_ms": 0,
+                "limits": {"can_send": True, "remaining": 0},
+                "capability_denied": True,
+                "capability_reason": gate["reason"],
+            }, rid)
     res = None
     try:
         from app.core.soul_core import soul_kernel, SoulEvent
@@ -81,7 +95,7 @@ async def chat(req: ChatRequest, user_id: str = Depends(get_current_user_id), ti
             logger.error(f"[{rid}] brain error: {e}")
             return build_envelope({"reply": FAILURE["still_here"], "emotion": "neutral", "intensity": 0.2,
                 "silence_ms": 1200, "limits": {"can_send": True, "remaining": 0}}, rid)
-    reply = (gate_note + "\n\n" if gate_note else "") + res.get("reply", "")
+    reply = res.get("reply", "")
     safety = validate_response(reply, message)
     if safety.action == "regenerate":
         logger.warning(f"[{rid}] {audit_entry(safety, rid)}")
