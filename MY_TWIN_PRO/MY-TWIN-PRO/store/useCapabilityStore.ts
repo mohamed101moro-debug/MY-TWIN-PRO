@@ -125,9 +125,10 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
     return await apiPost('/api/life-coach/fitness', { user_id: userId, goal, lang });
   },
   createLifePlan: async (userId, details, lang) => {
-    const result = await apiPost('/api/life-coach/plan', { user_id: userId, details, lang });
-    set({ activeLifePlan: result });
-    return result;
+    const result = await apiPost('/api/life-coach/session', { user_id: userId, topic: details, lang });
+    const plan = result?.plan || result;
+    set({ activeLifePlan: plan });
+    return plan;
   },
 
   getDeviceStatus: async (userId) => {
