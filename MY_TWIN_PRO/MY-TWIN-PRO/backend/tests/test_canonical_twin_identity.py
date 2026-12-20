@@ -56,6 +56,7 @@ class Database:
             "profiles": [{
                 "id": user_id, "twin_name": "MyTwin A",
                 "twin_gender": "female", "twin_style": "supportive",
+                "status": "active", "deleted_at": None,
             }],
             "twin_internal_states": [{
                 "user_id": user_id,
