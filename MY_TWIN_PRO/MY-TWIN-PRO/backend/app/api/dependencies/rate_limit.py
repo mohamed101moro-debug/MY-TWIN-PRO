@@ -4,6 +4,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from fastapi import Request
 from starlette.responses import JSONResponse
+import os
 
 
 def _client_key(request: Request) -> str:
@@ -24,7 +25,13 @@ def _client_key(request: Request) -> str:
     return f"ip:{peer}"
 
 
-limiter = Limiter(key_func=_client_key, default_limits=["60/minute"])
+RATE_LIMIT_STORAGE_URI = os.getenv("RATE_LIMIT_STORAGE_URI") or os.getenv("REDIS_URL")
+RATE_LIMIT_STORAGE_MODE = "shared" if RATE_LIMIT_STORAGE_URI else "process_local"
+limiter = Limiter(
+    key_func=_client_key,
+    default_limits=["60/minute"],
+    storage_uri=RATE_LIMIT_STORAGE_URI or "memory://",
+)
 
 
 def get_tier_limit(tier: str) -> str:
