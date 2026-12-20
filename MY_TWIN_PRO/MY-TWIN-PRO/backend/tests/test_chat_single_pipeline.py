@@ -34,6 +34,7 @@ async def test_chat_uses_one_brain_and_only_dispatches_post_interaction_event(mo
         return {}
 
     monkeypatch.setattr("app.features.economy.tier_gate.assert_daily_cap", no_daily_cap)
+    monkeypatch.setattr(chat_routes, "get_db", lambda: object())
     monkeypatch.setattr(unified_brain, "process", fake_process)
     monkeypatch.setattr(soul_kernel, "dispatch", dispatch)
 
