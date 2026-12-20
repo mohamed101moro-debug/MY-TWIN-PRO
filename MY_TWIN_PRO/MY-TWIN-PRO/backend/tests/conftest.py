@@ -31,11 +31,15 @@ def isolated_supabase_for_integration(request, monkeypatch):
 
 
 @pytest.fixture
-def test_user_id():
-    """Create a valid synthetic profile and remove every TCMA fixture row."""
+def test_user_id(request):
+    """Use UUIDs for unit tests; create/clean a profile only for isolated DB tests."""
+    user_id = str(uuid.uuid4())
+    if request.node.get_closest_marker("integration") is None:
+        yield user_id
+        return
+
     from app.infrastructure.database.supabase_client import get_db
 
-    user_id = str(uuid.uuid4())
     db = get_db()
     db.table("profiles").insert({"id": user_id, "status": "active"}).execute()
     try:
