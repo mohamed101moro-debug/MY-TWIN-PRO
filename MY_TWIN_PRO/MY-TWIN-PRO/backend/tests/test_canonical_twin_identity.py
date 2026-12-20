@@ -125,7 +125,7 @@ async def test_identity_context_uses_canonical_identity_service(monkeypatch):
     assert context["twin_name"] == "MyTwin A"
     assert context["bond_level"] == 71
     assert context["phase"] == "trusted_companion"
-    assert context["identity_source"] == "twin_internal_states.continuity_snapshot.identity"
+    assert context["identity_source"] == "twin_internal_states.personality_dna"
 
 
 @pytest.mark.asyncio
