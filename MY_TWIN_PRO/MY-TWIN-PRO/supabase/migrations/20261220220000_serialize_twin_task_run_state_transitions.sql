@@ -5,7 +5,7 @@
 CREATE OR REPLACE FUNCTION public.claim_next_twin_task_step(
     p_run_id uuid, p_user_id uuid, p_lease_seconds integer DEFAULT 90
 ) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
     v_step public.twin_task_steps;
@@ -85,7 +85,7 @@ CREATE OR REPLACE FUNCTION public.transition_twin_task_step(
     p_status text, p_approval_id uuid DEFAULT NULL, p_output jsonb DEFAULT NULL,
     p_error_code text DEFAULT NULL
 ) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
     v_step public.twin_task_steps;
@@ -159,7 +159,7 @@ CREATE OR REPLACE FUNCTION public.resolve_twin_task_approval_step(
     p_approval_id uuid, p_user_id uuid, p_succeeded boolean,
     p_output jsonb DEFAULT NULL, p_error_code text DEFAULT NULL
 ) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
     v_step public.twin_task_steps;
@@ -225,7 +225,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.cancel_twin_task_run(
     p_run_id uuid, p_user_id uuid
 ) RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
     v_run_status text;
