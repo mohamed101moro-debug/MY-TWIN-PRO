@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR)); sys.path.insert(0, str(BASE_DIR / 'app'))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s | %(name)-25s | %(levelname)-8s | %(message)s', datefmt='%H:%M:%S')
+# Railway treats stderr as error-level telemetry; keep normal INFO/WARNING logs on stdout.
+logging.basicConfig(level=logging.INFO, format='%(asctime)s | %(name)-25s | %(levelname)-8s | %(message)s', datefmt='%H:%M:%S', stream=sys.stdout)
 logger = logging.getLogger("mytwin.api")
 from dotenv import load_dotenv
 load_dotenv(BASE_DIR / '.env')
