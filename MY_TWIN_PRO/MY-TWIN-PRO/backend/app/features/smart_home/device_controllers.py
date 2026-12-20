@@ -136,13 +136,18 @@ async def ha_get_state(user_id: str, entity_id: str):
 
 
 async def ha_call_service(user_id: str, service: str, entity_id: str, data: dict | None = None) -> bool:
+    if not is_home_assistant_owner(user_id):
+        return False
     if not _entity_allowed(entity_id) or service not in ALLOWED_SERVICES:
+        return False
+    action_data = {} if data is None else data
+    if not isinstance(action_data, dict):
         return False
     domain = entity_id.split(".", 1)[0]
     service_domain, service_name = service.split(".", 1)
-    if domain != service_domain or not _validate_service_payload(service, data or {}):
+    if domain != service_domain or not _validate_service_payload(service, action_data):
         return False
-    payload = {"entity_id": entity_id, **(data or {})}
+    payload = {"entity_id": entity_id, **action_data}
     result = await _request("POST", f"services/{domain}/{service_name}", user_id, payload)
     return result is not None and result is not False
 
