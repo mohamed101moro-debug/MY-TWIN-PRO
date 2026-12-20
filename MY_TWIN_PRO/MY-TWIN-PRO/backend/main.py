@@ -17,6 +17,7 @@ from app.core.config import config
 async def lifespan(app: FastAPI):
     preventive_scheduler_instance = None
     preventive_scheduler_task = None
+    app.state.capability_status = {}
     logger.info("🌟 Initializing systems...")
     try:
         from app.infrastructure.ai.ai_gateway import ai_gateway; logger.info("   ✅ AI Gateway")
@@ -33,33 +34,16 @@ async def lifespan(app: FastAPI):
         await soul_kernel.boot(); logger.info("   ✅ Soul Kernel")
     except Exception as e: logger.error(f"   ❌ Soul Kernel: {e}")
     try:
-        import importlib
         from app.infrastructure.ai.ai_gateway import ai_gateway
         from app.memory.unified_memory import unified_memory_engine
-        PLUGINS=[]
-        for mod,attr in [("app.features.study.athena_orchestrator","athena"),
-                         ("app.features.business.growth_hive_orchestrator","growth_hive"),
-                         ("app.features.code_lab.code_lab_orchestrator","code_lab"),
-                         ("app.features.creator.creator_orchestrator","creator"),
-                         ("app.features.life_coach.life_coach_orchestrator","life_coach"),
-                         ("app.features.dreams.dream_orchestrator","dream_orchestrator"),
-                         ("app.features.smart_home.smart_home_orchestrator","smart_home"),
-                         ("app.features.task_manager.pass_orchestrator","pass_assistant"),
-                         ("app.features.image_lab.image_orchestrator","image_lab")]:
-            try:
-                obj=getattr(importlib.import_module(mod),attr)
-                if hasattr(obj,"initialize"):
-                    ok=await obj.initialize(ai_gateway,unified_memory_engine)
-                else:
-                    if hasattr(obj,"set_ai_route"): obj.set_ai_route(ai_gateway.route)
-                    if hasattr(obj,"set_memory_client"): obj.set_memory_client(unified_memory_engine)
-                    ok=True
-                PLUGINS.append(f"{attr}:{'ok' if ok else 'fail'}")
-            except Exception:
-                PLUGINS.append(f"{attr}:skip")
-        logger.info(f"   🧩 Plugins: {PLUGINS}")
+        from app.core.capability_lifecycle import initialize_required_capabilities
+        app.state.capability_status = await initialize_required_capabilities(
+            ai_gateway, unified_memory_engine
+        )
     except Exception as e:
-        logger.error(f"   ❌ Plugins init: {e}")
+        logger.exception("Required capability lifecycle failed (%s)", type(e).__name__)
+        app.state.capability_status = {}
+
     try:
         from app.twin_state.brain_scheduler import brain_scheduler
         await brain_scheduler.start(); logger.info("   🧠 Brain Scheduler started")
@@ -135,7 +119,9 @@ async def health():
 
 @app.get("/ready")
 async def ready():
-    """Readiness includes a real, non-sensitive Supabase service-role round trip."""
+    """Readiness requires database, public API configuration, and all product capabilities."""
+    from app.core.capability_lifecycle import capability_readiness
+
     checks = {
         "supabase_configured": bool(config.SUPABASE_URL and config.SUPABASE_SERVICE_KEY),
         "api_url_configured": bool(config.EXPO_PUBLIC_API_URL.startswith("https://")),
@@ -148,10 +134,18 @@ async def ready():
             checks["supabase_reachable"] = True
         except Exception as exc:
             logger.error("Readiness Supabase probe failed (%s)", type(exc).__name__)
+
+    capabilities = capability_readiness(getattr(app.state, "capability_status", {}))
+    checks["capabilities_initialized"] = capabilities["ready"]
     ready_state = all(checks.values())
     return JSONResponse(
         status_code=200 if ready_state else 503,
-        content={"ready": ready_state, "service": "my-twin", "checks": checks},
+        content={
+            "ready": ready_state,
+            "service": "my-twin",
+            "checks": checks,
+            "capabilities": capabilities,
+        },
     )
 @app.get("/admin/kernel", dependencies=[Depends(verify_admin)])
 async def kernel_status():
