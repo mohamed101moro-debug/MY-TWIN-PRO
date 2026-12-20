@@ -108,7 +108,10 @@ class UnifiedTwinBrain:
         try: await salience_engine.evaluate_salience(user_id=user_id, event={"type": "message", "content": message[:200], "emotion": effective})
         except Exception: pass
         evolved = self._evolve_dna(dna, self._assess_quality(effective))
-        await save_personality_dna(user_id, evolved)
+        try:
+            await save_personality_dna(user_id, evolved)
+        except Exception as exc:
+            logger.warning("Personality DNA persistence deferred (%s)", type(exc).__name__)
 
         # Canonical post-interaction persistence runs exactly once in the brain,
         # regardless of whether the HTTP response is streamed or buffered.
