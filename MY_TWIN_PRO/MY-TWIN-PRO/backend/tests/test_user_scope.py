@@ -83,7 +83,7 @@ async def test_unauthenticated_rtdn_is_disabled():
     from app.api.routes.billing_routes import rtdn
     with pytest.raises(HTTPException) as error:
         await rtdn(None)
-    assert error.value.status_code == 501
+    assert error.value.status_code == 503
 
 
 def test_dev_routes_are_disabled_in_production(monkeypatch):
