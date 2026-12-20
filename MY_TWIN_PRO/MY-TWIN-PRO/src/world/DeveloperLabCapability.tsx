@@ -5,7 +5,8 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -38,6 +39,7 @@ const QUICK_ACTIONS: Array<{ type: CodeSession['type']; label_ar: string; label_
 export default function DeveloperLabCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [inputText, setInputText] = useState('');
   const [activeAction, setActiveAction] = useState<CodeSession['type'] | null>(null);
@@ -76,27 +78,33 @@ export default function DeveloperLabCapability() {
   };
 
   const handleQuickAction = async (action: typeof QUICK_ACTIONS[0]) => {
-    if (!inputText.trim() || isProcessing) return;
+    if (!inputText.trim() || isProcessing || !userId) return;
     setActiveAction(action.type);
     setIsProcessing(true);
     setLastResponse('');
-
     try {
-      const enhancedMessage = `${rtl.isRTL ? 'طلب برمجي:' : 'Dev request:'} ${action.type}: ${inputText.trim()}`;
-      const result = await sendMessage(enhancedMessage, [], rtl.isRTL ? 'ar' : 'en');
-      const reply = result?.reply || (rtl.isRTL ? 'تمت المعالجة.' : 'Processed.');
-
-      const newSession: CodeSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60), type: action.type, content: reply, timestamp: new Date().toISOString() };
+      const value = inputText.trim();
+      const lang = rtl.isRTL ? 'ar' : 'en';
+      const routes: Record<string, { path: string; payload: any }> = {
+        idea: { path: '/api/code-lab/analyze-idea', payload: { user_id: userId, idea: value, lang } },
+        code_review: { path: '/api/code-lab/review-code', payload: { user_id: userId, code: value, lang: 'Python' } },
+        project: { path: '/api/code-lab/start-project', payload: { user_id: userId, idea: value, lang } },
+        debug: { path: '/api/code-lab/debug', payload: { user_id: userId, code: value, lang: 'Python' } },
+        devops: { path: '/api/code-lab/generate-devops', payload: { user_id: userId, lang } },
+      };
+      const route = routes[action.type];
+      if (!route) throw new Error('Unsupported developer action');
+      const result: any = await apiPost(route.path, route.payload, 60000);
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Developer request failed'));
+      const data = result?.data ?? result;
+      const reply = typeof data === 'string' ? data : data?.reply || data?.content || data?.summary || data?.message || JSON.stringify(data);
+      const newSession: CodeSession = { id: Date.now().toString(), title: value.substring(0, 60), type: action.type, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
-
-      try {
-        await unifiedBrainBridge.storeMemory('learning', inputText.trim(), 60, 'focused', ['code', action.type]);
-      } catch (e) {}
-
+      try { await unifiedBrainBridge.storeMemory('learning', value, 60, 'focused', ['code', action.type]); } catch {}
       economyEngine.addPoints('study_session', 15, 'جلسة Developer Lab');
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ. حاول مرة أخرى.' : 'An error occurred. Please try again.');
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تنفيذ الطلب.' : 'Request failed.'));
     } finally {
       setIsProcessing(false);
       setInputText('');

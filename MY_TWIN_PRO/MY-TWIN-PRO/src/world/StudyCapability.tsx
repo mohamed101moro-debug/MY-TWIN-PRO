@@ -5,6 +5,8 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
+import { apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -20,6 +22,7 @@ interface StudyTopic {
 export default function StudyCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [currentTopic, setCurrentTopic] = useState('');
   const [topics, setTopics] = useState<StudyTopic[]>([]);
@@ -54,15 +57,27 @@ export default function StudyCapability() {
   };
 
   const addTopic = async () => {
-    if (!currentTopic.trim()) return;
-    const newTopic: StudyTopic = { id: Date.now().toString(), title: currentTopic.trim(), progress: 0, lastStudied: new Date().toISOString() };
-    setTopics(prev => [newTopic, ...prev]);
+    const concept = currentTopic.trim();
+    if (!concept || !userId) return;
     try {
-      await unifiedBrainBridge.storeMemory('learning', currentTopic.trim(), 60, 'focused', ['study']);
-    } catch (e) {}
-    setCurrentTopic('');
-    economyEngine.rewardStudySession();
-    EventBus.emit('STUDY_TOPIC_ADDED', { topic: newTopic });
+      const result: any = await apiPost('/api/study/start', { user_id: userId, concept, language: rtl.isRTL ? 'ar' : 'en' }, 60000);
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Study session failed'));
+      const data = result?.data ?? result;
+      const newTopic: StudyTopic = {
+        id: String(data?.session_id || data?.id || Date.now()),
+        title: concept,
+        progress: 0,
+        lastStudied: new Date().toISOString(),
+      };
+      setTopics(prev => [newTopic, ...prev.filter(topic => topic.title !== concept)]);
+      setLastTopic(concept);
+      try { await unifiedBrainBridge.storeMemory('learning', concept, 60, 'focused', ['study']); } catch {}
+      setCurrentTopic('');
+      economyEngine.rewardStudySession();
+      EventBus.emit('STUDY_TOPIC_ADDED', { topic: newTopic });
+    } catch (error) {
+      EventBus.emit('TWIN_SPEAK', { phrase: rtl.isRTL ? 'تعذر بدء جلسة الدراسة. حاول مرة أخرى.' : 'Unable to start the study session. Please try again.', tone: 'neutral' });
+    }
   };
 
   useEffect(() => {

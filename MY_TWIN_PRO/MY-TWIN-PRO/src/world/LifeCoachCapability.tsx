@@ -5,7 +5,8 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -67,6 +68,7 @@ const COACH_CATEGORIES = [
 export default function LifeCoachCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [inputText, setInputText] = useState('');
   const [activeAction, setActiveAction] = useState<string | null>(null);
@@ -94,27 +96,43 @@ export default function LifeCoachCapability() {
   };
 
   const handleQuickAction = async (actionType: string) => {
-    if (!inputText.trim() || isProcessing) return;
+    if (!inputText.trim() || isProcessing || !userId) return;
     setActiveAction(actionType);
     setIsProcessing(true);
     setLastResponse('');
-
     try {
-      const enhancedMessage = `${rtl.isRTL ? 'طلب استشارة:' : 'Coaching request:'} ${actionType}: ${inputText.trim()}`;
-      const result = await sendMessage(enhancedMessage, [], rtl.isRTL ? 'ar' : 'en');
-      const reply = result?.reply || (rtl.isRTL ? 'تمت المعالجة.' : 'Processed.');
-
-      const newSession: LifeCoachSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
+      const value = inputText.trim();
+      const lang = rtl.isRTL ? 'ar' : 'en';
+      let path = '/api/life-coach/session';
+      let payload: any = { user_id: userId, topic: value, lang };
+      if (actionType === 'assess_goal') {
+        path = '/api/life-coach/assess-goal';
+        payload = { user_id: userId, goal_text: value, lang };
+      } else if (actionType === 'decision') {
+        path = '/api/life-coach/decision';
+        payload = { user_id: userId, question: value, options: [], lang };
+      } else if (actionType === 'career') {
+        path = '/api/life-coach/career';
+        payload = { user_id: userId, topic: value, skills: [], lang };
+      } else if (actionType === 'relationship') {
+        path = '/api/life-coach/relationship';
+        payload = { user_id: userId, topic: value, lang };
+      } else if (['nutrition', 'fitness', 'sleep', 'financial'].includes(actionType)) {
+        // The current panel does not collect validated biometrics or financial figures.
+        // Use the context-aware coaching session instead of sending fabricated defaults.
+        payload.topic = `${actionType}: ${value}`;
+      }
+      const result: any = await apiPost(path, payload, 60000);
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Coaching request failed'));
+      const data = result?.data ?? result;
+      const reply = typeof data === 'string' ? data : data?.coach_reply || data?.reply || data?.summary || data?.message || JSON.stringify(data);
+      const newSession: LifeCoachSession = { id: Date.now().toString(), title: value.substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
-
-      try {
-        await unifiedBrainBridge.storeMemory('decision', inputText.trim(), 65, 'concerned', ['life_coach', actionType]);
-      } catch (e) {}
-
+      try { await unifiedBrainBridge.storeMemory('decision', value, 65, 'concerned', ['life_coach', actionType]); } catch {}
       economyEngine.addPoints('study_session', 15, 'جلسة Life Coach');
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ. حاول مرة أخرى.' : 'An error occurred. Please try again.');
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تنفيذ الاستشارة.' : 'Coaching request failed.'));
     } finally {
       setIsProcessing(false);
       setInputText('');

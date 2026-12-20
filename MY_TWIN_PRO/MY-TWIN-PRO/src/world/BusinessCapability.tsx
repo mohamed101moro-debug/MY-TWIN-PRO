@@ -5,7 +5,8 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -75,6 +76,7 @@ const QUICK_ACTIONS = [
 export default function BusinessCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [inputText, setInputText] = useState('');
   const [activeAction, setActiveAction] = useState<string | null>(null);
@@ -120,27 +122,44 @@ export default function BusinessCapability() {
   };
 
   const handleQuickAction = async (action: typeof QUICK_ACTIONS[0]) => {
-    if (!inputText.trim() || isProcessing) return;
+    if (!inputText.trim() || isProcessing || !userId) return;
     setActiveAction(action.type);
     setIsProcessing(true);
     setLastResponse('');
-
     try {
-      const enhancedMessage = `${rtl.isRTL ? 'استفسار أعمال:' : 'Business inquiry:'} ${action.type}: ${inputText.trim()}`;
-      const result = await sendMessage(enhancedMessage, [], rtl.isRTL ? 'ar' : 'en');
-      const reply = result?.reply || (rtl.isRTL ? 'تمت المعالجة.' : 'Processed.');
-
-      const newSession: BusinessSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60), type: action.type, content: reply, timestamp: new Date().toISOString() };
+      const idea = inputText.trim();
+      const language = rtl.isRTL ? 'ar' : 'en';
+      const base = { user_id: userId, idea, language };
+      const endpointByAction: Record<string, string> = {
+        generate_ideas: '/api/business/generate-ideas',
+        analyze_market: '/api/business/analyze-market',
+        feasibility: '/api/business/feasibility',
+        canvas: '/api/business/canvas',
+        marketing_plan: '/api/business/marketing-plan',
+        pricing: '/api/business/pricing',
+        growth_plan: '/api/business/growth-plan',
+        build_brand: '/api/business/build-brand',
+        assess_risks: '/api/business/assess-risks',
+        full_plan: '/api/business/full-plan',
+      };
+      const endpoint = endpointByAction[action.type];
+      if (!endpoint) throw new Error('Unsupported business action');
+      const payload: any = { ...base, budget: 0 };
+      if (action.type === 'generate_ideas') {
+        delete payload.idea;
+        payload.interests = idea;
+      }
+      if (action.type === 'full_plan') payload.industry = '';
+      const result: any = await apiPost(endpoint, payload, 60000);
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Business request failed'));
+      const reply = RESPONSE_TEXT;
+      const newSession: BusinessSession = { id: Date.now().toString(), title: idea.substring(0, 60), type: action.type, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
-
-      try {
-        await unifiedBrainBridge.storeMemory('learning', inputText.trim(), 60, 'focused', ['business', action.type]);
-      } catch (e) {}
-
+      try { await unifiedBrainBridge.storeMemory('learning', idea, 60, 'focused', ['business', action.type]); } catch {}
       economyEngine.addPoints('study_session', 15, 'جلسة Business World');
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ. حاول مرة أخرى.' : 'An error occurred. Please try again.');
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تنفيذ الطلب.' : 'Request failed.'));
     } finally {
       setIsProcessing(false);
       setInputText('');

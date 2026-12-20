@@ -5,7 +5,8 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -86,6 +87,7 @@ const QUICK_ACTIONS = [
 export default function ContentCreatorCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [inputText, setInputText] = useState('');
   const [activeAction, setActiveAction] = useState<string | null>(null);
@@ -119,27 +121,47 @@ export default function ContentCreatorCapability() {
   };
 
   const handleQuickAction = async (actionType: string) => {
-    if (!inputText.trim() || isProcessing) return;
+    if (!inputText.trim() || isProcessing || !userId) return;
     setActiveAction(actionType);
     setIsProcessing(true);
     setLastResponse('');
-
     try {
-      const enhancedMessage = `${rtl.isRTL ? 'طلب إبداعي:' : 'Creative request:'} ${actionType}: ${inputText.trim()}`;
-      const result = await sendMessage(enhancedMessage, [], rtl.isRTL ? 'ar' : 'en');
-      const reply = result?.reply || (rtl.isRTL ? 'تمت المعالجة.' : 'Processed.');
-
-      const newSession: CreatorSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
+      const value = inputText.trim();
+      const language = rtl.isRTL ? 'ar' : 'en';
+      const base = { user_id: userId };
+      const routes: Record<string, { path: string; payload: any }> = {
+        outline: { path: '/api/creator/outline', payload: { ...base, title: value, type: 'article', language } },
+        write: { path: '/api/creator/write', payload: { ...base, part: 'المقدمة', instructions: value } },
+        rewrite: { path: '/api/creator/edit/rewrite', payload: { ...base, text: value, instruction: 'Improve clarity and flow', language } },
+        compress: { path: '/api/creator/edit/compress', payload: { ...base, text: value, target_length: '50%', language } },
+        expand: { path: '/api/creator/edit/expand', payload: { ...base, text: value, additional_points: '', language } },
+        grammar: { path: '/api/creator/edit/grammar', payload: { ...base, text: value, language } },
+        tone_shift: { path: '/api/creator/edit/tone-shift', payload: { ...base, text: value, target_tone: 'professional', language } },
+        seo_optimize: { path: '/api/creator/seo/optimize', payload: { ...base, content: value, keywords: '', language } },
+        keywords: { path: '/api/creator/seo/keywords', payload: { ...base, topic: value, language } },
+        meta: { path: '/api/creator/seo/meta', payload: { ...base, content: value, language } },
+        ad_copy: { path: '/api/creator/ad-copy', payload: { ...base, product_name: value, product_features: value, target_audience: '', platform: 'instagram', formula: 'AIDA', language } },
+        character: { path: '/api/creator/story/character', payload: { ...base, name: value, role: 'main', traits: '', language } },
+        dialogue: { path: '/api/creator/story/dialogue', payload: { ...base, character1: 'الشخصية الأولى', character2: 'الشخصية الثانية', situation: value, language } },
+        research: { path: '/api/creator/research', payload: { ...base, topic: value, depth: 'medium', language } },
+        fact_check: { path: '/api/creator/fact-check', payload: { ...base, text: value, language } },
+        calendar: { path: '/api/creator/calendar', payload: { ...base, topic: value, platform: 'instagram', posts_per_week: 5, language } },
+        critic: { path: '/api/creator/critic/review', payload: { ...base, text: value, content_type: 'article', language } },
+        repurpose: { path: '/api/creator/repurpose', payload: { ...base, content: value, source_format: 'article', target_format: 'social_post', language } },
+      };
+      const route = routes[actionType];
+      if (!route) throw new Error('Unsupported creator action');
+      const result: any = await apiPost(route.path, route.payload, 60000);
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Creator request failed'));
+      const data = result?.data ?? result;
+      const reply = typeof data === 'string' ? data : data?.content || data?.reply || data?.summary || data?.message || JSON.stringify(data);
+      const newSession: CreatorSession = { id: Date.now().toString(), title: value.substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
-
-      try {
-        await unifiedBrainBridge.storeMemory('learning', inputText.trim(), 60, 'inspired', ['content', actionType]);
-      } catch (e) {}
-
+      try { await unifiedBrainBridge.storeMemory('learning', value, 60, 'inspired', ['content', actionType]); } catch {}
       economyEngine.addPoints('study_session', 10, 'جلسة Creative Studio');
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ. حاول مرة أخرى.' : 'An error occurred. Please try again.');
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تنفيذ العملية الإبداعية.' : 'Creator request failed.'));
     } finally {
       setIsProcessing(false);
       setInputText('');

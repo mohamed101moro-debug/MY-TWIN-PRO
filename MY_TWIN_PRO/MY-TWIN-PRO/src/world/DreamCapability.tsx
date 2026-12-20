@@ -5,7 +5,8 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiGet, apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -30,6 +31,7 @@ const DREAM_ACTIONS = [
 export default function DreamCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [inputText, setInputText] = useState('');
   const [activeAction, setActiveAction] = useState<string | null>(null);
@@ -58,28 +60,38 @@ export default function DreamCapability() {
   };
 
   const handleQuickAction = async (actionType: string) => {
-    if (!inputText.trim() || isProcessing) return;
+    if (!inputText.trim() || isProcessing || !userId) return;
     setActiveAction(actionType);
     setIsProcessing(true);
     setLastResponse('');
-
     try {
-      const enhancedMessage = `${rtl.isRTL ? 'طلب حلمي:' : 'Dream request:'} ${actionType}: ${inputText.trim()}`;
-      const result = await sendMessage(enhancedMessage, [], rtl.isRTL ? 'ar' : 'en');
-      const reply = result?.reply || (rtl.isRTL ? 'تم التحليل.' : 'Analysis complete.');
-
-      const newSession: DreamSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
+      const lang = rtl.isRTL ? 'ar' : 'en';
+      const value = inputText.trim();
+      let result: any;
+      if (actionType === 'interpret') {
+        result = await apiPost('/api/dreams/interpret', { user_id: userId, dream_text: value, lang }, 60000);
+      } else if (actionType === 'dna') {
+        result = await apiGet(`/api/dreams/dna/${encodeURIComponent(userId)}?lang=${lang}`);
+      } else if (actionType === 'patterns') {
+        result = await apiGet(`/api/dreams/patterns/${encodeURIComponent(userId)}?lang=${lang}`);
+      } else if (actionType === 'symbols') {
+        result = await apiGet(`/api/dreams/symbols?query=${encodeURIComponent(value)}&lang=${lang}`);
+      } else if (actionType === 'forecast') {
+        result = await apiGet(`/api/dreams/forecast/${encodeURIComponent(userId)}?lang=${lang}`);
+      } else {
+        throw new Error('Unsupported dream action');
+      }
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Dream request failed'));
+      const data = result?.data ?? result;
+      const reply = typeof data === 'string' ? data : data?.reply || data?.interpretation || data?.summary || data?.message || JSON.stringify(data);
+      const newSession: DreamSession = { id: Date.now().toString(), title: value.substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
-      setDreamCount(prev => prev + 1);
-
-      try {
-        await unifiedBrainBridge.storeMemory('dream', inputText.trim(), 70, 'curious', ['dream', actionType]);
-      } catch (e) {}
-
-      economyEngine.rewardDream();
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ. حاول مرة أخرى.' : 'An error occurred. Please try again.');
+      if (actionType === 'interpret') setDreamCount(prev => prev + 1);
+      try { await unifiedBrainBridge.storeMemory('dream', value, 70, 'curious', ['dream', actionType]); } catch {}
+      if (actionType === 'interpret') economyEngine.rewardDream();
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تحليل الحلم.' : 'Dream request failed.'));
     } finally {
       setIsProcessing(false);
       setInputText('');

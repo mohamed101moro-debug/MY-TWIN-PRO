@@ -5,7 +5,8 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiGet, apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -30,6 +31,7 @@ const HOME_ACTIONS = [
 export default function SmartHomeCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [inputText, setInputText] = useState('');
   const [activeAction, setActiveAction] = useState<string | null>(null);
@@ -56,30 +58,43 @@ export default function SmartHomeCapability() {
   };
 
   const handleQuickAction = async (actionType: string) => {
-    if (!inputText.trim() || isProcessing) return;
+    if ((actionType === 'command' && !inputText.trim()) || isProcessing || !userId) return;
     setActiveAction(actionType);
     setIsProcessing(true);
     setLastResponse('');
-
     try {
-      const enhancedMessage = `${rtl.isRTL ? 'طلب منزل ذكي:' : 'Smart home request:'} ${actionType}: ${inputText.trim()}`;
-      const result = await sendMessage(enhancedMessage, [], rtl.isRTL ? 'ar' : 'en');
-      const reply = result?.reply || (rtl.isRTL ? 'تم التنفيذ.' : 'Executed.');
-
-      const newSession: SmartHomeSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
+      const lang = rtl.isRTL ? 'ar' : 'en';
+      let result: any;
+      if (actionType === 'command') {
+        result = await apiPost('/api/smart-home/command', { user_id: userId, command: inputText.trim(), lang }, 60000);
+      } else if (actionType === 'status') {
+        result = await apiGet(`/api/smart-home/status?user_id=${encodeURIComponent(userId)}`);
+      } else if (actionType === 'environment') {
+        result = await apiGet(`/api/smart-home/environment/${encodeURIComponent(userId)}?lang=${lang}`);
+      } else if (actionType === 'automation') {
+        result = await apiPost(`/api/smart-home/automation/suggest?user_id=${encodeURIComponent(userId)}&lang=${lang}`, {}, 60000);
+      } else if (actionType === 'predictions') {
+        result = await apiGet(`/api/smart-home/predictions/${encodeURIComponent(userId)}`);
+      } else {
+        throw new Error('Unsupported smart-home action');
+      }
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Smart-home request failed'));
+      const data = result?.data ?? result;
+      const reply = typeof data === 'string' ? data : data?.reply || data?.summary || data?.message || JSON.stringify(data);
+      const title = inputText.trim() || actionType;
+      const newSession: SmartHomeSession = { id: Date.now().toString(), title: title.substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
-
-      try {
-        await unifiedBrainBridge.storeMemory('decision', inputText.trim(), 50, 'neutral', ['smart_home', actionType]);
-      } catch (e) {}
-
-      economyEngine.addPoints('study_session', 5, 'أمر منزل ذكي');
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ.' : 'An error occurred.');
+      if (actionType === 'command') {
+        setLastCommand(inputText.trim());
+        try { await unifiedBrainBridge.storeMemory('decision', inputText.trim(), 50, 'neutral', ['smart_home', actionType]); } catch {}
+        economyEngine.addPoints('study_session', 5, 'أمر منزل ذكي');
+      }
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تنفيذ طلب المنزل الذكي.' : 'Smart-home request failed.'));
     } finally {
       setIsProcessing(false);
-      setInputText('');
+      if (actionType === 'command') setInputText('');
     }
   };
 

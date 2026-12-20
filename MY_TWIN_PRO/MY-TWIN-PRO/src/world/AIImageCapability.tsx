@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Image as RNImage } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiPost } from '../../lib/httpClient';
+import { useTwinStore } from '../../store/useTwinStore';
+import * as ImagePicker from 'expo-image-picker';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -29,6 +31,7 @@ const IMAGE_ACTIONS = [
 export default function AIImageCapability() {
   const rtl = useRTL();
   const { colors } = useAppTheme();
+  const userId = useTwinStore(state => state.userId) || '';
   const [active, setActive] = useState(false);
   const [inputText, setInputText] = useState('');
   const [activeAction, setActiveAction] = useState<string | null>(null);
@@ -36,6 +39,9 @@ export default function AIImageCapability() {
   const [lastPrompt, setLastPrompt] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastResponse, setLastResponse] = useState('');
+  const [selectedImageUri, setSelectedImageUri] = useState<string | null>(null);
+  const [selectedImageBase64, setSelectedImageBase64] = useState<string | null>(null);
+  const [generatedImageUri, setGeneratedImageUri] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub1 = EventBus.on('CAPABILITY_ACTIVATED', (payload: any) => { if (payload?.capability === 'ai_image') { setActive(true); loadImageContext(); } });
@@ -54,31 +60,74 @@ export default function AIImageCapability() {
     } catch (e) {}
   };
 
+  const pickImage = async () => {
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: false,
+        base64: true,
+        quality: 0.65,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      if (!asset.base64) throw new Error('Image encoding unavailable');
+      setSelectedImageUri(asset.uri);
+      setSelectedImageBase64(asset.base64);
+      setGeneratedImageUri(null);
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : 'Image selection failed');
+    }
+  };
+
   const handleQuickAction = async (actionType: string) => {
-    if (!inputText.trim() || isProcessing) return;
+    if (!userId || isProcessing) return;
+    if (['generate', 'enhance_prompt'].includes(actionType) && !inputText.trim()) return;
+    if (['analyze', 'edit'].includes(actionType) && !selectedImageBase64) {
+      setLastResponse(rtl.isRTL ? 'اختر صورة أولاً للتحليل أو التعديل.' : 'Select an image first to analyze or edit it.');
+      return;
+    }
     setActiveAction(actionType);
     setIsProcessing(true);
     setLastResponse('');
-
     try {
-      const enhancedMessage = `${rtl.isRTL ? 'طلب صورة:' : 'Image request:'} ${actionType}: ${inputText.trim()}`;
-      const result = await sendMessage(enhancedMessage, [], rtl.isRTL ? 'ar' : 'en');
-      const reply = result?.reply || (rtl.isRTL ? 'تمت المعالجة.' : 'Processed.');
-
-      const newSession: ImageSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
+      const lang = rtl.isRTL ? 'ar' : 'en';
+      let result: any;
+      if (actionType === 'generate') {
+        setGeneratedImageUri(null);
+        result = await apiPost('/api/image-lab/generate', { user_id: userId, prompt: inputText.trim(), style: 'realistic', language: lang }, 60000);
+      } else if (actionType === 'enhance_prompt') {
+        result = await apiPost('/api/image-lab/enhance-prompt', { user_id: userId, prompt: inputText.trim(), language: lang }, 60000);
+      } else if (actionType === 'analyze') {
+        result = await apiPost('/api/image-lab/analyze', { user_id: userId, image_base64: selectedImageBase64, language: lang }, 60000);
+      } else if (actionType === 'edit') {
+        const op = inputText.toLowerCase().includes('background') || inputText.includes('الخلفية') ? 'remove_bg'
+          : inputText.toLowerCase().includes('face') || inputText.includes('وجه') ? 'restore_face' : 'upscale';
+        result = await apiPost('/api/image-lab/edit', { user_id: userId, operation: op, image_base64: selectedImageBase64 }, 60000);
+      } else {
+        throw new Error('Unsupported image action');
+      }
+      if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Image request failed'));
+      const data = result?.data ?? result;
+      const reply = typeof data === 'string' ? data : data?.enhanced || data?.analysis || data?.message || data?.status || JSON.stringify(data);
+      if (actionType === 'generate' && typeof data?.image_url === 'string' && data.image_url) {
+        setGeneratedImageUri(data.image_url);
+      }
+      if (actionType === 'edit' && typeof data?.image_url === 'string' && data.image_url) {
+        setGeneratedImageUri(data.image_url);
+      }
+      const newSession: ImageSession = { id: Date.now().toString(), title: inputText.trim().substring(0, 60) || actionType, type: actionType, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
-
-      try {
-        await unifiedBrainBridge.storeMemory('learning', inputText.trim(), 60, 'inspired', ['ai_image', actionType]);
-      } catch (e) {}
-
-      economyEngine.addPoints('study_session', 10, 'جلسة AI Image Lab');
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ. حاول مرة أخرى.' : 'An error occurred. Please try again.');
+      if (['generate', 'enhance_prompt'].includes(actionType)) {
+        setLastPrompt(inputText.trim());
+        try { await unifiedBrainBridge.storeMemory('learning', inputText.trim(), 60, 'inspired', ['ai_image', actionType]); } catch {}
+        economyEngine.addPoints('study_session', 10, 'جلسة AI Image Lab');
+      }
+    } catch (error) {
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تنفيذ طلب الصورة.' : 'Image request failed.'));
     } finally {
       setIsProcessing(false);
-      setInputText('');
+      if (['generate', 'enhance_prompt'].includes(actionType)) setInputText('');
     }
   };
 
@@ -144,6 +193,12 @@ export default function AIImageCapability() {
             textAlignVertical="top"
           />
 
+          <TouchableOpacity style={[styles.pickImageButton, { borderColor: colors.border }]} onPress={pickImage} disabled={isProcessing}>
+            <Camera size={16} stroke={colors.rose} />
+            <Text style={[styles.actionLabel, { color: colors.rose }]}>{rtl.isRTL ? 'اختيار صورة للتحليل أو التعديل' : 'Choose image to analyze or edit'}</Text>
+          </TouchableOpacity>
+          {selectedImageUri ? <RNImage source={{ uri: selectedImageUri }} style={styles.imagePreview} resizeMode="contain" /> : null}
+          {generatedImageUri ? <RNImage source={{ uri: generatedImageUri }} style={styles.generatedImage} resizeMode="contain" /> : null}
           <View style={styles.actionsGrid}>
             {IMAGE_ACTIONS.map(action => {
               const Icon = action.icon;
@@ -208,6 +263,9 @@ const styles = StyleSheet.create({
   canvasLabel: { fontSize: 14, fontWeight: '600' },
   canvasInput: { borderRadius: RADIUS.sm, padding: 14, fontSize: 15, borderWidth: 1, minHeight: 100 },
   actionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginTop: SPACE.md },
+  pickImageButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: RADIUS.sm, padding: 10, marginTop: SPACE.md },
+  imagePreview: { width: '100%', height: 160, marginTop: SPACE.sm, borderRadius: RADIUS.sm },
+  generatedImage: { width: '100%', height: 260, marginTop: SPACE.md, borderRadius: RADIUS.sm },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.sm, borderWidth: 1.5 },
   actionLabel: { fontSize: 13, fontWeight: '600' },
   processingText: { fontSize: 13, marginTop: SPACE.sm, fontStyle: 'italic' },
