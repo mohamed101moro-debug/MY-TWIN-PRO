@@ -85,7 +85,13 @@ class ToolExecutor:
                 return None
             if cacheable:
                 _cache_set(cache_key, result)
-            await self._save_to_history(user_id, tool_name, str(result)[:500])
+            try:
+                await asyncio.wait_for(
+                    self._save_to_history(user_id, tool_name, str(result)[:500]),
+                    timeout=2.0,
+                )
+            except Exception as exc:
+                logger.warning("Tool history persistence skipped (%s)", type(exc).__name__)
             elapsed = (time.monotonic() - started) * 1000
             CapabilityRegistry.update_health(tool_name, elapsed, True)
             logger.info("Tool %s completed in %.0fms", tool_name, elapsed)
