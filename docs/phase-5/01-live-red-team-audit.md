@@ -154,3 +154,18 @@ Supabase Security Advisor still reports leaked-password protection disabled. Thi
 - Actual Home Assistant device acknowledgment and approval lifecycle.
 - Auth setting change and clean Supabase security advisor result.
 - Migration ledger parity after the two FK indexes are added.
+
+
+### Live two-user HTTP test runner
+
+A cleanup-safe runner is committed at scripts/run_live_owner_isolation_e2e.py. It tests authenticated list/create/read/update/delete, reciprocal list isolation, direct object-ID IDOR, caller-supplied owner spoofing, and stats owner mismatch against the live API.
+
+Set these variables in a local shell or protected CI secrets (never commit or share their values):
+- MYTWIN_API_URL
+- MYTWIN_TEST_USER_A_JWT
+- MYTWIN_TEST_USER_B_JWT
+
+Then run:
+python scripts/run_live_owner_isolation_e2e.py
+
+The runner deletes every temporary project it creates. It does not create Auth users and does not test all nine capabilities; capability-specific live E2E remains open.
