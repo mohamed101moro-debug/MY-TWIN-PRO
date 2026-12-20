@@ -73,6 +73,14 @@ No Storage schema policies were found. The application uses a server-only servic
 
 The avatars bucket is public and has no bucket-level size/MIME limit. It should remain unused for private uploads; if avatar uploads are added, add a separate strict upload contract and validate image signatures/dimensions.
 
+## 4.1 Rollback-only live database probes
+
+Two additional live Supabase transaction probes were run using existing Auth identities; both transactions were rolled back and left zero probe rows:
+- TCMA structured entity row in emotional_memory: owner A read returned one row; owner B owner-filter returned zero rows; rollback verified no residue.
+- relationship_memory snapshot: insert using the live columns (trust/openness/attachment/comfort/bond_level/stage/interaction_count/created_at) and read succeeded; rollback verified no residue.
+
+These are SQL/database schema and owner-filter probes, not JWT-authenticated HTTP or RLS tests.
+
 ## 5. IDOR / owner-scope findings
 
 ### Fixed in this branch
