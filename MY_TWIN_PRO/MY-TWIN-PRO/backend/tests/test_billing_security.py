@@ -245,3 +245,46 @@ async def test_play_state_keeps_expired_state_for_authoritative_rtdn(monkeypatch
     assert await play_verifier.verify_subscription_details(
         "mytwin_plus_monthly", "synthetic-purchase-token"
     ) is None
+
+
+@pytest.mark.asyncio
+async def test_play_subscriptions_v2_canceled_plan_keeps_access_until_expiry(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.domain.billing import play_verifier
+
+    expiry = (datetime.now(timezone.utc) + timedelta(days=20)).isoformat()
+    class FakeRequest:
+        def execute(self):
+            return {
+                "subscriptionState": "SUBSCRIPTION_STATE_CANCELED",
+                "latestOrderId": "synthetic-v2-order",
+                "acknowledgementState": "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+                "lineItems": [{
+                    "productId": "mytwin_plus_monthly",
+                    "expiryTime": expiry,
+                    "autoRenewingPlan": {"autoRenewEnabled": False},
+                }],
+            }
+
+    class FakeV2:
+        def get(self, **_kwargs):
+            return FakeRequest()
+
+    class FakePurchases:
+        def subscriptionsv2(self):
+            return FakeV2()
+
+    class FakeClient:
+        def purchases(self):
+            return FakePurchases()
+
+    monkeypatch.setenv("ANDROID_PACKAGE_NAME", "com.soulsync.mytwin")
+    monkeypatch.setattr(play_verifier, "_get_client", lambda: FakeClient())
+
+    state = await play_verifier.get_subscription_state(
+        "mytwin_plus_monthly", "synthetic-purchase-token"
+    )
+    assert state is not None
+    assert state["valid"] is True
+    assert state["auto_renewing"] is False
+    assert state["subscription_state"] == "SUBSCRIPTION_STATE_CANCELED"
