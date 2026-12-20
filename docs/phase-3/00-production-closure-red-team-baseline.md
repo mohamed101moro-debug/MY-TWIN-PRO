@@ -1,44 +1,48 @@
 # Production closure and Red Team baseline — 2026-12-20
 
-Repository: \`mohamed101moro-debug/MY-TWIN-PRO\`  
-Baseline branch: \`main\`  
-Baseline commit: \`c377f254177a1df2a16a7cac257b6341d09e1724\`
+Repository: `mohamed101moro-debug/MY-TWIN-PRO`  
+Baseline branch: `main`  
+Baseline commit: `c377f254177a1df2a16a7cac257b6341d09e1724`
 
 ## Verified deployment baseline
 
-- GitHub default branch is \`main\`; repository connection has admin/push access.
-- \`main\` points to \`c377f254177a1df2a16a7cac257b6341d09e1724\`.
+- GitHub default branch is `main`; repository connection has admin/push access.
+- `main` points to `c377f254177a1df2a16a7cac257b6341d09e1724`.
 - GitHub Actions run #665 for that exact commit completed successfully.
 - Frontend typecheck/tests: success.
-- Android prebuild and \`:app:compileDebugKotlin\`: success.
+- Android prebuild and `:app:compileDebugKotlin`: success.
 - Backend compile, tests and architecture gates: success.
 - Backend test result: **209 passed, 12 skipped**.
-- The 12 skipped tests are \`test_tcma_all_layers.py\` (10) and \`test_tcma_integration.py\` (2). CI log shows both \`MYTWIN_TEST_SUPABASE_URL\` and \`MYTWIN_TEST_SUPABASE_SERVICE_KEY\` are empty. Therefore no real Supabase integration suite ran.
-- Railway production service deploys from this repository's \`main\`; latest deployment is \`SUCCESS\` for the same commit.
+- The 12 skipped tests are `test_tcma_all_layers.py` (10) and `test_tcma_integration.py` (2). CI log shows both `MYTWIN_TEST_SUPABASE_URL` and `MYTWIN_TEST_SUPABASE_SERVICE_KEY` are empty. Therefore no real Supabase integration suite ran.
+- Railway production service deploys from this repository's `main`; latest deployment is `SUCCESS` for the same commit.
 - Railway reports one production service, zero active issues, zero recent failures, and no staged changes.
-- Railway public domain is \`my-twin-pro-production.up.railway.app\`; tracing is currently disabled.
-- GitHub branch metadata reports \`main\` is **not protected** and has no required status checks.
+- Railway public domain is `my-twin-pro-production.up.railway.app`.
+- Tracing was enabled for the production service; config deployment `e19a8274-a2f5-4af7-8c08-66a087772589` completed `SUCCESS` on the same `main` commit.
+- Live Railway verifiers passed: `/health` → 200 (900 ms) and `/ready` → 200 (433 ms), confirming liveness and a real Supabase service-role readiness round trip.
+- A seven-panel observability dashboard is now configured: CPU, memory, HTTP p95 latency, HTTP 5xx rate, request rate, runtime error logs, and trace errors. No alert monitors are configured yet.
+- Tracing coverage currently reports zero application-exported spans; edge tracing is enabled, but application-level OpenTelemetry instrumentation/coverage is not yet demonstrated.
+- GitHub branch metadata reports `main` is **not protected** and has no required status checks.
 
 ## Current route and feature inventory
 
-- Expo Router files: 8 (\`_layout\`, \`index\`, \`genesis\`, \`living-world\`, \`session-restore\`, \`forgot-password\`, \`paywall\`, \`projects\`).
+- Expo Router files: 8 (`_layout`, `index`, `genesis`, `living-world`, `session-restore`, `forgot-password`, `paywall`, `projects`).
 - Hooks: 8.
 - Zustand stores: 7 (direct source-tree count; older Phase 2 inventory's count of 8 is stale).
 - Service modules: 17.
 - Backend route modules/files: 56.
-- The current route registry imports \`goals\`, \`relationship\`, \`self_routes\`, \`twin_state_routes\`, \`projects\`, \`stt_routes\`, and \`tts_routes\` as core imports. Earlier documentation describing several of these as optional is stale and must be refreshed.
-- \`twinApi.ts\` currently calls \`POST /api/memories/store\` and the relationship endpoints \`/state\`, \`/attachment\`, \`/journey\`, and \`/health\`. The previous crosswalk's memory/relationship mismatch claims are stale.
+- The current route registry imports `goals`, `relationship`, `self_routes`, `twin_state_routes`, `projects`, `stt_routes`, and `tts_routes` as core imports. Earlier documentation describing several of these as optional is stale and must be refreshed.
+- `twinApi.ts` currently calls `POST /api/memories/store` and the relationship endpoints `/state`, `/attachment`, `/journey`, and `/health`. The previous crosswalk's memory/relationship mismatch claims are stale.
 - Living World imports nine capability surfaces: Study, Developer Lab, Business, Content Creator, Dream, Life Coach, Task Manager, AI Image, and Smart Home.
 - The previous crosswalk still identifies a need to prove all route registrations and full screen → hook/store → service → HTTP → FastAPI → DB → authorization → test paths. The inventory is not yet a complete per-capability traceability matrix.
 
 ## Live Supabase observations
 
-Project: \`nckgqvpocawknhkruhip\`  
-Database status: \`ACTIVE_HEALTHY\`
+Project: `nckgqvpocawknhkruhip`  
+Database status: `ACTIVE_HEALTHY`
 
 - Live migration ledger contains **30** applied versions.
 - Public schema contains **43** tables; RLS is enabled on all 43.
-- Current catalog query returned **0** public RLS policies, **0** table grants to \`anon\`/\`authenticated\`, and **0** public function grants to those client roles.
+- Current catalog query returned **0** public RLS policies, **0** table grants to `anon`/`authenticated`, and **0** public function grants to those client roles.
 - The zero-policy condition is consistent with the recent server-owned data-plane migrations and is fail-closed for direct client access because client table/function grants are absent. Do not add client policies or grants without a route-by-route ownership decision.
 - A read-only function/view audit found 11 SECURITY DEFINER functions, zero without an explicit search_path, zero anon/authenticated EXECUTE grants, and zero public views lacking security_invoker.
 - Supabase security advisor reports leaked-password protection disabled.
@@ -48,9 +52,9 @@ Database status: \`ACTIVE_HEALTHY\`
 ## Billing and external dependencies
 
 - Google Play Billing native bridge and server-side verifier exist.
-- Railway does not list \`GOOGLE_SERVICE_ACCOUNT_JSON\` or \`ANDROID_PACKAGE_NAME\`.
+- Railway does not list `GOOGLE_SERVICE_ACCOUNT_JSON` or `ANDROID_PACKAGE_NAME`.
 - The verifier returns no entitlement when the Google service account is unavailable; this is fail-closed.
-- \`POST /api/billing/rtdn\` intentionally returns HTTP 501 until authenticated Pub/Sub OIDC verification and authoritative Play API re-checking are implemented.
+- `POST /api/billing/rtdn` intentionally returns HTTP 501 until authenticated Pub/Sub OIDC verification and authoritative Play API re-checking are implemented.
 - Do not simulate purchases, accept unsigned RTDN, or manually grant entitlements.
 - Home Assistant is the selected Smart Home platform, but a real per-user instance/credential/consent path and physical device execution remain unverified.
 
@@ -58,37 +62,37 @@ Database status: \`ACTIVE_HEALTHY\`
 
 | ID | Finding | Severity | Required action |
 |---|---|---|---|
-| RT-01 | \`main\` branch protection and required checks are disabled | High | Enable protection/ruleset requiring CI and review before merge |
+| RT-01 | `main` branch protection and required checks are disabled | High | Enable protection/ruleset requiring CI and review before merge |
 | RT-02 | 12 TCMA integration tests are skipped because CI Supabase test credentials are empty | High | Provision an isolated Supabase test project and add dedicated GitHub Actions secrets |
 | RT-03 | No authenticated live HTTP/JWT smoke test has been executed | High | Create two dedicated E2E users and an owned fixture project; run the manual workflow added with this change |
 | RT-04 | Leaked-password protection is disabled in Supabase Auth | Medium | Enable in Supabase Dashboard → Authentication → Settings → Password Security; verify sign-up/password update behavior |
 | RT-05 | Google Play verifier configuration is absent | High for paid release | Configure service account and exact Android package in Railway; run Play test-track purchase/restore/replay/expiry tests |
 | RT-06 | RTDN remains a deliberate 501 | Medium for paid release | Implement authenticated Pub/Sub OIDC push, idempotency, authoritative Play API lookup and delivery tests |
-| RT-07 | Railway tracing is disabled | Medium | Enable tracing after confirming exporter/retention settings and privacy-safe attributes |
+| RT-07 | Edge tracing is enabled, but no application-exported spans have been observed yet; alert monitors are also absent | Medium | Instrument/verify application spans and configure alert monitors if the Railway plan supports them |
 | RT-08 | Two foreign keys lack covering indexes | Low/Medium | Review query plans and add indexes only where workload warrants |
 | RT-09 | 60 indexes are currently unused per advisor | Informational | Do not drop automatically; assess production workload and observation window |
 | RT-10 | Complete screen/capability traceability remains partial | High | Finish route-by-route mapping and run contract tests for every UI operation |
-| RT-11 | No external network access was available from the execution environment to call Railway's HTTP domain directly | Blocking evidence gap | Run the committed manual live HTTP/JWT workflow from GitHub Actions |
+| RT-11 | Direct shell egress was unavailable; Railway verifiers now cover live health/readiness and anonymous-access rejection, but not authenticated tenant isolation | Blocking evidence gap | Run the committed manual live HTTP/JWT workflow from GitHub Actions with two dedicated E2E users |
 
 ## Live HTTP/JWT test harness
 
-\`scripts/verify_live_http_jwt.py\` is read-only. It checks:
+`scripts/verify_live_http_jwt.py` is read-only. It checks:
 1. Anonymous and invalid bearer tokens are rejected.
 2. Two dedicated users can access their own protected read routes.
 3. User B cannot fetch User A's fixture project by ID.
 4. User B's project listing does not include User A's project.
 
-The manual workflow \`.github/workflows/live-http-jwt.yml\` requires:
-- Repository variable \`MYTWIN_E2E_API_URL\` (HTTPS Railway API base URL).
-- Secrets \`MYTWIN_E2E_USER_A_JWT\`, \`MYTWIN_E2E_USER_B_JWT\`.
-- Secret \`MYTWIN_E2E_USER_A_PROJECT_ID\` referencing a disposable fixture owned by User A.
+The manual workflow `.github/workflows/live-http-jwt.yml` requires:
+- Repository variable `MYTWIN_E2E_API_URL` (HTTPS Railway API base URL).
+- Secrets `MYTWIN_E2E_USER_A_JWT`, `MYTWIN_E2E_USER_B_JWT`.
+- Secret `MYTWIN_E2E_USER_A_PROJECT_ID` referencing a disposable fixture owned by User A.
 
 Use dedicated non-personal test accounts and synthetic data only. The script does not create, update, or delete production data and never prints bearer tokens.
 
 ## Explicit non-claims
 
 This baseline does not certify:
-- A successful authenticated HTTP/JWT test against the deployed API.
+- A successful authenticated HTTP/JWT test against the deployed API; current live verifiers prove only anonymous rejection and readiness.
 - A real Google Play purchase, restore, renewal, acknowledgement or RTDN flow.
 - A physical Home Assistant device operation.
 - Full penetration-test coverage or a complete source-level audit of every module.
