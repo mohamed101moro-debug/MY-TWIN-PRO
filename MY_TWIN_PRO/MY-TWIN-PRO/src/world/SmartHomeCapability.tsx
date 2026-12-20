@@ -60,6 +60,8 @@ export default function SmartHomeCapability() {
     setSessions([]);
     setDevices([]);
     setDeviceConnection(null);
+    setDeviceError('');
+    setDeviceLoading(false);
     setPendingDeviceApproval(null);
     setLastCommand('');
     setLastResponse('');
