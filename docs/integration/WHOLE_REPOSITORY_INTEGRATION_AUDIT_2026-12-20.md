@@ -252,3 +252,19 @@ Post-migration live catalog verification:
 - Live migration ledger is now **30 entries**. The migration source file is included in this commit to restore **30/30** repository parity.
 
 Supabase security warning inventory now contains one warning: leaked-password protection is disabled. Enable it in Supabase Dashboard → Authentication → Settings → Password Security. A prior attempt to alter platform-managed `supabase_admin` default privileges was rejected by PostgreSQL permissions and was not applied; app migrations executed as `postgres` have restricted default grants. Continue auditing any future Supabase-managed public-schema objects.
+
+
+## 9.9 Proactive notifications — consent, delivery and scheduler reliability
+
+The previous preventive scheduler passed placeholder mood/energy values, awaited a synchronous coach method, and did not require explicit opt-in. The app registered Expo tokens in `user_devices`, while the proactive sender expected OneSignal external-user delivery; these paths were disconnected.
+
+Implemented:
+- A canonical Expo token registration helper now stores the token in `profiles.push_token` and `user_devices`, used by awareness, push and economy token routes.
+- Notification settings now have separate `enabled` and `proactive_enabled` flags. Both default to **false**; partial updates merge without resetting other preferences.
+- The settings screen loads and saves server-side preferences and exposes a separate proactive check-in consent switch. Proactive opt-in requires general notifications and a registered device.
+- The scheduler considers only onboarded, non-deleted profiles active within seven days, with a registered Expo token and both explicit opt-ins.
+- It reads fresh `twin_internal_states` data (maximum 48 hours old), converts normalized energy to the coach's 0–100 scale, maps only known negative mood labels, and skips stale/unknown state rather than inventing values.
+- Corrected the synchronous `PreventiveCoach.check_and_intervene` call; it is no longer awaited.
+- Proactive messages now use the Expo push token registered by the mobile app. Delivery success requires an accepted Expo ticket, not merely HTTP 200.
+- Successful messages are recorded in `proactive_notifications`; preventive check-ins have a 24-hour per-user cooldown.
+- The sender rechecks consent at send time, so background work and direct API calls cannot bypass opt-out.

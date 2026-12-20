@@ -52,8 +52,8 @@ class PreventiveCoach:
                 })
         
         # انخفاض المزاج
-        mood_valence = current_state.get("mood_valence", 0.5)
-        if mood_valence < 0.3:
+        mood_valence = current_state.get("mood_valence")
+        if isinstance(mood_valence, (int, float)) and mood_valence < 0.3:
             signs.append({
                 "type": "mood_drop",
                 "severity": "high" if mood_valence < 0.1 else "medium",
@@ -62,8 +62,8 @@ class PreventiveCoach:
             })
         
         # انخفاض الطاقة
-        energy = current_state.get("energy", 50)
-        if energy < 30:
+        energy = current_state.get("energy")
+        if isinstance(energy, (int, float)) and energy < 30:
             signs.append({
                 "type": "energy_drop",
                 "severity": "medium",
@@ -72,8 +72,8 @@ class PreventiveCoach:
             })
         
         # زيادة التوتر
-        stress = current_state.get("stress_level", 0.3)
-        if stress > 0.6:
+        stress = current_state.get("stress_level")
+        if isinstance(stress, (int, float)) and stress > 0.6:
             signs.append({
                 "type": "stress_rise",
                 "severity": "high" if stress > 0.8 else "medium",
@@ -125,6 +125,12 @@ class PreventiveCoach:
                     "action_ar": "جلسة حوار مفتوح لمدة 5 دقائق",
                     "action_en": "5-minute open talk session",
                     "type": "open_session",
+                })
+            elif sign["type"] == "energy_drop":
+                actions.append({
+                    "action_ar": "خفّف الحمل وخذ استراحة قصيرة ثم أعد التقييم",
+                    "action_en": "Reduce the load and take a short rest, then reassess",
+                    "type": "rest",
                 })
             elif sign["type"] == "stress_rise":
                 actions.append({

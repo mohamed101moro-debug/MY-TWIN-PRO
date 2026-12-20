@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, Body, Depends
+from fastapi import APIRouter, Query, Body, Depends, HTTPException
 from app.api.dependencies.user_scope import enforce_user_scope
 from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.capabilities import require_feature_flag
@@ -15,16 +15,18 @@ class RegisterDeviceRequest(BaseModel):
 
 @router.post("/register-player")
 async def register_player(req: RegisterDeviceRequest):
+    from app.infrastructure.database.supabase_client import get_db
+    from app.infrastructure.push.registration import register_expo_push_token
     try:
-        from app.infrastructure.database.supabase_client import get_db
-        db = get_db()
-        db.table("user_devices").upsert({
-            "user_id": req.user_id, "player_id": req.player_id,
-            "platform": req.platform, "updated_at": datetime.now(timezone.utc).isoformat()
-        }).execute()
+        register_expo_push_token(get_db(), req.user_id, req.player_id, req.platform)
         return {"status": "registered"}
-    except Exception as e:
-        return {"error": str(e)}
+    except ValueError:
+        raise HTTPException(400, "INVALID_EXPO_PUSH_TOKEN")
+    except LookupError:
+        raise HTTPException(404, "PROFILE_NOT_FOUND")
+    except Exception as exc:
+        raise HTTPException(503, "PUSH_TOKEN_STORE_UNAVAILABLE") from exc
+
 
 @router.get("/check", dependencies=[Depends(require_feature_flag("proactive_enabled")), Depends(require_daily_feature("proactive"))])
 async def check_user(user_id: str = Query(...), lang: str = "ar"):

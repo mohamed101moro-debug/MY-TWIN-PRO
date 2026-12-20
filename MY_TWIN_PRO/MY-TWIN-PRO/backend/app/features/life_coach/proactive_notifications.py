@@ -1,74 +1,62 @@
-"""
-PROACTIVE NOTIFICATIONS v1.0 – ربط الرسائل الاستباقية بالإشعارات
-==================================================================
-- يأخذ رسائل Digital Twin Core
-- يرسلها عبر OneSignal
-- يعمل بشكل دوري (يمكن استدعاؤه من Scheduler)
-"""
+"""Proactive notification delivery through the Expo token registered by the mobile app."""
 import logging
-from typing import Dict, Any, Optional
-from datetime import datetime, timezone
+from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
+
 class ProactiveNotifications:
-    def __init__(self):
-        self.onesignal_app_id = None
-        self.onesignal_api_key = None
-        self._load_credentials()
-
-    def _load_credentials(self):
-        """تحميل بيانات اعتماد OneSignal من البيئة"""
-        import os
-        self.onesignal_app_id = os.getenv("ONESIGNAL_APP_ID")
-        self.onesignal_api_key = os.getenv("ONESIGNAL_API_KEY")
-
-    async def send_proactive_message(self, user_id: str, message: str, data: Dict = None) -> bool:
-        """إرسال إشعار استباقي للمستخدم"""
-        if not self.onesignal_app_id or not self.onesignal_api_key:
-            logger.warning("OneSignal credentials not configured")
-            return False
-
+    async def send_proactive_message(self, user_id: str, message: str, data: Dict = None, lang: str = "ar") -> bool:
         try:
-            import httpx
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Basic {self.onesignal_api_key}"
-            }
-            payload = {
-                "app_id": self.onesignal_app_id,
-                "include_external_user_ids": [user_id],
-                "contents": {"en": message, "ar": message},
-                "data": data or {"type": "proactive", "feature": "life_coach"},
-            }
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    "https://onesignal.com/api/v1/notifications",
-                    json=payload,
-                    headers=headers,
-                    timeout=10
-                )
-                if response.status_code == 200:
-                    logger.info(f"Proactive notification sent to {user_id}")
-                    return True
-                else:
-                    logger.warning(f"OneSignal error: {response.status_code} - {response.text}")
-                    return False
-        except Exception as e:
-            logger.error(f"Failed to send proactive notification: {e}")
+            from datetime import datetime, timezone
+            from app.infrastructure.database.supabase_client import get_db
+            db = get_db()
+            result = db.table("profiles").select("push_token,push_settings").eq("id", user_id).limit(1).execute()
+            profile = result.data[0] if result.data else None
+            if not profile:
+                return False
+            settings = profile.get("push_settings") or {}
+            if not isinstance(settings, dict) or settings.get("enabled") is not True or settings.get("proactive_enabled") is not True:
+                logger.info("Proactive notification skipped: user has not opted in")
+                return False
+            token = profile.get("push_token")
+            if not token:
+                logger.info("Proactive notification skipped: no registered Expo token")
+                return False
+
+            from app.infrastructure.push.expo_push import send_push
+            title = "توأمك" if lang == "ar" else "Your Twin"
+            payload = data or {"type": "proactive", "feature": "life_coach"}
+            sent = await send_push(token, title, message, payload)
+            if not sent:
+                return False
+
+            try:
+                db.table("proactive_notifications").insert({
+                    "user_id": user_id,
+                    "title": title,
+                    "body": message,
+                    "type": str(payload.get("feature") or payload.get("type") or "proactive"),
+                    "sent_at": datetime.now(timezone.utc).isoformat(),
+                }).execute()
+            except Exception as exc:
+                logger.warning("Proactive notification history write failed (%s)", type(exc).__name__)
+            return True
+        except Exception as exc:
+            logger.error("Proactive notification failed (%s)", type(exc).__name__)
             return False
 
     async def process_user(self, user_id: str, context: Dict, history: list) -> Optional[Dict]:
-        """معالجة مستخدم واحد: توليد رسالة استباقية وإرسالها"""
         try:
             from app.features.life_coach.digital_twin_core import digital_twin_core
             proactive = digital_twin_core.generate_proactive_message(context, history)
             if proactive and proactive.get("priority", 0) > 0.7:
-                sent = await self.send_proactive_message(user_id, proactive["message"])
+                lang = context.get("lang", "ar")
+                sent = await self.send_proactive_message(user_id, proactive["message"], lang=lang)
                 if sent:
                     return {"user_id": user_id, "message": proactive["message"], "sent": True}
-        except Exception as e:
-            logger.error(f"Error processing proactive for {user_id}: {e}")
+        except Exception as exc:
+            logger.error("Error processing proactive for user (%s)", type(exc).__name__)
         return None
 
 

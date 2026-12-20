@@ -360,18 +360,16 @@ async def purchase_record(body: dict, uid: str = Depends(get_current_user_id)):
 @router.post("/push-token")
 async def push_token(body: dict, uid: str = Depends(get_current_user_id)):
     token = str(body.get("token") or "").strip()
+    platform = str(body.get("platform") or "android")
     if not token:
-        raise HTTPException(400, "no token")
+        raise HTTPException(400, "INVALID_EXPO_PUSH_TOKEN")
+    from app.infrastructure.push.registration import register_expo_push_token
     try:
-        result = get_db().table("profiles").update({
-            "push_token": token,
-            "device_platform": str(body.get("platform") or "android"),
-            "push_token_updated_at": datetime.now(timezone.utc).isoformat(),
-        }).eq("id", uid).select("id").execute()
-        if not result.data:
-            raise HTTPException(404, "PROFILE_NOT_FOUND")
-    except HTTPException:
-        raise
+        register_expo_push_token(get_db(), uid, token, platform)
+    except ValueError:
+        raise HTTPException(400, "INVALID_EXPO_PUSH_TOKEN")
+    except LookupError:
+        raise HTTPException(404, "PROFILE_NOT_FOUND")
     except Exception as exc:
         logger.warning("Push token persistence failed (%s)", type(exc).__name__)
         raise HTTPException(503, "PUSH_TOKEN_STORE_UNAVAILABLE") from exc
