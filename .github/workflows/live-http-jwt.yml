@@ -22,8 +22,8 @@ jobs:
           python-version: "3.11"
       - name: Run read-only live HTTP/JWT checks
         env:
-          MYTWIN_E2E_API_URL: \${{ vars.MYTWIN_E2E_API_URL }}
-          MYTWIN_E2E_USER_A_JWT: \${{ secrets.MYTWIN_E2E_USER_A_JWT }}
-          MYTWIN_E2E_USER_B_JWT: \${{ secrets.MYTWIN_E2E_USER_B_JWT }}
-          MYTWIN_E2E_USER_A_PROJECT_ID: \${{ secrets.MYTWIN_E2E_USER_A_PROJECT_ID }}
+          MYTWIN_E2E_API_URL: ${{ vars.MYTWIN_E2E_API_URL }}
+          MYTWIN_E2E_USER_A_JWT: ${{ secrets.MYTWIN_E2E_USER_A_JWT }}
+          MYTWIN_E2E_USER_B_JWT: ${{ secrets.MYTWIN_E2E_USER_B_JWT }}
+          MYTWIN_E2E_USER_A_PROJECT_ID: ${{ secrets.MYTWIN_E2E_USER_A_PROJECT_ID }}
         run: python scripts/verify_live_http_jwt.py
