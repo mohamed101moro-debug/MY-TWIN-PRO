@@ -1,7 +1,7 @@
 """
 Unified Memory Engine v2.1 – استخدام service_role بشكل صحيح
 """
-import logging, asyncio, uuid
+import logging, asyncio, uuid, json
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone, timedelta
 from collections import Counter
