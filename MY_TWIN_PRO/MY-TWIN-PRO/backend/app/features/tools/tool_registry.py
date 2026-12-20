@@ -168,7 +168,6 @@ async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
 
     from app.features.smart_home.device_controllers import (
         is_home_assistant_owner,
-        discover_devices,
         ha_get_state,
         ha_call_service,
     )
@@ -184,9 +183,6 @@ async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("device_action_data_invalid")
 
-    devices = await discover_devices(user_id)
-    if not any(item.get("entity_id") == entity_id for item in devices):
-        raise PermissionError("device_not_registered_for_owner")
     before = await ha_get_state(user_id, entity_id)
     if not isinstance(before, dict):
         raise RuntimeError("device_state_unavailable")
