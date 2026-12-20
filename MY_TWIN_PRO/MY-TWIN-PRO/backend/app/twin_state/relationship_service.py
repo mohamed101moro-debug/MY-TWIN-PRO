@@ -90,7 +90,7 @@ async def load(user_id: str) -> Dict[str, Any]:
             "attachment": max(0.0, min(100.0, float(row.get("attachment", 0) or 0))),
             "comfort": max(0.0, min(100.0, float(row.get("comfort", 0) or 0))),
             "stage": stage,
-            "bond_level": trust,
+            "bond_level": max(0.0, min(100.0, float(row.get("bond_level", trust) or trust))),
             "interaction_count": max(0, int(row.get("interaction_count", 0) or 0)),
         }
     except Exception as exc:
