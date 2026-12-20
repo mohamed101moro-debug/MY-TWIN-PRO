@@ -120,7 +120,7 @@ async def health():
 @app.get("/ready")
 async def ready():
     """Readiness requires database, public API configuration, and all product capabilities."""
-    from app.core.capability_lifecycle import capability_readiness
+    from app.core.capability_lifecycle import capability_readiness, route_registry_readiness
 
     checks = {
         "supabase_configured": bool(config.SUPABASE_URL and config.SUPABASE_SERVICE_KEY),
@@ -136,7 +136,9 @@ async def ready():
             logger.error("Readiness Supabase probe failed (%s)", type(exc).__name__)
 
     capabilities = capability_readiness(getattr(app.state, "capability_status", {}))
+    route_registry = route_registry_readiness(app.routes)
     checks["capabilities_initialized"] = capabilities["ready"]
+    checks["capability_routes_registered"] = route_registry["ready"]
     ready_state = all(checks.values())
     return JSONResponse(
         status_code=200 if ready_state else 503,
@@ -145,6 +147,7 @@ async def ready():
             "service": "my-twin",
             "checks": checks,
             "capabilities": capabilities,
+            "route_registry": route_registry,
         },
     )
 @app.get("/admin/kernel", dependencies=[Depends(verify_admin)])
