@@ -8,6 +8,7 @@ import { presenceEngine } from '../../engine/presence/PresenceEngine';
 import { stateBus } from '../core/StateBus';
 import { EventBus } from '../core/EventBus';
 import { useTwinStore } from '../../store/useTwinStore';
+import { capabilityResolver } from '../coordinators/CapabilityResolver';
 /** المنسق النحيف: حواس → خلفية → جسد. المسار الوحيد للدردشة. */
 export function useTwinBrain(initialUserId: string = '', initialLang: string = 'ar') {
   const [isThinking, setIsThinking] = useState(false);
@@ -31,6 +32,15 @@ export function useTwinBrain(initialUserId: string = '', initialLang: string = '
       };
       const perceptionData: PerceptionData = { typingSpeed: perception.typingSpeed, messageLength: message.length, absenceDurationMinutes: perception.absenceDuration, timeOfDay: perception.timeOfDay, userState: perception.userState };
       const response = await bridgeRef.current.process(message, perceptionData, tier, device_info);
+      // Activate the matching in-app capability panel only after a successful brain response.
+      try {
+        const intent = capabilityResolver.resolve(message);
+        if (intent.capability !== 'general' && intent.confidence >= 0.6 && capabilityResolver.canActivate(intent.capability)) {
+          capabilityResolver.activate(intent.capability);
+        }
+      } catch (capabilityError) {
+        console.warn('[CapabilityResolver] activation skipped:', capabilityError);
+      }
       if (response) {
         (stateBus as any).updateFromUnifiedResponse?.(response);
         if (response.twin_emotional_state) presenceEngine.setEmotion(response.twin_emotional_state.current_emotion || 'neutral', response.twin_emotional_state.intensity || 0.5);

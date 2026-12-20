@@ -24,6 +24,15 @@ import { useVoicePresence } from '../src/hooks/useVoicePresence';
 import { twinEyeIntegrationService } from '../src/services/TwinEyeIntegrationService';
 import ConsciousBeing from '../src/components/conscious/ConsciousBeing';
 import SoulObservatory from '../src/world/SoulObservatory/SoulObservatory';
+import StudyCapability from '../src/world/StudyCapability';
+import DeveloperLabCapability from '../src/world/DeveloperLabCapability';
+import BusinessCapability from '../src/world/BusinessCapability';
+import ContentCreatorCapability from '../src/world/ContentCreatorCapability';
+import DreamCapability from '../src/world/DreamCapability';
+import LifeCoachCapability from '../src/world/LifeCoachCapability';
+import TaskManagerCapability from '../src/world/TaskManagerCapability';
+import AIImageCapability from '../src/world/AIImageCapability';
+import SmartHomeCapability from '../src/world/SmartHomeCapability';
 import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, FileText, Download, FolderOpen } from 'lucide-react-native';
 
 let _voiceEngine: any = null;
@@ -618,6 +627,15 @@ export default function LivingWorld() {
             <Text style={[styles.msgText, { color: textC }]}>{msg.text || (isThinking && msg.sender === 'twin' ? '...' : '')}</Text>
           </View>
         ))}
+        <StudyCapability />
+        <DeveloperLabCapability />
+        <BusinessCapability />
+        <ContentCreatorCapability />
+        <DreamCapability />
+        <LifeCoachCapability />
+        <TaskManagerCapability />
+        <AIImageCapability />
+        <SmartHomeCapability />
       </ScrollView>
 
       <View style={[styles.inputContainer, { backgroundColor: card, borderColor: border }]}>

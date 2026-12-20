@@ -171,6 +171,19 @@ class PASSOrchestrator(BasePlugin):
             logger.warning("PASS completion memory sync deferred (%s)", type(exc).__name__)
         return {"task": task, "persisted": True}
 
+    async def reopen_task(self, user_id: str, task_id: str) -> Dict:
+        if not await self._update_task_in_db(
+            user_id, task_id, {"status": "pending", "completed_at": None}
+        ):
+            return {"error": "task_not_found_or_store_unavailable"}
+        task = next(
+            (item for item in self.tasks_cache.get(user_id, []) if item.get("id") == task_id),
+            {"id": task_id},
+        )
+        task["status"] = "pending"
+        task.pop("completed_at", None)
+        return {"task": task, "persisted": True}
+
     async def delete_task(self, user_id: str, task_id: str) -> Dict:
         if not await self._delete_task_from_db(user_id, task_id):
             return {"error": "task_not_found_or_store_unavailable"}

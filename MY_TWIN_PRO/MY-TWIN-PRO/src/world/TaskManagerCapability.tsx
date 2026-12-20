@@ -5,7 +5,7 @@ import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
 import { economyEngine } from '../services/EconomyEngine';
-import { sendMessage } from '../services/twinApi';
+import { apiGet, apiPost } from '../../lib/httpClient';
 import { useRTL } from '../../lib/useRTL';
 import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
@@ -46,20 +46,22 @@ export default function TaskManagerCapability() {
 
   const loadTaskContext = async () => {
     try {
-      const saved = await unifiedBrainBridge.getCapabilityMemory('task_manager', 10);
-      if (saved.length > 0) {
-        const restoredTasks: Task[] = saved.map((m: any) => ({
-          id: m.id,
-          title: (m.expressed_text || m.content || '').substring(0, 100),
-          priority: (m.relatedTo?.find((r: string) => ['high', 'medium', 'low'].includes(r)) || 'medium') as Task['priority'],
-          completed: m.relatedTo?.includes('completed'),
-          dueDate: m.created_at || m.timestamp,
-          createdAt: m.created_at || m.timestamp,
-        }));
-        setTasks(restoredTasks);
-        setCompletedCount(restoredTasks.filter(t => t.completed).length);
-      }
-    } catch (e) {}
+      const response: any = await apiGet('/api/pass/tasks');
+      if (response?.error) throw new Error(String(response.error));
+      const rows = Array.isArray(response?.tasks) ? response.tasks : [];
+      const restoredTasks: Task[] = rows.map((task: any) => ({
+        id: String(task.id),
+        title: String(task.title || ''),
+        priority: (['high', 'medium', 'low'].includes(task.priority) ? task.priority : 'medium') as Task['priority'],
+        completed: task.status === 'completed',
+        dueDate: String(task.due_date || ''),
+        createdAt: String(task.created_at || new Date().toISOString()),
+      }));
+      setTasks(restoredTasks);
+      setCompletedCount(restoredTasks.filter(task => task.completed).length);
+    } catch (error) {
+      setLastResponse(rtl.isRTL ? 'تعذر تحميل المهام المحفوظة من الخادم.' : 'Unable to load saved tasks from the server.');
+    }
   };
 
   const addTask = async () => {
@@ -67,31 +69,27 @@ export default function TaskManagerCapability() {
     setIsProcessing(true);
 
     try {
-      const result = await sendMessage(
-        `${rtl.isRTL ? 'أنشئ مهمة:' : 'Create task:'} ${inputText.trim()}`,
-        [],
-        rtl.isRTL ? 'ar' : 'en'
-      );
-      const reply = result?.reply || (rtl.isRTL ? 'تم إنشاء المهمة.' : 'Task created.');
-
-      const newTask: Task = {
-        id: Date.now().toString(),
+      const result: any = await apiPost('/api/pass/tasks/create', {
         title: inputText.trim(),
         priority: 'medium',
-        completed: false,
-        dueDate: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
+      });
+      if (result?.error || !result?.task?.id) {
+        throw new Error(String(result?.error || 'TASK_CREATE_NOT_CONFIRMED'));
+      }
+      const task = result.task;
+      const newTask: Task = {
+        id: String(task.id),
+        title: String(task.title || inputText.trim()),
+        priority: (['high', 'medium', 'low'].includes(task.priority) ? task.priority : 'medium') as Task['priority'],
+        completed: task.status === 'completed',
+        dueDate: String(task.due_date || ''),
+        createdAt: String(task.created_at || new Date().toISOString()),
       };
       setTasks(prev => [newTask, ...prev]);
-      setLastResponse(reply);
-
-      try {
-        await unifiedBrainBridge.storeMemory('decision', inputText.trim(), 55, 'focused', ['task_manager', 'medium']);
-      } catch (e) {}
-
+      setLastResponse(rtl.isRTL ? 'تم حفظ المهمة في حسابك.' : 'Task saved to your account.');
       economyEngine.addPoints('goal', 5, 'إضافة مهمة جديدة');
-    } catch (e) {
-      setLastResponse(rtl.isRTL ? 'حدث خطأ.' : 'An error occurred.');
+    } catch (error) {
+      setLastResponse(rtl.isRTL ? 'تعذر حفظ المهمة. لم يتم تأكيد التخزين.' : 'Task was not saved. Server confirmation failed.');
     } finally {
       setIsProcessing(false);
       setInputText('');
@@ -99,21 +97,24 @@ export default function TaskManagerCapability() {
   };
 
   const toggleTask = async (taskId: string) => {
-    setTasks(prev => prev.map(t => {
-      if (t.id === taskId) {
-        const updated = { ...t, completed: !t.completed };
-        if (updated.completed) {
-          economyEngine.addPoints('goal', 3, 'إكمال مهمة');
-        }
-        return updated;
-      }
-      return t;
-    }));
-    setCompletedCount(prev => tasks.find(t => t.id === taskId)?.completed ? prev - 1 : prev + 1);
-
+    const current = tasks.find(task => task.id === taskId);
+    if (!current || isProcessing) return;
+    setIsProcessing(true);
     try {
-      await unifiedBrainBridge.storeMemory('decision', `task_${taskId}_toggled`, 40, 'neutral', ['task_manager', 'completed']);
-    } catch (e) {}
+      const endpoint = current.completed ? '/api/pass/tasks/reopen' : '/api/pass/tasks/complete';
+      const result: any = await apiPost(`${endpoint}?task_id=${encodeURIComponent(taskId)}`, {});
+      if (result?.error || result?.persisted !== true) {
+        throw new Error(String(result?.error || 'TASK_UPDATE_NOT_CONFIRMED'));
+      }
+      setTasks(prev => prev.map(task => task.id === taskId ? { ...task, completed: !current.completed } : task));
+      setCompletedCount(prev => Math.max(0, prev + (current.completed ? -1 : 1)));
+      if (!current.completed) economyEngine.addPoints('goal', 3, 'إكمال مهمة');
+      setLastResponse(rtl.isRTL ? 'تم تحديث حالة المهمة وحفظها.' : 'Task status saved.');
+    } catch {
+      setLastResponse(rtl.isRTL ? 'تعذر تحديث المهمة على الخادم.' : 'Unable to update task on the server.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   useEffect(() => {

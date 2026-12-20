@@ -57,6 +57,7 @@ def test_core_mobile_api_contract_is_registered():
         ("POST", "/api/pass/tasks/create"),
         ("GET", "/api/pass/tasks"),
         ("POST", "/api/pass/tasks/complete"),
+        ("POST", "/api/pass/tasks/reopen"),
         ("POST", "/api/code-lab/generate-code"),
         ("POST", "/api/code-lab/debug"),
         ("GET", "/api/stats/dashboard"),
