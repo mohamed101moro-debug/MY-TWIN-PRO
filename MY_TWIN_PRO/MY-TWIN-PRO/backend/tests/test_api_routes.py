@@ -21,9 +21,9 @@ def test_health_reports_current_api_contract():
     assert response.status_code == 200
     payload = response.json()
     assert payload["api"] == "healthy"
-    assert payload["version"]
-    assert "kernel" in payload
-    assert isinstance(payload["disabled"], list)
+    assert payload["version"] == "23.0.0"
+    assert "kernel" not in payload
+    assert "disabled" not in payload
 
 
 def test_compatibility_health_endpoint_is_live():

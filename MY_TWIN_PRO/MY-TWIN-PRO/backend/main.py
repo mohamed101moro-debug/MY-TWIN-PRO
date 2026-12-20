@@ -108,7 +108,7 @@ async def root():
 @app.get("/health")
 async def health():
     # Keep public liveness minimal; detailed kernel state is admin-only.
-    return {"ok": True, "status": "healthy", "service": "my-twin-pro"}
+    return {"api": "healthy", "version": "23.0.0"}
 
 @app.get("/ready")
 async def ready():

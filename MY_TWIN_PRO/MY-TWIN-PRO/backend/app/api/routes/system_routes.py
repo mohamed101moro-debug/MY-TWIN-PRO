@@ -26,19 +26,38 @@ async def system_status(user_id: str = Depends(get_current_user_id)):
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc)
     engines = ["identity","memory","reflection","relationship","curiosity","world_model","self_model","proactive","dreaming","energy","cognitive_load","context_awareness","internal_state","ai_gateway"]
-    out = {"ok": True, "engines": engines, "engines_count": len(engines), "last_heartbeat_sec_ago": None, "heartbeat_available": False}
+    out = {
+        "ok": True,
+        "engines": engines,
+        "engines_count": len(engines),
+        "last_heartbeat_sec_ago": None,
+        "heartbeat_available": False,
+    }
     try:
         from app.infrastructure.database.supabase_client import get_db
-        db = get_db(); ts = None
+        db = get_db()
+        ts = None
         for table in ("twin_internal_states", "twin_internal_state"):
             try:
-                r = db.table(table).select("updated_at").order("updated_at", desc=True).limit(1).execute()
-                if r.data: ts = r.data[0].get("updated_at"); break
-            except Exception: continue
+                result = (
+                    db.table(table)
+                    .select("updated_at")
+                    .eq("user_id", user_id)
+                    .order("updated_at", desc=True)
+                    .limit(1)
+                    .execute()
+                )
+                if result.data:
+                    ts = result.data[0].get("updated_at")
+                    out["heartbeat_available"] = bool(ts)
+                    break
+            except Exception:
+                continue
         if ts:
-            out["last_heartbeat_sec_ago"] = int((now - datetime.fromisoformat(ts.replace("Z", "+00:00"))).total_seconds())
-    except Exception as e:
-        out["heartbeat_error"] = str(e)[:120]
+            heartbeat_at = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            out["last_heartbeat_sec_ago"] = max(0, int((now - heartbeat_at).total_seconds()))
+    except Exception as exc:
+        logger.warning("User heartbeat lookup failed (%s)", type(exc).__name__)
     return out
 
 @router.get("/snapshot")
