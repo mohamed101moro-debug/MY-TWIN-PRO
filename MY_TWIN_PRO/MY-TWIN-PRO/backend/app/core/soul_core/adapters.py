@@ -1,4 +1,4 @@
-"""Adapters للمحركات الموجودة + InteractionPipelineEngine (القرارات هنا، لا في النواة)."""
+"""Adapters for supporting engines; UnifiedTwinBrain owns the user-message pipeline."""
 import logging, time
 from typing import Any, Dict, Optional
 from .contract import EngineState, EngineMetrics, KernelContext, SoulEvent
