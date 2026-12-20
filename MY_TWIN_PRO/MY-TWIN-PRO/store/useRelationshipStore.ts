@@ -51,7 +51,7 @@ export const useRelationshipStore = create<RelationshipState>()(
             journeyPhase: journey?.phase || get().journeyPhase,
             attachmentStyle: attachment?.data?.style || attachment?.data?.label || get().attachmentStyle,
           });
-          return { state, attachment, journey };
+          // The store action updates persisted relationship state; it intentionally returns void.
         } catch (error) {
           console.warn('[Relationship] insights unavailable:', error instanceof Error ? error.message : 'unknown');
         }
