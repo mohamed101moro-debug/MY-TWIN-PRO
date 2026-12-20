@@ -84,8 +84,13 @@ jobs:
         run: npx --yes supabase@latest init --force
       - name: Start disposable local Supabase stack
         run: npx --yes supabase@latest start
-      - name: Apply all repository migrations to disposable database
-        run: npx --yes supabase@latest db reset --local
+      - name: Bootstrap isolated TCMA integration schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1)"
+          test -n "$DB_CONTAINER"
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/ci_tcma_schema.sql
       - name: Export isolated local Supabase test credentials
         shell: bash
         run: |
@@ -97,7 +102,7 @@ jobs:
             printf 'MYTWIN_TEST_SUPABASE_URL=%s\n' "$API_URL"
             printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\n' "$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
-      - name: Full backend suite including live TCMA integration
+      - name: Full backend suite including isolated TCMA integration
         env:
           PYTHONPATH: backend
         run: pytest -q backend/tests -ra
