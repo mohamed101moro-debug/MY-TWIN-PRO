@@ -5,7 +5,7 @@
 **Production Supabase project:** `nckgqvpocawknhkruhip`  
 **Scope:** cross-layer source inspection, route registration, client contracts, live schema inventory, and supplied archive provenance.
 
-> This is an audit baseline and exception register. It is not a certification that every file or capability is correct. No production application, database, policy, or user data was modified in this pass.
+> This is an audit baseline and exception register, not a certification that every file or capability is correct. The statement about no production database changes describes the initial baseline only; section 9 records a later non-destructive privilege-hardening migration.
 
 ## 1. Source-of-truth and supplied archive
 
@@ -136,3 +136,52 @@ The following implementation changes have been committed after the baseline abov
 7. Inspect the supplied ZIP's root `.env` provenance outside this source audit. If it contained real credentials and left a trusted private channel, rotate them and inspect Git history; the file contents were not opened.
 
 **Current disposition: PARTIAL IMPLEMENTATION — INTEGRATION CERTIFICATION NOT PASSED.** No zero-gap or production-complete claim is made.
+
+
+## 9. Follow-up implementation and live security hardening — 2026-12-20
+
+### 9.1 Current implementation commits
+
+- Security entitlement source fix: JWT `user_metadata.tier` and top-level `tier` are no longer accepted by `extract_tier`; only server-managed `app_metadata.tier` is informational. Governance middleware resolves the effective entitlement using `get_user_tier(user_id)` and fails closed to `free` if that lookup fails.
+- Capability authorization now uses the effective tier passed from the authenticated backend dependency. It no longer substitutes a cached or direct `profiles.tier` value when checking a protected capability. A database failure denies the protected capability.
+- Chat requests now have a constrained `requested_capability` allowlist. If the backend rejects that capability, it returns a denial envelope without running the model for that specialist request.
+- `useTwinBrain` sends the resolver's capability intent to the backend. The matching panel opens only when the backend does not return `capability_denied`.
+- All nine capability panels are mounted in the living-world chat surface. Business, developer lab, dreams, life coach, smart home, study, creator, image lab and task manager actions now call their corresponding authenticated backend endpoints rather than simulating success with a generic chat reply.
+- The Life Coach panel deliberately routes nutrition/fitness/sleep/financial prompts through the context-aware coaching session while it does not collect verified biometrics or financial figures. It does not submit fabricated body measurements or financial balances.
+- The Image Lab now supports image selection through the installed Expo Image Picker. Analyze/edit actions send the selected image bytes; generate/enhance use the dedicated image-lab routes.
+- Projects now have a navigable screen and owner-scoped CRUD. Persisted project cache is tagged with its owner and cleared on account change before it can be displayed.
+- Task Manager now reads and writes the durable `public.tasks` store through the authenticated PASS endpoints, including complete and reopen. It no longer represents an unpersisted chat memory as a saved task.
+- Added regression tests for tier escalation, fail-closed entitlement lookup, task ownership, task persistence failure, and route registration.
+
+### 9.2 Supabase production privilege hardening
+
+Live inspection of project `nckgqvpocawknhkruhip` found 27 RLS-enabled tables with zero policies. Of these, 21 tables still had direct `anon` and `authenticated` table grants. The frontend source tree had no direct `supabase.from(...)` data access, and these tables are used through the FastAPI backend's service-role database client.
+
+Applied production migration:
+
+- Version: `20261220003404`
+- Name: `revoke_client_grants_server_owned_tables`
+- Action: `REVOKE ALL PRIVILEGES` from `anon` and `authenticated` on the 21 server-owned tables listed in the migration source.
+- Preserved: RLS state, all data, all policies, and `service_role` SELECT/INSERT/UPDATE/DELETE privileges.
+- Post-apply read-only verification: all 21 tables still have RLS enabled, zero client grants, and service-role SELECT/INSERT/UPDATE/DELETE privileges.
+- The remaining six zero-policy tables already had service-role-only grants before this migration.
+- No policy was added to memory, subscription, identity, task, device or project tables. No production data was deleted or modified.
+
+The source migration is stored at:
+`MY_TWIN_PRO/MY-TWIN-PRO/supabase/migrations/20261220003404_revoke_client_grants_server_owned_tables.sql`.
+
+Live migration ledger now contains 27 entries, including version `20261220003404`.
+
+### 9.3 Latest verification status and remaining release gates
+
+- Commit `4b1803466ba2a280674a4220bdba1c414e248cc9`: Frontend typecheck/Jest and backend compile/full tests/architecture gates passed. GitHub recorded a successful Railway deployment status for this commit. Its Android compile was cancelled by a later push before completion.
+- Commit `5c318f4388255d9e14ac7faf51838409c5a54492`: specialist panel API wiring was committed; its CI run was superseded by the next push.
+- Current code HEAD at this addendum: `971b7159485ff91b06aafe13e1297e5199f9d41e`. Its CI run is in progress; final Backend, Frontend and Android results are not yet available.
+- The earlier baseline commit `cac61a7997b52ef5bbf8b35f81682a37042568bf` passed the complete matrix including `:app:compileDebugKotlin`. That does not certify the later capability/security changes.
+- Railway's latest confirmed success is still commit `4b18034`; Railway deployment/log viewer access is unavailable to this connection, and no authenticated production smoke suite has been run for the later commits.
+- Supabase security issues at warning severity now show one remaining finding: leaked-password protection is disabled. The available Supabase tools do not expose the Auth password-security setting; enable it in Supabase Dashboard → Authentication → Settings → Password Security.
+- RLS/no-policy informational findings remain by design for server-owned tables. Their client table grants have now been revoked. They should not be “fixed” by adding broad user policies.
+- Remaining implementation review: verify every API response envelope and error state under real authenticated sessions; review all remaining direct SQL access for owner predicates; validate consent-denial/approval flows for camera, microphone, location and smart-home actions; and verify the proactive scheduler's user-selection and state inputs.
+- Production release gate remains open until the latest commit has a fully successful CI matrix including Android Gradle/Kotlin, is deployed successfully, and passes authenticated production smoke tests.
+
+**Disposition:** meaningful cross-layer integration and production privilege hardening have been implemented, but full integration certification is still **NOT PASSED**.
