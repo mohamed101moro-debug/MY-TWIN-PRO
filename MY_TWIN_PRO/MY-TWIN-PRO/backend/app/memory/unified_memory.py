@@ -17,7 +17,7 @@ except ImportError:
 TABLE_NAME = "emotional_memory"
 
 class UnifiedMemoryEngine:
-    async def store(self, user_id: str, content: str, reply: str, emotion: str = "neutral", importance: int = 50, lang: str = "ar") -> Optional[str]:
+    async def store(self, user_id: str, content: str, reply: str, emotion: str = "neutral", importance: int = 50, lang: str = "ar", category: Optional[str] = None) -> Optional[str]:
         if not DB_AVAILABLE: return None
         try:
             db = get_db()
@@ -28,6 +28,8 @@ class UnifiedMemoryEngine:
                 "valence": 0.2 if emotion in ["joy", "love"] else -0.2 if emotion in ["sadness", "fear", "anger"] else 0.0,
                 "importance": importance, "created_at": datetime.now(timezone.utc).isoformat(),
             }
+            if category:
+                payload["arabic_category"] = str(category)[:64]
             result = db.table(TABLE_NAME).insert(payload).execute()
             return result.data[0]["id"] if result.data else ""
         except Exception as e:
