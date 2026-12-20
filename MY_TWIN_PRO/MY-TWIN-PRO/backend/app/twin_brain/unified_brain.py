@@ -10,7 +10,6 @@ from app.twin_state.unified_emotion import unified_emotion_engine
 from app.memory.unified_memory import unified_memory_engine
 from app.twin_brain.identity_service import get_identity_context
 from app.twin_brain.response_builder import build_response, build_response_stream
-from app.twin_state.relationship_service import load as load_relationship
 from app.twin_state.emotional_momentum import emotional_momentum_engine
 from app.twin_state.cognitive_load import cognitive_load_engine
 from app.twin_state.salience_engine import salience_engine
