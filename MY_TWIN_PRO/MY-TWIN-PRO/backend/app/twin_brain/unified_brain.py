@@ -98,7 +98,7 @@ class UnifiedTwinBrain:
         safety = validate_response(reply, message)
         if safety.action == "regenerate":
             reply = "دعني أصغِ بشكل أدق. أنا معك، وأفهم ما تشاركه."
-        elif safety.action == "crisis" and safety.notes:
+        elif safety.action == "crisis" and safety.notes and CRISIS_NOTE not in reply:
             reply = reply + "\n\n" + CRISIS_NOTE
 
         importance = self._importance(intensity, bond)
