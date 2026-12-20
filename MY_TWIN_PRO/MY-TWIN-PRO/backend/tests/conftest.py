@@ -26,9 +26,27 @@ def isolated_supabase_for_integration(request, monkeypatch):
 
 
 @pytest.fixture
-def test_user_id():
-    # identity_model, person_nodes and memory_graph tables use UUID user_id columns.
-    return str(uuid.uuid4())
+def test_user_id(request, isolated_supabase_for_integration):
+    """Create an isolated profile row so UUID-backed TCMA FKs are valid."""
+    user_id = str(uuid.uuid4())
+    if request.node.get_closest_marker("integration") is None:
+        return user_id
+
+    from app.infrastructure.database.supabase_client import get_db
+
+    db = get_db()
+    db.table("profiles").insert({
+        "id": user_id,
+        "full_name": "TCMA Integration Test",
+    }).execute()
+    yield user_id
+
+    # emotional_memory intentionally stores user_id as text and has no profile FK.
+    # Delete those rows explicitly; profile deletion cascades through UUID-owned tables.
+    try:
+        db.table("emotional_memory").delete().eq("user_id", user_id).execute()
+    finally:
+        db.table("profiles").delete().eq("id", user_id).execute()
 
 
 @pytest.fixture
