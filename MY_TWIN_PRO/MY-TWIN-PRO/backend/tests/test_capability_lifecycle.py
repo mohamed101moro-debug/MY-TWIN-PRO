@@ -55,12 +55,12 @@ async def test_required_capability_failure_is_not_marked_ready(monkeypatch):
 
 
 def test_readiness_fails_closed_when_any_required_capability_is_missing(monkeypatch):
-    from main import app, ready
-    from app.core.config import config
-
-    monkeypatch.setattr(config, "SUPABASE_URL", "")
-    monkeypatch.setattr(config, "SUPABASE_SERVICE_KEY", "")
-    monkeypatch.setattr(config, "EXPO_PUBLIC_API_URL", "")
+    import main
+    from types import SimpleNamespace
+    app, ready = main.app, main.ready
+    monkeypatch.setattr(main, "config", SimpleNamespace(
+        SUPABASE_URL="", SUPABASE_SERVICE_KEY="", EXPO_PUBLIC_API_URL=""
+    ))
     app.state.capability_status = {}
 
     response = asyncio.run(ready())
