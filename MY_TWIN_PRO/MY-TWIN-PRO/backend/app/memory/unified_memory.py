@@ -67,8 +67,11 @@ class UnifiedMemoryEngine:
             db = get_db()
             result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).order("created_at", desc=True).limit(50).execute()
             memories = result.data or []
-            if not include_engine_outputs:
-                memories = [m for m in memories if not str(m.get("expressed_text") or "").startswith("[ENGINE:")]
+            memories = [
+                m for m in memories
+                if not str(m.get("expressed_text") or "").startswith("[ENTITY:")
+                and (include_engine_outputs or not str(m.get("expressed_text") or "").startswith("[ENGINE:"))
+            ]
             try:
                 from app.features.economy.tier_gate import memory_days
                 _md = await memory_days(user_id, db)
@@ -103,7 +106,10 @@ class UnifiedMemoryEngine:
             db = get_db()
             cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
             result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).gte("created_at", cutoff).execute()
-            memories = result.data or []
+            memories = [
+                m for m in (result.data or [])
+                if not str(m.get("expressed_text") or "").startswith(("[ENTITY:", "[ENGINE:"))
+            ]
             emotions = [m.get("real_emotion", "neutral") for m in memories]
             counter = Counter(emotions)
             total = len(emotions)
@@ -114,24 +120,34 @@ class UnifiedMemoryEngine:
         if not DB_AVAILABLE: return []
         try:
             db = get_db()
-            result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).gte("importance", 70).order("created_at", desc=True).limit(limit).execute()
-            return result.data or []
+            result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).gte("importance", 70).order("created_at", desc=True).limit(min(max(int(limit), 1), 100) * 3).execute()
+            return [
+                row for row in (result.data or [])
+                if not str(row.get("expressed_text") or "").startswith(("[ENTITY:", "[ENGINE:"))
+            ][:min(max(int(limit), 1), 100)]
         except Exception as e: return []
 
     async def get_memory_count(self, user_id: str) -> int:
         if not DB_AVAILABLE: return 0
         try:
             db = get_db()
-            result = db.table(TABLE_NAME).select("id", count="exact").eq("user_id", user_id).execute()
-            return result.count if hasattr(result, 'count') else len(result.data or [])
+            result = db.table(TABLE_NAME).select("id,expressed_text").eq("user_id", user_id).limit(10000).execute()
+            rows = [
+                row for row in (result.data or [])
+                if not str(row.get("expressed_text") or "").startswith(("[ENTITY:", "[ENGINE:"))
+            ]
+            return len(rows)
         except: return 0
 
     async def get_core_memory_count(self, user_id: str) -> int:
         if not DB_AVAILABLE: return 0
         try:
             db = get_db()
-            result = db.table(TABLE_NAME).select("id", count="exact").eq("user_id", user_id).gte("importance", 80).execute()
-            return result.count if hasattr(result, 'count') else len(result.data or [])
+            result = db.table(TABLE_NAME).select("id,expressed_text").eq("user_id", user_id).gte("importance", 80).limit(10000).execute()
+            return sum(
+                1 for row in (result.data or [])
+                if not str(row.get("expressed_text") or "").startswith(("[ENTITY:", "[ENGINE:"))
+            )
         except: return 0
 
     async def get_engine_outputs(self, user_id, engine_name, limit=5, strict=False):
@@ -454,9 +470,11 @@ class UnifiedMemoryEngine:
     async def get_on_this_day(self, user_id, limit=5):
         if not DB_AVAILABLE: return []
         db = get_db(); now = datetime.now(timezone.utc)
-        res = db.table(TABLE_NAME).select("*").eq("user_id", user_id).order("created_at", desc=True).limit(300).execute()
+        res = db.table(TABLE_NAME).select("*").eq("user_id", user_id).order("created_at", desc=True).limit(500).execute()
         out = []
         for m in (res.data or []):
+            if str(m.get("expressed_text") or "").startswith(("[ENTITY:", "[ENGINE:")):
+                continue
             try:
                 dt = datetime.fromisoformat(m.get("created_at",""))
                 if (dt.month, dt.day) == (now.month, now.day) and dt.year < now.year: out.append(m)
@@ -468,7 +486,8 @@ class UnifiedMemoryEngine:
         freq = {}
         for r in (res.data or []):
             k = r.get("arabic_category") or ""
-            if k: freq[k] = freq.get(k, 0) + 1
+            if k and not str(k).startswith("entity:"):
+                freq[k] = freq.get(k, 0) + 1
         return max(freq, key=freq.get) if freq else ""
 unified_memory_engine = UnifiedMemoryEngine()
 logger.info("✅ Unified Memory Engine v2.1 ready")
