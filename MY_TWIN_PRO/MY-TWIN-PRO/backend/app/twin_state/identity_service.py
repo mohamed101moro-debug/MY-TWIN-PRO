@@ -64,20 +64,27 @@ async def _load_from_db(user_id: str) -> Optional[Dict[str, Any]]:
         rows = getattr(result, "data", None) or []
         return dict(rows[0]) if rows else None
     except Exception as exc:
-        logger.warning("Canonical twin identity state unavailable (%s)", type(exc).__name__)
-        return None
+        logger.error("Canonical twin identity state unavailable (%s)", type(exc).__name__)
+        raise RuntimeError("canonical_twin_identity_unavailable") from exc
 
 
 async def _load_profile(user_id: str) -> Dict[str, Any]:
     try:
         result = get_db().table("profiles").select(
-            "twin_name,twin_gender,twin_style"
+            "twin_name,twin_gender,twin_style,status,deleted_at"
         ).eq("id", user_id).limit(1).execute()
         rows = getattr(result, "data", None) or []
-        return dict(rows[0]) if rows else {}
+        if not rows:
+            raise LookupError("twin_profile_missing")
+        profile = dict(rows[0])
+        if profile.get("status") != "active" or profile.get("deleted_at"):
+            raise PermissionError("identity_owner_not_active")
+        return profile
+    except (LookupError, PermissionError):
+        raise
     except Exception as exc:
-        logger.warning("Twin presentation profile unavailable (%s)", type(exc).__name__)
-        return {}
+        logger.error("Twin presentation profile unavailable (%s)", type(exc).__name__)
+        raise RuntimeError("twin_profile_unavailable") from exc
 
 
 async def _save_identity_state(user_id: str, state: Dict[str, Any]) -> None:
@@ -167,7 +174,7 @@ async def get_identity(user_id: str, twin_name: str = "MyTwin", lang: str = "ar"
         "evolution_stage": state["evolution_stage"],
         "interaction_count": state["interaction_count"],
         "description": state.get(f"description_{language}", state["description_ar"]),
-        "identity_source": "twin_internal_states.continuity_snapshot.identity",
+        "identity_source": "twin_internal_states.continuity_snapshot.identity" if identity else "twin_internal_states.personality_dna",
         "presentation_source": "profiles",
     }
 
