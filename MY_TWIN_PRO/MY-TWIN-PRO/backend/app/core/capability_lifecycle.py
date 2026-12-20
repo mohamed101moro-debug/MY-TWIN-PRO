@@ -7,6 +7,18 @@ from typing import Any
 
 logger = logging.getLogger("capability_lifecycle")
 
+REQUIRED_ROUTE_PREFIXES = {
+    "study": "/api/study",
+    "business": "/api/business",
+    "code_lab": "/api/code-lab",
+    "creator": "/api/creator",
+    "life_coach": "/api/life-coach",
+    "dreams": "/api/dreams",
+    "smart_home": "/api/smart-home",
+    "task_manager": "/api/pass",
+    "image_lab": "/api/image-lab",
+}
+
 REQUIRED_CAPABILITIES = {
     "study": ("app.features.study.athena_orchestrator", "athena"),
     "business": ("app.features.business.growth_hive_orchestrator", "growth_hive"),
@@ -78,4 +90,23 @@ def capability_readiness(status: dict[str, dict[str, str | bool]] | None) -> dic
             }
             for name in REQUIRED_CAPABILITIES
         },
+    }
+
+
+def route_registry_readiness(routes: Any) -> dict[str, Any]:
+    """Ensure every required capability has a registered FastAPI route."""
+    paths = {
+        str(getattr(route, "path", ""))
+        for route in (routes or [])
+        if getattr(route, "path", None)
+    }
+    missing = [
+        capability for capability, prefix in REQUIRED_ROUTE_PREFIXES.items()
+        if not any(path == prefix or path.startswith(prefix + "/") for path in paths)
+    ]
+    return {
+        "ready": not missing,
+        "required": len(REQUIRED_ROUTE_PREFIXES),
+        "registered": len(REQUIRED_ROUTE_PREFIXES) - len(missing),
+        "missing": missing,
     }
