@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiPost, apiGet, apiDelete } from '../lib/httpClient';
+import { apiPost, apiGet, apiPut, apiDelete } from '../lib/httpClient';
 
 export type ProjectType = 'chat' | 'study' | 'code_lab' | 'business' | 'life_coach' | 'dream' | 'content' | 'image_lab' | 'smart_home' | 'task' | 'tool' | 'image';
 export type ProjectState = 'planning' | 'working' | 'completed' | 'archived' | 'cancelled';
@@ -38,7 +38,42 @@ interface ProjectStore {
   clearProjects: () => void;
 }
 
-const generateId = () => 'proj_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 9);
+const META_KEY = '__mytwin_meta';
+
+function toApiProject(project: ProjectItem) {
+  return {
+    type: project.type,
+    title: project.title,
+    preview: project.preview,
+    data: {
+      ...(project.data || {}),
+      [META_KEY]: {
+        state: project.state,
+        progress: project.progress,
+        aiContext: project.aiContext || {},
+      },
+    },
+    tags: project.tags || [],
+    pinned: !!project.pinned,
+  };
+}
+
+function fromApiProject(row: any): ProjectItem {
+  const rawData = row?.data && typeof row.data === 'object' && !Array.isArray(row.data)
+    ? { ...row.data }
+    : {};
+  const meta = rawData[META_KEY] && typeof rawData[META_KEY] === 'object' ? rawData[META_KEY] : {};
+  delete rawData[META_KEY];
+  return {
+    ...row,
+    data: rawData,
+    state: meta.state || 'working',
+    progress: Number.isFinite(Number(meta.progress)) ? Math.min(100, Math.max(0, Number(meta.progress))) : 0,
+    aiContext: meta.aiContext && typeof meta.aiContext === 'object' ? meta.aiContext : {},
+    tags: Array.isArray(row?.tags) ? row.tags : [],
+    pinned: row?.pinned === true,
+  } as ProjectItem;
+}
 
 export const useProjectStore = create<ProjectStore>()(
   persist(
@@ -47,51 +82,96 @@ export const useProjectStore = create<ProjectStore>()(
       loading: false,
       error: null,
 
-      fetchProjects: async (userId: string) => {
+      fetchProjects: async (_userId: string) => {
         set({ loading: true, error: null });
         try {
-          const res = await apiGet(`/api/projects?user_id=${userId}`);
-          if (res?.projects) {
-            const projects = res.projects.map((p: any) => ({ ...p, state: p.state || 'working', progress: p.progress || 0, aiContext: p.aiContext || {} }));
-            set({ projects, loading: false });
-          } else { set({ loading: false }); }
-        } catch (e) { set({ error: 'Failed to fetch projects', loading: false }); }
+          const res = await apiGet('/api/projects');
+          const projects = Array.isArray(res?.projects) ? res.projects.map(fromApiProject) : [];
+          set({ projects, loading: false });
+        } catch {
+          set({ error: 'Failed to fetch projects', loading: false });
+        }
       },
 
       addProject: async (project) => {
-        const id = generateId();
         const now = new Date().toISOString();
-        const newProject: ProjectItem = { ...project, id, created_at: now, updated_at: now, state: 'working', progress: 0, aiContext: {} };
-        set((s) => ({ projects: [newProject, ...s.projects] }));
-        try { await apiPost('/api/projects', { user_id: project.user_id, type: project.type, title: project.title, preview: project.preview, data: project.data, tags: project.tags, pinned: project.pinned }); } catch (e) {}
-        return newProject;
+        const draft: ProjectItem = {
+          ...project,
+          id: '',
+          created_at: now,
+          updated_at: now,
+          state: 'working',
+          progress: 0,
+          aiContext: {},
+        };
+        try {
+          const response = await apiPost('/api/projects', toApiProject(draft));
+          const saved = fromApiProject(response?.project || response);
+          if (!saved.id) throw new Error('PROJECT_CREATE_NOT_CONFIRMED');
+          set((state) => ({ projects: [saved, ...state.projects.filter((item) => item.id !== saved.id)], error: null }));
+          return saved;
+        } catch {
+          set({ error: 'Failed to save project' });
+          return null;
+        }
       },
 
       updateProject: async (id, updates) => {
-        set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, ...updates, updated_at: new Date().toISOString() } : p)) }));
+        const current = get().projects.find((item) => item.id === id);
+        if (!current) return;
+        const next: ProjectItem = { ...current, ...updates, id, updated_at: new Date().toISOString() };
+        try {
+          const response = await apiPut(`/api/projects/${encodeURIComponent(id)}`, toApiProject(next));
+          const saved = fromApiProject(response?.project || response);
+          if (!saved.id) throw new Error('PROJECT_UPDATE_NOT_CONFIRMED');
+          set((state) => ({
+            projects: state.projects.map((item) => item.id === id ? saved : item),
+            error: null,
+          }));
+        } catch {
+          set({ error: 'Failed to update project' });
+        }
       },
 
-      deleteProject: async (id, userId) => {
-        set((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
-        try { await apiDelete(`/api/projects/${id}?user_id=${userId || ''}`); return true; } catch (e) { return true; }
+      deleteProject: async (id, _userId) => {
+        try {
+          await apiDelete(`/api/projects/${encodeURIComponent(id)}`);
+          set((state) => ({ projects: state.projects.filter((item) => item.id !== id), error: null }));
+          return true;
+        } catch {
+          set({ error: 'Failed to delete project' });
+          return false;
+        }
       },
 
-      getProjectsByType: (type) => get().projects.filter((p) => p.type === type),
-      getProjectsByState: (state) => get().projects.filter((p) => p.state === state),
+      getProjectsByType: (type) => get().projects.filter((project) => project.type === type),
+      getProjectsByState: (state) => get().projects.filter((project) => project.state === state),
 
       searchProjects: (query) => {
         const q = query.toLowerCase();
-        return get().projects.filter((p) => p.title.toLowerCase().includes(q) || p.preview.toLowerCase().includes(q) || p.tags.some((t) => t.toLowerCase().includes(q)));
+        return get().projects.filter((project) =>
+          project.title.toLowerCase().includes(q) ||
+          project.preview.toLowerCase().includes(q) ||
+          project.tags.some((tag) => tag.toLowerCase().includes(q))
+        );
       },
 
-      updateProjectState: (id, state) => { set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, state, updated_at: new Date().toISOString() } : p)) })); },
-      updateProjectProgress: (id, progress) => { set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, progress: Math.min(100, Math.max(0, progress)), updated_at: new Date().toISOString() } : p)) })); },
-      updateProjectAiContext: (id, context) => { set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, aiContext: { ...p.aiContext, ...context }, updated_at: new Date().toISOString() } : p)) })); },
-      clearProjects: () => set({ projects: [] }),
+      updateProjectState: (id, state) => {
+        void get().updateProject(id, { state });
+      },
+      updateProjectProgress: (id, progress) => {
+        void get().updateProject(id, { progress: Math.min(100, Math.max(0, progress)) });
+      },
+      updateProjectAiContext: (id, context) => {
+        const current = get().projects.find((project) => project.id === id);
+        if (!current) return;
+        void get().updateProject(id, { aiContext: { ...current.aiContext, ...context } });
+      },
+      clearProjects: () => set({ projects: [], error: null }),
     }),
     {
-      name: 'mytwin-projects-v2',
-      version: 2,
+      name: 'mytwin-projects-v3',
+      version: 3,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({ projects: state.projects.slice(0, 100) }),
     }
