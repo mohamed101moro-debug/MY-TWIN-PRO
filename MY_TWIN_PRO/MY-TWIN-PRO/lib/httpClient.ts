@@ -216,7 +216,7 @@ async function request(
 
       if (isNetworkErr) {
         console.warn(`[HTTP] Network error attempt ${attempt + 1}: ${endpoint}`);
-        if (attempt < retries) {
+        if (attempt < maxRetries) {
           await new Promise(r => setTimeout(r, RETRY_DELAY_MS * (attempt + 1)));
           continue;
         }
@@ -227,7 +227,7 @@ async function request(
       if (!isRetryable(err)) throw err;
 
       // retry عادي
-      if (attempt < retries) {
+      if (attempt < maxRetries) {
         console.warn(`[HTTP] Retrying (${attempt + 1}/${retries}): ${endpoint}`);
         await new Promise(r => setTimeout(r, RETRY_DELAY_MS * (attempt + 1)));
         continue;
