@@ -18,7 +18,7 @@ def test_task_runtime_schema_enforces_owner_and_approval_references():
 
 def test_task_run_mutations_lock_owner_run_before_step_writes():
     migration = (
-        ROOT / "supabase/migrations/20261220214500_serialize_twin_task_run_state_transitions.sql"
+        ROOT / "supabase/migrations/20261220220000_serialize_twin_task_run_state_transitions.sql"
     ).read_text(encoding="utf-8").lower()
 
     for function_name in (
