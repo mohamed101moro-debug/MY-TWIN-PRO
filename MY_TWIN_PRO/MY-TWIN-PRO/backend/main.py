@@ -21,18 +21,18 @@ async def lifespan(app: FastAPI):
     logger.info("🌟 Initializing systems...")
     try:
         from app.infrastructure.ai.ai_gateway import ai_gateway; logger.info("   ✅ AI Gateway")
-    except Exception as e: logger.error(f"   ❌ AI Gateway: {e}")
+    except Exception as e: logger.error("AI Gateway initialization failed (%s)", type(e).__name__)
     try:
         from app.infrastructure.database.supabase_client import get_db; get_db(); logger.info("   ✅ Supabase")
-    except Exception as e: logger.error(f"   ❌ Supabase: {e}")
+    except Exception as e: logger.error("Supabase initialization failed (%s)", type(e).__name__)
     try:
         from app.twin_state.existence_loop import existence_loop
         await existence_loop.start(); logger.info("   ✅ Existence Loop")
-    except Exception as e: logger.error(f"   ❌ Existence Loop: {e}")
+    except Exception as e: logger.error("Existence Loop initialization failed (%s)", type(e).__name__)
     try:
         from app.core.soul_core import soul_kernel
         await soul_kernel.boot(); logger.info("   ✅ Soul Kernel")
-    except Exception as e: logger.error(f"   ❌ Soul Kernel: {e}")
+    except Exception as e: logger.error("Soul Kernel initialization failed (%s)", type(e).__name__)
     try:
         from app.infrastructure.ai.ai_gateway import ai_gateway
         from app.memory.unified_memory import unified_memory_engine
@@ -41,21 +41,21 @@ async def lifespan(app: FastAPI):
             ai_gateway, unified_memory_engine
         )
     except Exception as e:
-        logger.exception("Required capability lifecycle failed (%s)", type(e).__name__)
+        logger.error("Required capability lifecycle failed (%s)", type(e).__name__)
         app.state.capability_status = {}
 
     try:
         from app.twin_state.brain_scheduler import brain_scheduler
         await brain_scheduler.start(); logger.info("   🧠 Brain Scheduler started")
     except Exception as e:
-        logger.error(f"   ❌ Brain Scheduler: {e}")
+        logger.error("Brain Scheduler initialization failed (%s)", type(e).__name__)
     try:
         from app.features.unified_proactive_engine import unified_proactive
         await unified_proactive.initialize()
         from app.features.proactive_awareness import proactive_awareness
         await proactive_awareness.start(); logger.info("   🔔 Proactive Awareness started")
     except Exception as e:
-        logger.error(f"   ❌ Proactive: {e}")
+        logger.error("Proactive subsystem initialization failed (%s)", type(e).__name__)
     try:
         from app.twin_state.preventive_scheduler import preventive_scheduler
         preventive_scheduler_instance = preventive_scheduler
@@ -66,7 +66,7 @@ async def lifespan(app: FastAPI):
         app.state.preventive_scheduler_task = preventive_scheduler_task
         logger.info("   🔔 Consent-gated Preventive Scheduler started")
     except Exception as e:
-        logger.error(f"   ❌ Preventive Scheduler: {e}")
+        logger.error("Preventive Scheduler initialization failed (%s)", type(e).__name__)
     logger.info(f"🌟 MyTwin API v23.0.0 | profile={os.getenv('MYTWIN_RELEASE_PROFILE','production')}")
     yield
     if preventive_scheduler_instance is not None:
