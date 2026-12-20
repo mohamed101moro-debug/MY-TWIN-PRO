@@ -21,32 +21,21 @@ LEVEL = {"free": 0, "plus": 1, "premium": 2, "pro": 3, "yearly": 4}
 RATE = {"free": 20, "plus": 60, "premium": 120, "pro": 240, "yearly": 480}
 
 
-def _live_tier(uid, payload):
-    """مصدر الحقيقة للباقة: DB أولاً، ثم الكاش، ثم التوكن كاحتياط أخير."""
+async def _live_tier(uid, payload=None):
+    """Resolve entitlements from the active server-side subscription only.
+
+    A database/subscription lookup failure is fail-closed to the free tier.
+    Neither user_metadata nor an unverified cache is an authorization fallback.
+    """
     if not uid:
         return "free"
     try:
-        from app.infrastructure.database.supabase_client import get_db
-        r = get_db().table("profiles").select("tier").eq("id", uid).single().execute()
-        t = (r.data or {}).get("tier")
-        if t:
-            return t
-    except Exception:
-        pass
-    try:
-        from app.infrastructure.cache.cache_service import get as _cg
-        t = _cg(f"tier:{uid}")
-        if t:
-            return t
-    except Exception:
-        pass
-    try:
-        if payload:
-            from app.core.security import extract_tier
-            return extract_tier(payload) or "free"
-    except Exception:
-        pass
-    return "free"
+        from app.api.dependencies.auth import get_user_tier
+        tier = await get_user_tier(uid)
+        return tier if tier in LEVEL else "free"
+    except Exception as exc:
+        logger.warning("Governance entitlement lookup failed closed (%s)", type(exc).__name__)
+        return "free"
 
 
 class GovernanceMiddleware(BaseHTTPMiddleware):
@@ -105,7 +94,7 @@ class GovernanceMiddleware(BaseHTTPMiddleware):
             return JSONResponse({"error": {"code": "AUTH_INVALID"}}, 401)
 
         # ✅ الباقة من مصدر الحقيقة (يصلح توكنات Supabase القديمة)
-        tier = _live_tier(uid, payload)
+        tier = await _live_tier(uid, payload)
 
         claimed = request.query_params.get("user_id")
         body_uid = None
