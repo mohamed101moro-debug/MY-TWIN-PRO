@@ -78,6 +78,7 @@ async def test_device_control_requires_owner_and_verified_state(monkeypatch):
     monkeypatch.setattr(ha, "ha_get_state", state)
     monkeypatch.setattr(ha, "ha_call_service", call_service)
     from app.features.smart_home import automation_learning as automation_module
+    monkeypatch.setattr(automation_module.automation_learning, "memory_client", object())
     monkeypatch.setattr(automation_module.automation_learning, "log_action", log_action)
 
     result = await tool_registry.tool_device_control(
@@ -92,6 +93,8 @@ async def test_device_control_requires_owner_and_verified_state(monkeypatch):
 @pytest.mark.asyncio
 async def test_device_control_rejects_unverified_device_state(monkeypatch):
     monkeypatch.setattr(ha, "is_home_assistant_owner", lambda _user: True)
+    from app.features.smart_home import automation_learning as automation_module
+    monkeypatch.setattr(automation_module.automation_learning, "memory_client", object())
     monkeypatch.setattr(ha, "discover_devices", AsyncMock(return_value=[{"entity_id": "switch.pump"}]))
     monkeypatch.setattr(ha, "ha_get_state", AsyncMock(side_effect=[
         {"entity_id": "switch.pump", "state": "off", "attributes": {}},
