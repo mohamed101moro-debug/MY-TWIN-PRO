@@ -65,7 +65,7 @@ Account switching in `authService` resets account-scoped stores before hydrating
 - `lib/httpClient.ts`: bearer token, refresh-once behavior, safe retry policy (read-only requests only), timeout and upload/streaming.
 - `src/services/authService.ts`: login/signup/session restore/logout and account hydration.
 - `src/services/twinApi.ts`: shared twin API calls.
-- `src/services/TwinEyeIntegrationService.ts`: consent, context, command, execution, cancellation and audit endpoints.
+- `src/services/TwinEyeIntegrationService.ts`: consent read/write, Twin Eye context/AI catalog/AI execution, approved memory events, perception snapshots, agent task runs and approvals.
 - `src/services/CommercePlugin.ts`, `lib/iapService.ts`, `SubscriptionService.ts`: native IAP and billing.
 - `FileStorageService.ts`, `EconomyEngine.ts`, `AdService.ts`, `RewardedAdService.ts`, `ReferralService.ts`: storage, economy, ads and referrals.
 
