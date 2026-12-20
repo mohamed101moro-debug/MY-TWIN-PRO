@@ -42,9 +42,48 @@ class UnifiedMemoryEngine:
             if category:
                 payload["arabic_category"] = str(category)[:64]
             result = db.table(TABLE_NAME).insert(payload).execute()
-            return result.data[0]["id"] if result.data else ""
-        except Exception as e:
-            logger.error(f"تخزين الذاكرة فشل: {e}")
+            memory_id = result.data[0]["id"] if result.data else ""
+            if memory_id and related_links:
+                try:
+                    from app.memory.graph.memory_graph import ensure_node, create_edge
+                    await ensure_node(
+                        memory_id, "emotional_memory", user_id,
+                        content_summary=str(content or "")[:240],
+                    )
+                    target_types = {
+                        "person": "person_reference",
+                        "goal": "goal",
+                        "project": "project",
+                        "dream": "dream",
+                        "memory": "emotional_memory",
+                        "topic": "topic",
+                    }
+                    for link in related_links:
+                        if ":" not in link:
+                            continue
+                        kind, target_id = link.split(":", 1)
+                        target_type = target_types.get(kind.strip().lower())
+                        target_id = target_id.strip()[:128]
+                        if not target_type or not target_id or target_id == memory_id:
+                            continue
+                        await ensure_node(
+                            target_id, target_type, user_id,
+                            content_summary=f"{target_type}:{target_id}"[:240],
+                        )
+                        await create_edge(
+                            user_id, memory_id, "emotional_memory",
+                            target_id, target_type, "related_to",
+                            weight=1.0,
+                            metadata={"origin": "user_memory_store", "label": kind[:32]},
+                        )
+                except Exception as graph_exc:
+                    logger.warning(
+                        "Memory graph relation persistence failed (%s)",
+                        type(graph_exc).__name__,
+                    )
+            return memory_id
+        except Exception as exc:
+            logger.error("memory_store_failed (%s)", type(exc).__name__)
             return None
 
     async def store_engine_output(self, user_id: str, engine_name: str, output: Dict[str, Any]) -> Optional[str]:
@@ -60,14 +99,14 @@ class UnifiedMemoryEngine:
                 "real_emotion": output.get("mood", output.get("emotion", "neutral")),
                 "intensity": output.get("energy", output.get("overall_energy", 0.5)),
                 "confidence": output.get("confidence", 0.8), "importance": 40,
-                "cultural_context": json_output[:500], "arabic_category": engine_name,
+                "cultural_context": json_output[:20000], "arabic_category": engine_name,
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
             result = db.table(TABLE_NAME).insert(payload).execute()
             logger.info(f"📊 {engine_name} output stored for {user_id}")
             return result.data[0]["id"] if result.data else None
-        except Exception as e:
-            logger.error(f"store_engine_output failed: {e}")
+        except Exception as exc:
+            logger.error("store_engine_output_failed (%s)", type(exc).__name__)
             return None
 
     async def retrieve(self, user_id: str, query: str, current_emotion: str = "neutral", limit: int = 5, include_engine_outputs: bool = False, strict: bool = False) -> Dict[str, Any]:
@@ -188,14 +227,15 @@ class UnifiedMemoryEngine:
         try:
             safe_limit = max(1, min(int(limit), 100))
             result = get_db().table(TABLE_NAME).select(
-                "id,expressed_text,real_emotion,importance,created_at,arabic_category"
+                "id,expressed_text,cultural_context,real_emotion,importance,created_at,arabic_category"
             ).eq("user_id", user_id).eq(
                 "arabic_category", engine_name
             ).order("created_at", desc=True).limit(safe_limit).execute()
             rows = getattr(result, "data", None) or []
             return [{
                 "id": row.get("id"),
-                "content": row.get("expressed_text", ""),
+                "content": row.get("cultural_context") or row.get("expressed_text", ""),
+                "preview": row.get("expressed_text", ""),
                 "emotion": row.get("real_emotion", "neutral"),
                 "importance": row.get("importance", 40),
                 "created_at": row.get("created_at"),

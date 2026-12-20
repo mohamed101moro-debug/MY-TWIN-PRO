@@ -13,51 +13,112 @@ TABLE_EDGES = "memory_graph_edges"
 TABLE_NODES = "memory_graph_nodes"
 
 async def ensure_node(memory_id: str, memory_type: str, user_id: str, content_summary: Optional[str] = None) -> str:
+    if not user_id or not memory_id or not memory_type:
+        return ""
     db = get_db()
     try:
-        existing = db.table(TABLE_NODES).select("id").eq("user_id", user_id).eq("memory_id", memory_id).eq("memory_type", memory_type).execute()
-        if existing.data: return existing.data[0]["id"]
-        payload = {"memory_id": memory_id, "memory_type": memory_type, "user_id": user_id, "content_summary": content_summary or f"{memory_type}:{memory_id[:8]}", "created_at": datetime.now(timezone.utc).isoformat()}
-        res = db.table(TABLE_NODES).insert(payload).execute()
+        payload = {
+            "memory_id": str(memory_id)[:256],
+            "memory_type": str(memory_type)[:64],
+            "user_id": str(user_id),
+            "content_summary": str(content_summary or f"{memory_type}:{str(memory_id)[:8]}")[:240],
+        }
+        # The owner/type/id unique constraint makes node creation race-safe.
+        res = db.table(TABLE_NODES).upsert(
+            payload, on_conflict="user_id,memory_id,memory_type"
+        ).execute()
         return res.data[0]["id"] if res.data else ""
-    except Exception as e:
-        logger.error(f"ensure_node failed: {e}")
+    except Exception as exc:
+        logger.error("ensure_node failed (%s)", type(exc).__name__)
         return ""
 
 async def create_edge(user_id, source_id, source_type, target_id, target_type, relation_type, weight=1.0, metadata=None) -> str:
+    if not all((user_id, source_id, source_type, target_id, target_type, relation_type)):
+        return ""
     db = get_db()
     try:
-        exist = db.table(TABLE_EDGES).select("id").eq("user_id", user_id).eq("source_id", source_id).eq("target_id", target_id).eq("relation_type", relation_type).execute()
+        exist = (
+            db.table(TABLE_EDGES).select("id,weight")
+            .eq("user_id", user_id)
+            .eq("source_id", str(source_id)[:256])
+            .eq("target_id", str(target_id)[:256])
+            .eq("relation_type", str(relation_type)[:64])
+            .limit(1).execute()
+        )
         if exist.data:
-            old_w = exist.data[0].get("weight", 1.0)
-            db.table(TABLE_EDGES).update({"weight": min(old_w + 0.2, 3.0), "updated_at": datetime.now(timezone.utc).isoformat()}).eq("id", exist.data[0]["id"]).execute()
+            old_w = float(exist.data[0].get("weight", 1.0) or 1.0)
+            db.table(TABLE_EDGES).update({
+                "weight": min(old_w + 0.2, 3.0),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }).eq("id", exist.data[0]["id"]).eq("user_id", user_id).execute()
             return exist.data[0]["id"]
-        payload = {"user_id": user_id, "source_id": source_id, "source_type": source_type, "target_id": target_id, "target_type": target_type, "relation_type": relation_type, "weight": weight, "metadata": metadata or {}, "created_at": datetime.now(timezone.utc).isoformat()}
+        payload = {
+            "user_id": str(user_id),
+            "source_id": str(source_id)[:256],
+            "source_type": str(source_type)[:64],
+            "target_id": str(target_id)[:256],
+            "target_type": str(target_type)[:64],
+            "relation_type": str(relation_type)[:64],
+            "weight": max(0.0, min(float(weight), 3.0)),
+            "metadata": metadata if isinstance(metadata, dict) else {},
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
         res = db.table(TABLE_EDGES).insert(payload).execute()
         return res.data[0]["id"] if res.data else ""
-    except Exception as e:
-        logger.error(f"create_edge failed: {e}")
+    except Exception as exc:
+        logger.error("create_edge failed (%s)", type(exc).__name__)
         return ""
 
 async def get_connected_memories(user_id, memory_id, depth=2, relation_types=None) -> List[Dict[str, Any]]:
+    if not user_id or not memory_id:
+        return []
+    try:
+        max_depth = max(1, min(int(depth), 4))
+    except (TypeError, ValueError):
+        max_depth = 2
+    allowed_relations = [
+        str(value)[:64] for value in (relation_types or [])
+        if isinstance(value, str) and value.strip()
+    ][:20]
     db = get_db()
     connected = []
-    visited = {memory_id}
-    current_layer = [memory_id]
-    for _ in range(depth):
-        if not current_layer: break
+    seen_edges = set()
+    visited = {str(memory_id)}
+    current_layer = [str(memory_id)[:256]]
+    for _ in range(max_depth):
+        if not current_layer or len(connected) >= 200:
+            break
         next_layer = []
         for mid in current_layer:
-            query = db.table(TABLE_EDGES).select("*").eq("user_id", user_id).or_(f"source_id.eq.{mid},target_id.eq.{mid}")
-            if relation_types: query = query.in_("relation_type", relation_types)
-            res = query.execute()
-            if res.data:
-                for edge in res.data:
+            # Separate equality filters avoid interpolating IDs into PostgREST's raw .or_ expression.
+            for column in ("source_id", "target_id"):
+                query = (
+                    db.table(TABLE_EDGES).select("*")
+                    .eq("user_id", user_id)
+                    .eq(column, mid)
+                    .limit(200)
+                )
+                if allowed_relations:
+                    query = query.in_("relation_type", allowed_relations)
+                result = query.execute()
+                for edge in (result.data or []):
+                    edge_key = edge.get("id") or (
+                        edge.get("source_id"), edge.get("target_id"), edge.get("relation_type")
+                    )
+                    if edge_key in seen_edges:
+                        continue
+                    seen_edges.add(edge_key)
                     connected.append(edge)
-                    other = edge["target_id"] if edge["source_id"] == mid else edge["source_id"]
-                    if other not in visited:
+                    other = edge.get("target_id") if edge.get("source_id") == mid else edge.get("source_id")
+                    if other and other not in visited:
                         visited.add(other)
-                        next_layer.append(other)
+                        next_layer.append(str(other)[:256])
+                    if len(connected) >= 200:
+                        break
+                if len(connected) >= 200:
+                    break
+            if len(connected) >= 200:
+                break
         current_layer = next_layer
     return connected
 
@@ -105,7 +166,11 @@ async def auto_create_edges_from_memory(user_id, memory_id, memory_type, memory_
     return edges_created
 
 async def get_memory_cluster(user_id, center_memory_id, radius=2):
-    edges = await get_connected_memories(user_id, center_memory_id, depth=radius)
+    try:
+        safe_radius = max(1, min(int(radius), 4))
+    except (TypeError, ValueError):
+        safe_radius = 2
+    edges = await get_connected_memories(user_id, center_memory_id, depth=safe_radius)
     db = get_db()
     node_ids = {center_memory_id}
     for e in edges:
@@ -136,8 +201,11 @@ async def run_graph_mining(user_id: str) -> Dict[str, Any]:
 
 async def query_graph(user_id, query, limit=5):
     try:
+        safe_limit = max(1, min(int(limit), 50))
+        q = str(query or "").strip().lower()[:200]
+        if not q:
+            return []
         res = get_db().table(TABLE_NODES).select("*").eq("user_id", user_id).limit(200).execute()
-        q = (query or "").lower()
-        return [n for n in (res.data or []) if q in (n.get("content_summary") or "").lower()][:limit]
+        return [n for n in (res.data or []) if q in (n.get("content_summary") or "").lower()][:safe_limit]
     except Exception: return []
 logger.info("✅ Memory Graph with Pattern Miner initialized")

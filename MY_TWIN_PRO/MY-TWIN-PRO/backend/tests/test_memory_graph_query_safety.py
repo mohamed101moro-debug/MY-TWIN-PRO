@@ -20,6 +20,10 @@ class SafeGraphQuery:
     def limit(self, _value):
         return self
 
+    def in_(self, key, values):
+        self.filters.append((key, list(values)))
+        return self
+
     def execute(self):
         self.database.calls.append(list(self.filters))
         return SimpleNamespace(data=[])
