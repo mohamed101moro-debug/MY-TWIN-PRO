@@ -67,3 +67,24 @@ A route file is not proof of a mounted endpoint. Runtime OpenAPI/route enumerati
 These findings are contract mismatches or registration uncertainties, not proof that every request currently fails: some routes may be mounted through another module, compatibility aliases, or runtime configuration. They must be resolved with route enumeration and request-level tests before declaring the affected capabilities operational.
 
 No endpoint, API payload, database policy, or production configuration was changed during this mapping pass.
+
+
+## 6. Current branch verification addendum — 2026-12-20
+
+The earlier tables above preserve the original source-inspection snapshot. The following mismatches were subsequently resolved on `phase-3-production-hardening` and are no longer current findings:
+
+- The unsupported Living World `GET /api/self/absence_summary` call was removed rather than redirected to unrelated data.
+- Chat streaming now has a registered `POST /api/chat/stream` SSE endpoint. It streams provider chunks through the same `UnifiedTwinBrain.process` pipeline as buffered `POST /api/chat`; it does not wrap a completed response into synthetic chunks.
+- Memory writes use the implemented `POST /api/memories/store` contract.
+- Relationship callers use the implemented `/api/relationship/state`, `/attachment`, `/health`, and `/journey` routes.
+- Required capability startup and required route prefixes are included in the readiness contract; missing capability initialization or route registration causes `/ready` to return 503.
+- Smart Home now exposes authenticated device discovery and an approval-gated Home Assistant adapter. Physical control remains disabled until an owner, HTTPS URL, token and explicit entity allowlist are configured.
+
+### Current verification evidence
+
+- Latest observed backend suite: 270 passed, 13 skipped.
+- Frontend typecheck and tests: passed.
+- Backend compile and all architecture gates: passed.
+- Android native compile: still running at the time of this addendum; see the latest CI run before claiming success.
+- The live JWT HTTP CRUD/IDOR test is present but skipped until `MYTWIN_LIVE_API_BASE_URL`, `MYTWIN_LIVE_OWNER_A_JWT`, and `MYTWIN_LIVE_OWNER_B_JWT` are configured as GitHub Actions secrets.
+- Source mapping and route-level contract tests do not by themselves prove complete screen-to-database E2E for every one of the nine specialist panels.
