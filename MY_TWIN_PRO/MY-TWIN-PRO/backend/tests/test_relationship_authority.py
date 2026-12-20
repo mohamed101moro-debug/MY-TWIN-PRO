@@ -41,7 +41,7 @@ async def test_empty_relationship_starts_as_stranger(monkeypatch):
 async def test_latest_relationship_snapshot_determines_stage(monkeypatch):
     monkeypatch.setattr(service, "DB_AVAILABLE", True)
     monkeypatch.setattr(service, "get_db", lambda: DB([{
-        "trust": 83, "openness": 70, "attachment": 65, "comfort": 80,
+        "user_id": "owner-a", "trust": 83, "openness": 70, "attachment": 65, "comfort": 80,
         "stage": "trusted_companion",
     }]))
 
@@ -55,7 +55,7 @@ async def test_latest_relationship_snapshot_determines_stage(monkeypatch):
 async def test_update_advances_stage_and_persists_snapshot(monkeypatch):
     monkeypatch.setattr(service, "DB_AVAILABLE", True)
     monkeypatch.setattr(service, "get_db", lambda: DB([{
-        "trust": 39, "openness": 40, "attachment": 30, "comfort": 40,
+        "user_id": "owner-a", "trust": 39, "openness": 40, "attachment": 30, "comfort": 40,
         "stage": "familiar",
     }]))
     captured = {}
