@@ -135,7 +135,7 @@ async def _postprocess(
     safety = validate_response(reply, message)
     if safety.action == "regenerate":
         reply = SAFE_REPLACEMENT
-    elif safety.action == "crisis" and safety.notes:
+    elif safety.action == "crisis" and safety.notes and safety.notes[0] not in reply:
         reply = reply + "\n\n" + safety.notes[0]
 
     limits = result.get("limits") or {}
