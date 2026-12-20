@@ -39,7 +39,7 @@ def _classify_reflection_signal(message: str) -> Optional[Tuple[str, float]]:
         return None
 
     patterns = (
-        ("identity_conflict", ("مش عارف أنا", "حاسس إني مش", "متناقض", "torn between", "identity conflict"), 0.76),
+        ("identity_conflict", ("مش عارف أنا مين", "مش عارف أنا عايز", "حاسس إني مش أنا", "متناقض", "torn between", "identity conflict"), 0.76),
         ("recurring_fear", ("خايف", "قلقان", "قلق من", "متوتر", "afraid", "anxious", "worried"), 0.74),
         ("hidden_ambition", ("نفسي", "حلمي", "عايز أحقق", "أتمنى", "my dream", "want to achieve"), 0.70),
         ("core_value", ("أهم حاجة", "مهم عندي", "قيمة", "أقدر", "important to me", "i value"), 0.70),
