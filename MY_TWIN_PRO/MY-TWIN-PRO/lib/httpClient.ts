@@ -138,9 +138,13 @@ async function request(
   let token = await getStoredToken();
   let refreshed = false;
   const url = `${BASE_URL}${endpoint}`;
+  const method = String(options.method || 'GET').toUpperCase();
+  // Never automatically replay a write: the server may have committed it
+  // before a network timeout or connection reset reached the client.
+  const maxRetries = ['GET', 'HEAD', 'OPTIONS'].includes(method) ? retries : 0;
   let lastError: unknown;
 
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -153,7 +157,14 @@ async function request(
       const authEntryPoint = ['/api/auth/login', '/api/auth/signup', '/api/auth/refresh', '/api/auth/forgot-password'].includes(endpoint);
       if (response.status === 401 && token && !refreshed && !authEntryPoint) {
         const freshToken = await refreshSession();
-        if (freshToken) { token = freshToken; refreshed = true; continue; }
+        if (freshToken) {
+          token = freshToken;
+          refreshed = true;
+          // Authentication retry is safe after a 401 and must not consume
+          // the normal retry budget (which is zero for write methods).
+          attempt -= 1;
+          continue;
+        }
       }
 
       // ── معالجة استجابة غير ناجحة ─────────────────────────
@@ -187,7 +198,7 @@ async function request(
       // timeout
       if (msg === 'TIMEOUT') {
         console.warn(`[HTTP] Timeout on attempt ${attempt + 1}: ${endpoint}`);
-        if (attempt < retries) {
+        if (attempt < maxRetries) {
           await new Promise(r => setTimeout(r, RETRY_DELAY_MS * (attempt + 1)));
           continue;
         }
