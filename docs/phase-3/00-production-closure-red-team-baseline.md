@@ -99,3 +99,45 @@ This baseline does not certify:
 - Release readiness for paid production.
 
 No production data, schema, RLS policy, client grant, secret value, or deployment configuration was changed in this audit.
+
+
+---
+
+## Follow-up execution record — 2026-12-20
+
+This section supersedes the earlier point-in-time statements above where later execution changed the evidence.
+
+### Current database and TCMA persistence
+- Applied migration `20261220181617_tcma_memory_graph_and_person_nodes`; the repository migration filename matches the live Supabase ledger.
+- Applied migration ledger: **31 versions**. Public schema: **47 tables**, with RLS enabled on all 47.
+- Added server-owned tables `person_nodes`, `person_emotion_links`, `memory_graph_nodes`, and `memory_graph_edges`; added missing identity and relationship payload columns.
+- The four new tables have RLS enabled, zero client policies, no `anon` or `authenticated` table grants, and explicit `service_role` access only.
+- A synthetic SQL transaction exercised profile creation, person node, owner-bound person/emotion link, graph nodes and edge, identity model, and relationship snapshot. A cross-owner person/emotion link was rejected by the composite foreign key. Identical external graph memory IDs produced separate owner-scoped nodes.
+- The transaction deleted both synthetic profiles; cascade cleanup was verified with **0 remaining rows** in profiles, person nodes, person/emotion links, graph nodes, graph edges, identity model, and relationship memory.
+- Fixed service queries to scope person and graph lookups/updates by `user_id`; aligned relationship snapshots to the actual `stage` column.
+- TCMA integration fixtures now use UUID-backed synthetic profiles, clean their rows, and explicitly refuse production Supabase credentials. Pure TCMA tests are no longer incorrectly classified as database integration tests.
+
+### Authentication and tenant isolation
+- Railway production two-user tenant-isolation verifier passed on deployment `e19a8274-a2f5-4af7-8c08-66a087772589`.
+- User A created/read its synthetic project; user B received 404 when fetching it and did not see it in its own list. Both temporary Auth users, profiles, and the project fixture were deleted; SQL cleanup returned zero residual rows.
+- Fixed auth dependency handling so profile HTTP 403 errors are not rewritten as 401.
+
+### Billing and RTDN implementation
+- Google Play verifier now exposes authoritative subscription state, including expired states for notification reconciliation; purchase verification still accepts only currently valid subscriptions.
+- RTDN now verifies the Pub/Sub Google OIDC token, audience, verified service-account email, package, claimed token ownership, and then reconciles against the Play Developer API. It never grants entitlements from notification contents alone.
+- RTDN remains unavailable with HTTP 503 until `GOOGLE_PUBSUB_OIDC_AUDIENCE`, `GOOGLE_PUBSUB_OIDC_EMAIL`, and the Google Play service account are configured. Unsigned pushes are rejected. Real Play Console purchase/renewal/RTDN tests remain pending developer-account setup.
+- Android package `com.soulsync.mytwin` is configured in Railway without triggering a deployment.
+
+### Observability and external settings
+- OpenTelemetry service naming now prefers `OTEL_SERVICE_NAME`, then Railway's `RAILWAY_SERVICE_NAME`, matching the PR-attached application-span verifier.
+- Application-span verification waits for PR #15 to merge and deploy; it has not yet been proven on production.
+- Supabase Security Advisor still reports leaked-password protection disabled. The available Supabase connector cannot change Auth password-security settings; no unsafe database workaround was used.
+- GitHub main branch protection / required status checks remain disabled; the connected GitHub API returned 403 for repository protection settings.
+- No Railway alert monitor was created: existing dashboard items are RailQL query panels, incompatible with the monitor API's service/volume metric item requirement. No plan upgrade or paid resource was created.
+
+### Release and test boundaries
+- No production customer memory, project, profile, purchase, or entitlement data was changed by the TCMA schema smoke transaction; synthetic fixtures were removed.
+- The schema change is additive and tracked in the live migration ledger and repository branch.
+- The latest CI run for the current branch head is pending/in progress; only completed run results may be reported as passing.
+- The PR remains unmerged; the production Railway deployment still runs the baseline `main` commit.
+- No claim is made for physical-device testing, live Google Play purchases, live Pub/Sub delivery, or post-merge application spans.
