@@ -68,7 +68,7 @@ function useFullState() {
     setAwarenessData: awareness.setAwarenessData,
     setHasHydrated: awareness.setHasHydrated,
     resetToDefaults: () => { core.reset(); relationship.reset(); awareness.reset(); conversation.clearHistory(); credits.setTier('free'); credits.resetDaily(); },
-    logout: () => { core.reset(); relationship.reset(); awareness.reset(); conversation.clearHistory(); capability.reset(); credits.setTier('free'); credits.resetDaily(); try { require('../lib/httpClient').removeToken(); } catch {} void AsyncStorage.multiRemove(['mytwin-user', 'mytwin-last-session']).catch(() => {}); },
+    logout: () => { core.reset(); relationship.reset(); awareness.reset(); conversation.clearHistory(); credits.setTier('free'); credits.resetDaily(); try { require('../lib/httpClient').removeToken(); } catch {} void AsyncStorage.multiRemove(['mytwin-user', 'mytwin-last-session']).catch(() => {}); },
     reset: () => { core.reset(); },
     updateFromUnifiedResponse: (response: any) => {
       if (!response) return;
