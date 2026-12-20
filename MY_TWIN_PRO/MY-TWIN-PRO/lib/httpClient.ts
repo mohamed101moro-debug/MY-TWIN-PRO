@@ -297,11 +297,15 @@ export async function apiStream(
   onDone: () => void,
   onError: (err: string) => void,
   timeoutMs = 120000,
+  externalSignal?: AbortSignal,
 ): Promise<any> {
   let token = await getStoredToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const abortFromCaller = () => controller.abort();
+  if (externalSignal?.aborted) controller.abort();
+  else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
 
   const send = (accessToken: string | null) => fetch(BASE_URL + endpoint, {
     method: 'POST',
@@ -391,13 +395,16 @@ export async function apiStream(
     return finalResult;
   } catch (err: any) {
     try { await reader?.cancel(); } catch {}
-    const message = err?.name === 'AbortError'
-      ? 'CHAT_STREAM_TIMEOUT'
-      : extractErrorMessage(err);
+    const message = externalSignal?.aborted
+      ? 'CHAT_STREAM_CANCELLED'
+      : err?.name === 'AbortError'
+        ? 'CHAT_STREAM_TIMEOUT'
+        : extractErrorMessage(err);
     onError(message);
     throw err instanceof Error ? err : new Error(message);
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', abortFromCaller);
     try { reader?.releaseLock(); } catch {}
   }
 }
