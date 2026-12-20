@@ -1,0 +1,94 @@
+# MyTwin screen, capability and service traceability matrix
+
+**Source baseline:** `main` at `c377f254177a1df2a16a7cac257b6341d09e1724`
+**Audit date:** 2026-12-20
+**Disposition:** source-level mapping refreshed; live authenticated end-to-end proof remains open.
+
+## 1. Eight Expo Router screens
+
+| Screen | Entry / state owner | Service or local boundary | Backend contract / route | Current evidence |
+|---|---|---|---|---|
+| `app/_layout.tsx` | Root Stack, SafeAreaProvider, theme, ErrorBoundary | Theme and crash boundary; no domain API call | Navigation shell only | Source mapped; device lifecycle/visual QA remains open |
+| `app/index.tsx` | Startup route | Routes into session restore | `/session-restore` | Source mapped |
+| `app/genesis.tsx` | `useTwinStore` auth identity | `authService` | `POST /api/auth/login`, `POST /api/auth/signup` | Contract and backend auth module mapped |
+| `app/session-restore.tsx` | Restore phase state | `authService.checkSessionRestore` | `GET /api/auth/verify-token` | Session restore tests exist; live token/expiry test pending |
+| `app/forgot-password.tsx` | Local form state | `authService.forgotPassword` | `POST /api/auth/forgot-password` | Source/route mapped; mail delivery provider test pending |
+| `app/living-world.tsx` | `useTwinStore`, `useTwinBrain`, `useVoicePresence`, StateBus, EventBus, PresenceBridge, DevicePresenceEngine | `TwinEyeIntegrationService`, `FileStorageService`, `EconomyEngine`, shared `lib/httpClient` | `/api/chat`, `/api/ritual/next`, `/api/economy/overview`, `/api/economy/push-token`, `/api/economy/energy/status`, `/api/system/status`, `/api/perception/snapshot`, `/api/memories`, `/api/goals`, `/api/dreams/history/{user_id}`, `/api/files`, `/api/stt/transcribe` | Source routes mapped; consent, device, speech and all authenticated live calls still need E2E proof |
+| `app/paywall.tsx` | `useTwinStore` | `lib/iapService`, Google Play native bridge, economy overview | `GET /api/economy/overview`, `POST /api/economy/trial/start`, billing plan/status/verification routes | UI fails closed while `billing_enabled` is false; Google Play live purchase/restore not verified |
+| `app/projects.tsx` | `useTwinStore`, `useProjectStore` | Owner-tagged persisted store; shared HTTP client | `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{project_id}` | Owner-scoped backend/store regression tests exist; live two-user HTTP test pending |
+
+## 2. Nine capability surfaces mounted in Living World
+
+| Capability | UI component | Backend route family | Authorization / execution note |
+|---|---|---|---|
+| Study | `StudyCapability` | `/api/study/start`, `/api/study/questions`, `/api/study/end` | Authenticated feature routes; verify entitlement and persistence through live requests |
+| Developer Lab | `DeveloperLabCapability` | `/api/code-lab/analyze-idea`, `/review-code`, `/start-project`, `/generate-devops`, `/generate-code`, `/debug` | Authenticated feature routes; output and error-envelope E2E pending |
+| Business | `BusinessCapability` | `/api/business/generate-ideas`, `/analyze-market`, `/feasibility`, `/canvas`, `/marketing-plan`, `/pricing`, `/growth-plan`, `/build-brand`, `/assess-risks`, `/full-plan` | Authenticated feature routes; verify persisted project/result path |
+| Content Creator | `ContentCreatorCapability` | `/api/creator/outline`, `/write`, `/edit/*`, `/seo/*`, `/ad-copy`, `/story/*`, `/research`, `/fact-check`, `/calendar`, `/critic/review`, `/repurpose` | Authenticated feature routes; verify provider failures and content limits |
+| Dreams | `DreamCapability` | `/api/dreams/interpret`, `/api/dreams/history/{user_id}`, plus registered dream read routes | User identity must come from verified token; user-ID path must be checked against principal |
+| Life Coach | `LifeCoachCapability` | `/api/life-coach/assess-goal`, `/decision`, `/career`, `/relationship`, `/session`, `/nutrition`, `/fitness` | Uses context-aware coaching; no unverified biometrics or financial figures are submitted |
+| Task Manager | `TaskManagerCapability` | `/api/pass/tasks/create`, `GET /api/pass/tasks`, `/complete`, `/reopen` | Durable `public.tasks` persistence and owner-scoped backend; run two-user CRUD isolation test |
+| AI Image | `AIImageCapability` | `/api/image-lab/enhance-prompt`, `/analyze`, `/edit`, `/generate` | Image bytes selected through Expo Image Picker; test payload limits, consent, storage and provider failures |
+| Smart Home | `SmartHomeCapability` | `/api/smart-home/environment/{user_id}`, `/automation/suggest`, `/predictions/{user_id}`, `/command`, `/status` | Proposal-only: no registered physical-device executor is currently claimed; approval and hardware execution remain open |
+
+## 3. Frontend hooks
+
+| Hook | Main responsibility / consumer |
+|---|---|
+| `useBondLevel` | Relationship/bond projection |
+| `useBreathAnimation` | Presence animation |
+| `useDeviceContext` | Device context projection |
+| `useEmotionalState` | Emotional-state projection |
+| `useEntityState` | Entity state projection |
+| `usePresence` | Presence lifecycle |
+| `useTwinBrain` | Chat orchestration and capability intent |
+| `useVoicePresence` | Microphone/voice lifecycle |
+
+## 4. Store files
+
+The current source tree has seven store files under `store/`: `useAwarenessStore`, `useConversationStore`, `useCreditsStore`, `useProjectStore`, `useRelationshipStore`, `useTwinCoreStore`, and `useTwinStore`. `useTwinStore.ts` also acts as a compatibility/composite facade for account-scoped stores; file count must not be confused with the number of hook exports.
+
+Critical state boundary: `authService` resets account-scoped core, credits, conversation, relationship and awareness state on logout/account change. `useProjectStore` tags persisted cache with `ownerId`, clears on owner change, and ignores late async responses after account switching. These client guards supplement—not replace—server-side owner predicates.
+
+## 5. Seventeen service-directory modules
+
+| Module | Responsibility / connected boundary |
+|---|---|
+| `AchievementEconomy.ts` | Achievement and economy event projection |
+| `AdService.ts` | Ad lifecycle / ad events |
+| `CapabilityGate.ts` | Capability entitlement projection via `SubscriptionService` |
+| `CommercePlugin.ts` | Native IAP bridge plus `/api/billing/health`, `/plans`, `/verify`, `/status` |
+| `EconomyEngine.ts` | `/api/economy/balance`, `/rest`, `/ad-reward` and energy projection |
+| `ExplorerPassBridge.ts` | Accepts time-limited server-authorized pass grants; local timer only projects expiry |
+| `FileStorageService.ts` | Authenticated `/api/files` upload/list/download/delete |
+| `LegalDocuments.ts` | Local legal document content; no domain API call observed |
+| `PluginClient.ts` | Plugin registry and subscription lifecycle events |
+| `ReferralService.ts` | `/api/referral/stats`, `/generate`, `/use`, `/rewards` |
+| `RewardedAdService.ts` | Rewarded-ad flow; server reward verification must remain authoritative |
+| `SubscriptionService.ts` | Subscription lifecycle orchestration over `CommercePlugin` |
+| `SurpriseRewards.ts` | Local surprise/reward presentation; server must remain authority for value grants |
+| `TwinEyeIntegrationService.ts` | `/api/twin-eye/*`, `/api/agent/runs/*`, `/api/agent/approvals/*`, `/api/consent`, `/api/perception/snapshot` |
+| `authService.ts` | Login/signup/forgot-password/token restore and account-scoped store reset |
+| `index.ts` | Barrel exports; not an independent runtime service |
+| `twinApi.ts` | Chat, twin state, memory read/store and relationship facade |
+
+## 6. Backend route registration and database boundary
+
+- Active ASGI entrypoint: `backend/main.py`.
+- Central router registry: `backend/app/api/routes/__init__.py`.
+- Current registry imports core screen/capability routers directly, including goals, relationship, self, twin state, projects, STT and TTS; route-file presence alone is not sufficient—runtime `app.routes`/OpenAPI verification remains the final check.
+- Backend DB access uses the service-role Supabase client. The mobile source does not directly use `supabase.from(...)` as its application data plane.
+- Live Supabase posture: 43/43 public tables have RLS enabled; no public client policies or anon/authenticated table/function grants remain. Eleven SECURITY DEFINER functions were inspected; zero lacked explicit `search_path`; zero public views lacked `security_invoker`.
+- Migration inventory: 30 repository SQL files and 30 live ledger entries.
+
+## 7. Known non-closure items
+
+1. The 12 TCMA integration tests are skipped in GitHub Actions because `MYTWIN_TEST_SUPABASE_URL` and `MYTWIN_TEST_SUPABASE_SERVICE_KEY` are unset. Do not run these against production; provision an isolated test project.
+2. Authenticated live HTTP/JWT verification has not yet run. A manual workflow and read-only test harness are included in PR #15; it needs two dedicated E2E test users and one disposable project owned by user A.
+3. The complete `screen → hook/store → service → route → dependency → DB table/RPC → test` graph is not yet proven for every action. This document is a source map, not a runtime certification.
+4. Google Play service-account configuration is absent from Railway; billing must remain fail-closed. RTDN intentionally returns 501 until Pub/Sub OIDC verification and authoritative purchase re-checking exist.
+5. Smart Home has no physical-device executor; proposals are not device actions.
+6. Supabase leaked-password protection remains disabled.
+7. `main` branch protection and required status checks remain disabled.
+
+**Closure rule:** do not mark the integration phase complete until every listed screen action has a matching mounted route or an explicit local-only boundary, every protected route has a verified token-derived owner, and positive/negative live tests pass for two isolated users.

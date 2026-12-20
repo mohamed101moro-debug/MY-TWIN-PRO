@@ -25,10 +25,16 @@ async def approve_action(
 ):
     try:
         approved = await approval_service.approve(approval_id, user_id)
+        if not approved:
+            # Approval may already be committed while the previous HTTP request
+            # was interrupted before the atomic execution claim. Allow a retry
+            # only for this same owner's still-approved record; resume() performs
+            # the one-time approved -> executing claim.
+            existing = await approval_service.get(approval_id, user_id)
+            if not existing or existing.get("status") != "approved":
+                raise HTTPException(status_code=409, detail="approval_not_pending_or_expired")
     except ApprovalStoreUnavailable as exc:
         raise HTTPException(status_code=503, detail="approval_store_unavailable") from exc
-    if not approved:
-        raise HTTPException(status_code=409, detail="approval_not_pending_or_expired")
 
     try:
         result = await execution_gateway.resume(

@@ -5,7 +5,6 @@
 """
 import pytest
 import asyncio
-import uuid
 
 pytestmark = pytest.mark.integration
 
@@ -13,9 +12,9 @@ class TestTCMAIntegration:
     """التحقق من عمل الذاكرة معًا."""
 
     @pytest.mark.asyncio
-    async def test_full_memory_pipeline(self):
+    async def test_full_memory_pipeline(self, test_user_id):
         """اختبار تدفق الذاكرة: مشاعر -> استنتاج -> هوية -> رسم بياني"""
-        user_id = f"test_user_{uuid.uuid4().hex[:8]}"
+        user_id = test_user_id
 
         # 1. اختبار الذاكرة العاطفية (السياق العربي)
         from app.memory.emotional.emotional_memory import analyze_arabic_context, store_emotional_memory
@@ -54,13 +53,20 @@ class TestTCMAIntegration:
             )
             edges = await get_connected_memories(user_id, emo_result["id"], depth=1)
             assert isinstance(edges, list)
+            from app.infrastructure.database.supabase_client import get_db
+            nodes = get_db().table("memory_graph_nodes").select("id").eq(
+                "user_id", user_id
+            ).eq("memory_id", emo_result["id"]).eq(
+                "memory_type", "emotional_memory"
+            ).execute()
+            assert nodes.data
 
         print("✅ جميع طبقات TCMA تعمل معًا بنجاح")
 
 @pytest.mark.asyncio
-async def test_multi_feature_context():
+async def test_multi_feature_context(test_user_id):
     """اختبار Cross-Feature Analyzer"""
-    user_id = f"test_cross_{uuid.uuid4().hex[:8]}"
+    user_id = test_user_id
     
     from app.core.cross_feature_analyzer import analyzer
     result = await analyzer.analyze(user_id)

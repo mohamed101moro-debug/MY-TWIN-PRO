@@ -42,10 +42,17 @@ async function hydrateAccountState(userId: string): Promise<void> {
 }
 
 async function persistSession(token: string, userId: string, refreshToken?: string): Promise<void> {
-  await setToken(token);
-  if (refreshToken) await setRefreshToken(refreshToken);
-  await AsyncStorage.setItem(KEYS.USER, userId);
-  await hydrateAccountState(userId);
+  try {
+    await setToken(token);
+    if (refreshToken) await setRefreshToken(refreshToken);
+    await AsyncStorage.setItem(KEYS.USER, userId);
+    await hydrateAccountState(userId);
+  } catch (error) {
+    // A session is not committed unless its credentials are safely persisted.
+    await removeToken();
+    try { await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]); } catch {}
+    throw error;
+  }
 }
 
 export class AuthService {

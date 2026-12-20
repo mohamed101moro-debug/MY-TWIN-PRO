@@ -43,3 +43,50 @@ def test_connection_status_only_advertises_selected_home_assistant_platform(monk
         "esphome": False,
         "mqtt": False,
     }
+
+
+@pytest.mark.asyncio
+async def test_home_assistant_service_payload_cannot_retarget_validated_entity(monkeypatch):
+    monkeypatch.setattr(devices, "HA_URL", "https://home-assistant.example")
+    monkeypatch.setattr(devices, "HA_TOKEN", "test-token")
+    calls = []
+
+    class Response:
+        status_code = 200
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def post(self, url, json, headers):
+            calls.append({"url": url, "json": json, "headers": headers})
+            return Response()
+
+    monkeypatch.setattr(devices.httpx, "AsyncClient", Client)
+
+    assert await devices.ha_call_service(
+        "light.turn_on",
+        "light.safe_target",
+        {"entity_id": "light.other_user_target"},
+    ) is False
+    assert await devices.ha_call_service(
+        "light.turn_on",
+        "light.safe_target",
+        {"device_id": "another-device"},
+    ) is False
+    assert calls == []
+
+    assert await devices.ha_call_service(
+        "light.turn_on", "light.safe_target", {"brightness": 128}
+    ) is True
+    assert len(calls) == 1
+    assert calls[0]["json"] == {
+        "entity_id": "light.safe_target",
+        "brightness": 128,
+    }

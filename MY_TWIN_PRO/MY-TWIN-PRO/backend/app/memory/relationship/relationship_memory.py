@@ -24,7 +24,7 @@ async def store_relationship_snapshot(
             "openness": dimensions.get("openness", 0),
             "attachment": dimensions.get("attachment", 0),
             "comfort": dimensions.get("comfort", 0),
-            "relationship_stage": stage,
+            "stage": stage,
             "close_circle": close_circle or [],
             "sensitive_topics": sensitive_topics or [],
             "created_at": datetime.now(timezone.utc).isoformat(),

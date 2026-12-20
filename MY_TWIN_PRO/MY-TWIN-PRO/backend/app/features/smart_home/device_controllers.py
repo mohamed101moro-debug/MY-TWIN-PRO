@@ -24,6 +24,39 @@ _ALLOWED_SERVICES = {
     "media_player.volume_set",
 }
 
+# Only service-specific parameters are accepted. Target selectors such as
+# entity_id/device_id/area_id are never caller-overridable.
+_SERVICE_DATA_KEYS = {
+    "light.turn_on": {
+        "brightness", "brightness_pct", "rgb_color", "xy_color", "hs_color",
+        "color_temp_kelvin", "kelvin", "transition", "effect", "flash",
+        "color_name", "white", "profile",
+    },
+    "light.turn_off": {"transition", "flash"},
+    "light.toggle": {"transition", "flash"},
+    "switch.turn_on": set(),
+    "switch.turn_off": set(),
+    "switch.toggle": set(),
+    "climate.set_temperature": {
+        "temperature", "target_temp_high", "target_temp_low", "hvac_mode",
+    },
+    "climate.set_hvac_mode": {"hvac_mode"},
+    "lock.lock": set(),
+    "lock.unlock": set(),
+    "cover.open_cover": set(),
+    "cover.close_cover": set(),
+    "cover.stop_cover": set(),
+    "fan.turn_on": {"percentage", "preset_mode", "oscillating", "direction"},
+    "fan.turn_off": set(),
+    "fan.set_percentage": {"percentage"},
+    "media_player.turn_on": set(),
+    "media_player.turn_off": set(),
+    "media_player.media_play": set(),
+    "media_player.media_pause": set(),
+    "media_player.volume_set": {"volume_level"},
+}
+_RESERVED_TARGET_KEYS = {"entity_id", "device_id", "area_id", "floor_id", "label_id"}
+
 
 def _configured() -> bool:
     return bool(HA_URL and HA_TOKEN)
@@ -115,9 +148,19 @@ async def ha_call_service(
         return False
     if data is not None and not isinstance(data, dict):
         return False
+    supplied = data or {}
+    if any(not isinstance(key, str) for key in supplied):
+        return False
+    if _RESERVED_TARGET_KEYS.intersection(supplied):
+        return False
+    allowed_data_keys = _SERVICE_DATA_KEYS.get(service, set())
+    if any(key not in allowed_data_keys for key in supplied):
+        return False
     payload: Dict[str, Any] = {"entity_id": entity_id}
-    if data:
-        payload.update(data)
+    if supplied:
+        payload.update(supplied)
+    # Defense in depth: the validated entity remains the only target.
+    payload["entity_id"] = entity_id
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(

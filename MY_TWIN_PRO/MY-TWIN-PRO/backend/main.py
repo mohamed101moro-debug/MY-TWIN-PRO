@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR)); sys.path.insert(0, str(BASE_DIR / 'app'))
-logging.basicConfig(level=logging.INFO, format='%(asctime)s | %(name)-25s | %(levelname)-8s | %(message)s', datefmt='%H:%M:%S')
+# Railway treats stderr as error-level telemetry; keep normal INFO/WARNING logs on stdout.
+logging.basicConfig(level=logging.INFO, format='%(asctime)s | %(name)-25s | %(levelname)-8s | %(message)s', datefmt='%H:%M:%S', stream=sys.stdout)
 logger = logging.getLogger("mytwin.api")
 from dotenv import load_dotenv
 load_dotenv(BASE_DIR / '.env')
@@ -102,6 +103,13 @@ async def lifespan(app: FastAPI):
     logger.info("👋 Shutting down...")
 app = FastAPI(title="MyTwin API", version="23.0.0",
     docs_url="/docs" if config.DEBUG else None, redoc_url=None, lifespan=lifespan)
+
+# Export application-owned spans to Railway OTLP when tracing is enabled.
+try:
+    from app.core.observability import configure_telemetry
+    configure_telemetry(app)
+except Exception as telemetry_error:
+    logger.error("Telemetry bootstrap unavailable (%s)", type(telemetry_error).__name__)
 allowed = config.ALLOWED_ORIGINS
 app.add_middleware(CORSMiddleware, allow_origins=allowed,
     allow_credentials=("*" not in allowed), allow_methods=["*"], allow_headers=["*"])
@@ -119,7 +127,7 @@ async def log_requests(request: Request, call_next):
     return response
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):
-    rid = uuid.uuid4().hex[:12]; logger.error(f"[{rid}] unhandled: {exc}")
+    rid = uuid.uuid4().hex[:12]; logger.error("[%s] unhandled request failure (%s)", rid, type(exc).__name__)
     return JSONResponse(status_code=500, content={"error": {"code": "INTERNAL",
         "message": "لحظة صعوبة عابرة. أنا ما زلت هنا.", "request_id": rid}})
 @app.get("/")

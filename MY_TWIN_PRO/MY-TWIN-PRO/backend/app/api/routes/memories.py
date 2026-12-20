@@ -232,6 +232,15 @@ async def store_memory(
         raise HTTPException(status_code=422, detail="MEMORY_IMPORTANCE_OUT_OF_RANGE")
     category = str(payload.get("type") or "").strip()[:64] or None
     emotion = str(payload.get("emotion") or "neutral").strip()[:32] or "neutral"
+    raw_related = payload.get("related_to") or []
+    if not isinstance(raw_related, list) or len(raw_related) > 20:
+        raise HTTPException(status_code=422, detail="MEMORY_RELATED_LINKS_INVALID")
+    related_to = []
+    for item in raw_related:
+        if not isinstance(item, str) or not item.strip() or len(item) > 128:
+            raise HTTPException(status_code=422, detail="MEMORY_RELATED_LINKS_INVALID")
+        if item.strip() not in related_to:
+            related_to.append(item.strip())
     try:
         from app.memory.unified_memory import unified_memory_engine
         memory_id = await unified_memory_engine.store(
@@ -241,6 +250,7 @@ async def store_memory(
             emotion=emotion,
             importance=importance,
             category=category,
+            related_to=related_to,
         )
         if not memory_id:
             raise HTTPException(status_code=503, detail="MEMORY_STORE_UNAVAILABLE")

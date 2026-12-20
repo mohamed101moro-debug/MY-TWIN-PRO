@@ -53,9 +53,11 @@ class MemoryRepo:
         top_k: int = 5,
     ) -> List[Dict[str, Any]]:
         try:
-            from app.memory.retrieval.memory_retriever import retrieve_context
-            result = await retrieve_context(user_id, query_text, top_k)
-            return result if isinstance(result, list) else []
+            from app.memory.unified_memory import unified_memory_engine
+            result = await unified_memory_engine.retrieve(
+                user_id, query_text, limit=top_k
+            )
+            return result.get("memories", []) if isinstance(result, dict) else []
         except Exception as e:
             logger.error(f"فشل البحث في الذاكرة: {e}")
             return []
@@ -84,11 +86,14 @@ class MemoryRepo:
             return 0
 
     async def delete_old_memories(self, user_id: str, keep: int = 100) -> int:
+        # `keep` remains for API compatibility; retention is governed by the
+        # user's plan and this operation must never sweep other accounts.
         try:
-            from app.infrastructure.cache.memory_cleanup_service import run_memory_cleanup
-            result = await run_memory_cleanup(dry=False)
+            from app.infrastructure.cache.memory_cleanup_service import cleanup_user_memory
+            result = await cleanup_user_memory(user_id, dry=False)
             return result.get("total_deleted", 0)
-        except:
+        except Exception as exc:
+            logger.warning("Per-user memory cleanup failed (%s)", type(exc).__name__)
             return 0
 
 

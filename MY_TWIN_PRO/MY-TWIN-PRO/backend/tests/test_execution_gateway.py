@@ -255,3 +255,57 @@ async def test_execution_gateway_enforces_mytwin_constitution_before_policy():
         executor.assert_not_awaited()
     finally:
         cleanup_tool(tool_name)
+
+
+@pytest.mark.asyncio
+async def test_approval_route_recovers_approved_record_after_interrupted_request(monkeypatch):
+    from app.api.routes import agent_approvals
+    from app.features.tools.task_runtime import task_runtime
+
+    record = {
+        "id": "approval-retry-001",
+        "user_id": "user-a",
+        "status": "approved",
+        "tool_name": "test_device_unlock",
+    }
+    monkeypatch.setattr(approval_service, "approve", AsyncMock(return_value=None))
+    monkeypatch.setattr(approval_service, "get", AsyncMock(return_value=record))
+    resume = AsyncMock(return_value={"status": "executed", "result": "device action completed"})
+    monkeypatch.setattr(agent_approvals.execution_gateway, "resume", resume)
+    resolve = AsyncMock()
+    monkeypatch.setattr(task_runtime, "resolve_approval", resolve)
+
+    result = await agent_approvals.approve_action(
+        "approval-retry-001", user_id="user-a", tier="premium"
+    )
+
+    assert result == {"status": "executed", "result": "device action completed"}
+    resume.assert_awaited_once_with(
+        approval_id="approval-retry-001",
+        user_id="user-a",
+        tier="premium",
+        executor=agent_approvals.tool_executor._execute_registered,
+    )
+    resolve.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_approval_route_does_not_resume_executing_or_foreign_records(monkeypatch):
+    from fastapi import HTTPException
+    from app.api.routes import agent_approvals
+
+    monkeypatch.setattr(approval_service, "approve", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        approval_service, "get",
+        AsyncMock(return_value={"id": "approval-retry-002", "status": "executing"}),
+    )
+    resume = AsyncMock()
+    monkeypatch.setattr(agent_approvals.execution_gateway, "resume", resume)
+
+    with pytest.raises(HTTPException) as error:
+        await agent_approvals.approve_action(
+            "approval-retry-002", user_id="user-a", tier="premium"
+        )
+
+    assert error.value.status_code == 409
+    resume.assert_not_awaited()

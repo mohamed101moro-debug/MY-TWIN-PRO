@@ -87,7 +87,7 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
     if existing_history and existing_history.get("verification_status") == "verified":
         old_expiry = existing_history.get("expires_at")
         profile = _first(
-            db.table("profiles").select("tier,subscription_expires")
+            db.table("profiles").select("tier,subscription_expires,subscription_id")
             .eq("id", user_id).limit(1).execute()
         ) or {}
         profile_expiry = profile.get("subscription_expires")
@@ -100,6 +100,7 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
             new_dt = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
         needs_profile_sync = (
             profile.get("tier") != tier
+            or profile.get("subscription_id") != subscription_id
             or profile_dt is None
             or profile_dt < new_dt
         )
@@ -275,7 +276,7 @@ async def restore_purchases(user_id: str = Depends(get_current_user_id)):
     now = datetime.now(timezone.utc).isoformat()
     try:
         last = _first(db.table("purchase_history").select(
-            "tier,expires_at,product_id"
+            "tier,expires_at,product_id,token_hash"
         ).eq("user_id", user_id).eq(
             "verification_status", "verified"
         ).gt("expires_at", now).order(
@@ -286,7 +287,7 @@ async def restore_purchases(user_id: str = Depends(get_current_user_id)):
         updated = _first(db.table("profiles").update({
             "tier": last["tier"],
             "subscription_expires": last["expires_at"],
-            "subscription_id": f"sub_restore_{user_id[:8]}_{last['tier']}",
+            "subscription_id": "play_" + str(last["token_hash"])[:24],
         }).eq("id", user_id).select("id").execute())
         if not updated:
             raise HTTPException(503, "SUBSCRIPTION_RESTORE_FAILED")

@@ -33,7 +33,6 @@ jobs:
       - run: npx tsc --noEmit --pretty false
       - run: npm test -- --runInBand --passWithNoTests
 
-
   android-native:
     name: Android native module compile
     runs-on: ubuntu-latest
@@ -63,14 +62,17 @@ jobs:
         run: cd android && ./gradlew :app:compileDebugKotlin --no-daemon
 
   backend:
-    name: Backend compile, tests, and architecture gates
+    name: Backend compile, TCMA integration tests, and architecture gates
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: MY_TWIN_PRO/MY-TWIN-PRO
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -78,12 +80,116 @@ jobs:
           cache-dependency-path: MY_TWIN_PRO/MY-TWIN-PRO/backend/requirements-dev.txt
       - run: pip install -q -r backend/requirements-dev.txt
       - run: python -m compileall -q backend/app backend/main.py
-      - name: Full backend test suite
+      - name: Initialize disposable local Supabase configuration
+        run: npx --yes supabase@latest init --force
+      - name: Isolate incomplete historical migrations from TCMA harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d supabase/migrations
+          mv supabase/migrations "$RUNNER_TEMP/mytwin-supabase-migrations"
+          mkdir -p supabase/migrations
+      - name: Start disposable local Supabase stack
+        run: npx --yes supabase@latest start
+      - name: Restore repository migration files
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d "$RUNNER_TEMP/mytwin-supabase-migrations" ]; then
+            rmdir supabase/migrations 2>/dev/null || true
+            mv "$RUNNER_TEMP/mytwin-supabase-migrations" supabase/migrations
+          fi
+      - name: Bootstrap isolated TCMA integration schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1)"
+          test -n "$DB_CONTAINER"
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/ci_tcma_schema.sql
+      - name: Apply task-runtime concurrency migration to disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1)"
+          test -n "$DB_CONTAINER"
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261220220000_serialize_twin_task_run_state_transitions.sql
+      - name: Verify cancellation serializes against concurrent task claim
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1)"
+          test -n "$DB_CONTAINER"
+          USER_ID="00000000-0000-4000-8000-000000000091"
+          RUN_ID="00000000-0000-4000-8000-000000000092"
+          STEP_ID="00000000-0000-4000-8000-000000000093"
+          APPROVAL_ID="00000000-0000-4000-8000-000000000094"
+          docker exec "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "
+            CREATE OR REPLACE FUNCTION public.ci_delay_approval_denial()
+            RETURNS trigger LANGUAGE plpgsql AS \$\$
+            BEGIN
+              PERFORM pg_sleep(1.5);
+              RETURN NEW;
+            END;
+            \$\$;
+            DROP TRIGGER IF EXISTS ci_delay_approval_denial ON public.action_approvals;
+            CREATE TRIGGER ci_delay_approval_denial
+              BEFORE UPDATE OF status ON public.action_approvals
+              FOR EACH ROW
+              WHEN (OLD.status = 'pending' AND NEW.status = 'denied')
+              EXECUTE FUNCTION public.ci_delay_approval_denial();
+            INSERT INTO public.profiles(id, status) VALUES ('$USER_ID', 'active');
+            INSERT INTO public.action_approvals(id, user_id, status)
+              VALUES ('$APPROVAL_ID', '$USER_ID', 'pending');
+            INSERT INTO public.twin_task_runs(id, user_id, title, status, idempotency_key, request_fingerprint)
+              VALUES ('$RUN_ID', '$USER_ID', 'CI cancellation race', 'pending', 'ci-race-key', 'ci-race-fingerprint');
+            INSERT INTO public.twin_task_steps(id, run_id, user_id, step_key, tool_name, message, approval_id)
+              VALUES ('$STEP_ID', '$RUN_ID', '$USER_ID', 'step-1', 'emotional_state', 'read state', '$APPROVAL_ID');
+          "
+          CANCEL_OUTPUT="$RUNNER_TEMP/task-cancel-result.txt"
+          docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 \
+            -c "SELECT public.cancel_twin_task_run('$RUN_ID', '$USER_ID');" > "$CANCEL_OUTPUT" &
+          CANCEL_PID=$!
+          ACTIVE_SLEEP=0
+          for _ in $(seq 1 100); do
+            ACTIVE_SLEEP="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -c \
+              "SELECT count(*) FROM pg_stat_activity WHERE datname='postgres' AND state='active' AND wait_event='PgSleep' AND query LIKE '%cancel_twin_task_run%';" | tr -d '[:space:]')"
+            if [ "${ACTIVE_SLEEP:-0}" -gt 0 ]; then break; fi
+            sleep 0.05
+          done
+          test "${ACTIVE_SLEEP:-0}" -gt 0
+          CLAIM_IS_NULL="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 \
+            -c "SELECT public.claim_next_twin_task_step('$RUN_ID', '$USER_ID', 90) IS NULL;" | tr -d '[:space:]')"
+          wait "$CANCEL_PID"
+          CANCEL_RESULT="$(tr -d '[:space:]' < "$CANCEL_OUTPUT")"
+          test "$CANCEL_RESULT" = "t"
+          test "$CLAIM_IS_NULL" = "t"
+          docker exec "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "
+            DROP TRIGGER IF EXISTS ci_delay_approval_denial ON public.action_approvals;
+            DROP FUNCTION IF EXISTS public.ci_delay_approval_denial();
+            DELETE FROM public.twin_task_runs WHERE id = '$RUN_ID' AND user_id = '$USER_ID';
+            DELETE FROM public.action_approvals WHERE id = '$APPROVAL_ID' AND user_id = '$USER_ID';
+            DELETE FROM public.profiles WHERE id = '$USER_ID';
+          "
+      - name: Export isolated local Supabase test credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(npx --yes supabase@latest status -o env)"
+          test -n "${API_URL:-}"
+          test -n "${SERVICE_ROLE_KEY:-}"
+          {
+            printf 'MYTWIN_TEST_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\n' "$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Full backend suite including isolated TCMA integration
         env:
           PYTHONPATH: backend
-          MYTWIN_TEST_SUPABASE_URL: ${{ secrets.MYTWIN_TEST_SUPABASE_URL }}
-          MYTWIN_TEST_SUPABASE_SERVICE_KEY: ${{ secrets.MYTWIN_TEST_SUPABASE_SERVICE_KEY }}
-        run: pytest -q backend/tests
+        run: pytest -q backend/tests -ra
+      - name: Stop disposable local Supabase stack
+        if: always()
+        continue-on-error: true
+        run: npx --yes supabase@latest stop --no-backup
       - name: Architecture gates
         shell: bash
         run: |

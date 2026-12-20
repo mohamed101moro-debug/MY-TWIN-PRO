@@ -78,7 +78,7 @@ async def mine_patterns(
             if len(emotions) >= min_pattern_strength:
                 most_common = Counter(emotions).most_common(1)[0]
                 # جلب اسم الشخص
-                person_info = db.table("person_nodes").select("name").eq("id", person_id).single().execute()
+                person_info = db.table("person_nodes").select("name").eq("id", person_id).eq("user_id", user_id).single().execute()
                 person_name = person_info.data.get("name", person_id) if person_info.data else person_id
                 
                 patterns.append({
@@ -106,7 +106,7 @@ async def mine_patterns(
         if frequent_triggers:
             # جلب تفاصيل المحفزات
             for trigger in frequent_triggers[:3]:
-                memory = db.table("emotional_memory").select("trigger,expressed_text").eq("id", trigger["source_id"]).single().execute()
+                memory = db.table("emotional_memory").select("trigger,expressed_text").eq("id", trigger["source_id"]).eq("user_id", user_id).single().execute()
                 if memory.data:
                     patterns.append({
                         "type": "recurring_trigger",
