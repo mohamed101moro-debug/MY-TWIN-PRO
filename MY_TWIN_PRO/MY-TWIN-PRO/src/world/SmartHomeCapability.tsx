@@ -132,7 +132,7 @@ export default function SmartHomeCapability() {
       const response: any = await apiPost(
         '/api/agent/approvals/' + encodeURIComponent(pendingDeviceApproval.id) + '/approve',
         {},
-        30000,
+        40000,
       );
       const data = response?.data ?? response;
       if (data?.status !== 'executed' || data?.result?.status !== 'verified') {
