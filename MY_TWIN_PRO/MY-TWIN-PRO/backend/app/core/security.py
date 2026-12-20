@@ -69,10 +69,18 @@ def extract_user_id(payload: Dict[str, Any]) -> Optional[str]:
     return payload.get("sub") or payload.get("user_id") or payload.get("id") or None
 
 def extract_tier(payload: Dict[str, Any]) -> str:
-    """استخراج باقة المستخدم (افتراضياً free)"""
+    """Read only the server-managed app_metadata claim; never authorize from user_metadata.
+
+    Entitlement checks must still resolve the active subscription from the database.
+    This helper is informational context for verified JWTs, not the billing source of truth.
+    """
     if not payload:
         return "free"
-    return payload.get("tier") or payload.get("user_metadata", {}).get("tier", "free")
+    app_metadata = payload.get("app_metadata")
+    if not isinstance(app_metadata, dict):
+        return "free"
+    tier = app_metadata.get("tier", "free")
+    return tier if isinstance(tier, str) else "free"
 
 def extract_role(payload: Dict[str, Any]) -> str:
     """استخراج دور المستخدم (افتراضياً authenticated)"""
