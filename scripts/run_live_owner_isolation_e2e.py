@@ -134,6 +134,12 @@ def main():
             raise E2EFailure("user B create did not return a project id")
         status, result = call("GET", "/api/projects/" + created_by_b, TOKEN_B)
         expect(status, {200}, "user B read own project after spoof attempt", result)
+        status, result = call("GET", "/api/projects/" + created_by_b, TOKEN_A)
+        expect(status, {404}, "user A cannot read B project", result)
+        status, result = call("GET", "/api/projects?limit=100", TOKEN_A)
+        expect(status, {200}, "user A list after B create", result)
+        if any(row.get("id") == created_by_b for row in result.get("projects", [])):
+            raise E2EFailure("IDOR: user A list exposed user B project")
         checks.append("caller-supplied owner ignored")
 
         status, result = call("GET", "/api/projects/stats/not-user-b", TOKEN_B)
