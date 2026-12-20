@@ -156,12 +156,15 @@ async def test_approved_action_is_claimed_once_and_audited(monkeypatch):
         "payload_hash": approval_payload_hash("unlock", "premium"),
     }
     monkeypatch.setattr(approval_service, "get", AsyncMock(return_value=record))
-    monkeypatch.setattr(approval_service, "claim", AsyncMock(return_value=record))
+    claim = AsyncMock(side_effect=[record, None])
+    monkeypatch.setattr(approval_service, "claim", claim)
     monkeypatch.setattr(approval_service, "complete", AsyncMock(return_value=True))
     executor = AsyncMock(return_value="device action completed")
     try:
         result = await gateway.resume("approval-003", "user-a", "premium", executor)
         assert result == {"status": "executed", "result": "device action completed"}
+        replay = await gateway.resume("approval-003", "user-a", "premium", executor)
+        assert replay == {"status": "already_claimed_or_resolved"}
         executor.assert_awaited_once()
         approval_service.complete.assert_awaited_once()
     finally:
@@ -294,3 +297,18 @@ async def test_approval_resume_rejects_tampered_payload(monkeypatch):
         fail.assert_awaited_once()
     finally:
         cleanup_tool(tool_name)
+
+
+@pytest.mark.asyncio
+async def test_approval_idor_does_not_claim_another_users_approval(monkeypatch):
+    gateway = ExecutionGateway()
+    monkeypatch.setattr(approval_service, "get", AsyncMock(return_value=None))
+    claim = AsyncMock()
+    monkeypatch.setattr(approval_service, "claim", claim)
+    executor = AsyncMock(return_value="must not execute")
+
+    result = await gateway.resume("approval-owned-by-user-a", "user-b", "premium", executor)
+
+    assert result == {"status": "not_found"}
+    claim.assert_not_awaited()
+    executor.assert_not_awaited()
