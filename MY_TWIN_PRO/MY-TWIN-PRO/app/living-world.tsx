@@ -33,7 +33,7 @@ import LifeCoachCapability from '../src/world/LifeCoachCapability';
 import TaskManagerCapability from '../src/world/TaskManagerCapability';
 import AIImageCapability from '../src/world/AIImageCapability';
 import SmartHomeCapability from '../src/world/SmartHomeCapability';
-import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, FileText, Download, FolderOpen } from 'lucide-react-native';
+import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, FileText, Download, Briefcase } from 'lucide-react-native';
 
 let _voiceEngine: any = null;
 const getVoice = () => { if (!_voiceEngine) { try { _voiceEngine = require('../engine/voice/VoiceEngine').voiceEngine; } catch {} } return _voiceEngine; };
@@ -586,7 +586,7 @@ export default function LivingWorld() {
             accessibilityRole="button"
             accessibilityLabel={rtl.isRTL ? 'مشاريعي' : 'My projects'}
           >
-            <FolderOpen size={15} stroke={accent} />
+            <Briefcase size={15} stroke={accent} />
             <Text style={[styles.wingText, { color: accent }]}>{rtl.isRTL ? 'مشاريعي' : 'Projects'}</Text>
           </TouchableOpacity>
         </View>

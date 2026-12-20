@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Check, FolderOpen, Plus, RefreshCw, Trash2 } from 'lucide-react-native';
+import { ChevronRight, CheckSquare, Briefcase, Plus, RefreshCw, X } from 'lucide-react-native';
 import { useAppTheme } from '../engine/colors';
 import { useRTL } from '../lib/useRTL';
 import { useTwinStore } from '../store/useTwinStore';
@@ -95,14 +95,14 @@ export default function ProjectsScreen() {
   const accent = colors.accent || '#9B87F5';
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background || '#090714' }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg || '#090714' }]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.iconButton} accessibilityRole="button">
-            <ArrowLeft size={21} color={textColor} />
+            <ChevronRight size={21} color={textColor} style={{ transform: [{ scaleX: -1 }] }} />
           </TouchableOpacity>
           <View style={styles.headerTitle}>
-            <FolderOpen size={20} color={accent} />
+            <Briefcase size={20} color={accent} />
             <Text style={[styles.title, { color: textColor }]}>{rtl.isRTL ? 'مشاريعي' : 'My Projects'}</Text>
           </View>
           <TouchableOpacity onPress={refresh} style={styles.iconButton} accessibilityRole="button">
@@ -163,11 +163,11 @@ export default function ProjectsScreen() {
               </View>
               <View style={styles.actions}>
                 <TouchableOpacity onPress={() => void advanceState(project)} style={styles.smallButton} accessibilityRole="button">
-                  <Check size={16} color={accent} />
+                  <CheckSquare size={16} color={accent} />
                   <Text style={[styles.actionText, { color: accent }]}>{rtl.isRTL ? 'تغيير الحالة' : 'Change state'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => confirmDelete(project)} style={styles.smallButton} accessibilityRole="button">
-                  <Trash2 size={16} color="#EF6A78" />
+                  <X size={16} color="#EF6A78" />
                   <Text style={[styles.actionText, { color: '#EF6A78' }]}>{rtl.isRTL ? 'حذف' : 'Delete'}</Text>
                 </TouchableOpacity>
               </View>
