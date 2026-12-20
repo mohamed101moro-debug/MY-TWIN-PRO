@@ -221,15 +221,31 @@ async def store_memory(
     user_id: str = Depends(get_current_user_id),
 ):
     """تخزين ذاكرة جديدة عبر TCMA"""
+    content = str(payload.get("content") or "").strip()
+    if not content:
+        raise HTTPException(status_code=422, detail="MEMORY_CONTENT_REQUIRED")
+    try:
+        importance = int(payload.get("importance", 50))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="MEMORY_IMPORTANCE_INVALID") from exc
+    if not 1 <= importance <= 100:
+        raise HTTPException(status_code=422, detail="MEMORY_IMPORTANCE_OUT_OF_RANGE")
+    category = str(payload.get("type") or "").strip()[:64] or None
+    emotion = str(payload.get("emotion") or "neutral").strip()[:32] or "neutral"
     try:
         from app.memory.unified_memory import unified_memory_engine
         memory_id = await unified_memory_engine.store(
             user_id=user_id,
-            content=payload.get("content", ""),
+            content=content,
             reply="",
-            emotion=payload.get("emotion", "neutral"),
-            importance=payload.get("importance", 50),
+            emotion=emotion,
+            importance=importance,
+            category=category,
         )
-        return {"id": memory_id, "status": "stored"}
+        if not memory_id:
+            raise HTTPException(status_code=503, detail="MEMORY_STORE_UNAVAILABLE")
+        return {"id": memory_id, "status": "stored", "category": category}
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(500, str(e))
+        raise HTTPException(status_code=503, detail="MEMORY_STORE_FAILED") from e
