@@ -42,7 +42,7 @@ async def test_latest_relationship_snapshot_determines_stage(monkeypatch):
     monkeypatch.setattr(service, "DB_AVAILABLE", True)
     monkeypatch.setattr(service, "get_db", lambda: DB([{
         "trust": 83, "openness": 70, "attachment": 65, "comfort": 80,
-        "relationship_stage": "trusted_companion",
+        "stage": "trusted_companion",
     }]))
 
     state = await service.load("owner-a")
@@ -56,7 +56,7 @@ async def test_update_advances_stage_and_persists_snapshot(monkeypatch):
     monkeypatch.setattr(service, "DB_AVAILABLE", True)
     monkeypatch.setattr(service, "get_db", lambda: DB([{
         "trust": 39, "openness": 40, "attachment": 30, "comfort": 40,
-        "relationship_stage": "familiar",
+        "stage": "familiar",
     }]))
     captured = {}
 
@@ -94,7 +94,7 @@ async def test_relationship_database_failure_does_not_invent_default(monkeypatch
 async def test_relationship_snapshot_read_is_owner_scoped(monkeypatch):
     monkeypatch.setattr(service, "DB_AVAILABLE", True)
     monkeypatch.setattr(service, "get_db", lambda: DB([
-        {"user_id": "owner-a", "trust": 17, "openness": 10, "attachment": 5, "comfort": 8, "relationship_stage": "stranger"},
+        {"user_id": "owner-a", "trust": 17, "openness": 10, "attachment": 5, "comfort": 8, "stage": "stranger"},
         {"user_id": "owner-b", "trust": 98, "openness": 99, "attachment": 99, "comfort": 99, "relationship_stage": "soul_twin"},
     ]))
 
