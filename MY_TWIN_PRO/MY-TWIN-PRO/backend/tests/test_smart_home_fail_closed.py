@@ -42,14 +42,16 @@ async def test_non_owner_cannot_discover_read_or_control_configured_home(monkeyp
     monkeypatch.setattr(devices, "HOME_ASSISTANT_URL", "https://home-assistant.example")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_TOKEN", "test-token")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", {"light.office"})
-    request = AsyncMock(return_value=[{"entity_id": "light.office"}])
-    monkeypatch.setattr(devices, "_request", request)
+    class UnexpectedSession:
+        def __init__(self, *_args, **_kwargs):
+            raise AssertionError("non-owner request must be rejected before network access")
+
+    monkeypatch.setattr(devices.aiohttp, "ClientSession", UnexpectedSession)
 
     assert await devices.discover_devices("owner-b") == []
     assert await devices.ha_check_connection("owner-b") is False
     assert await devices.ha_get_state("owner-b", "light.office") is None
     assert await devices.ha_call_service("owner-b", "light.turn_on", "light.office") is False
-    request.assert_not_awaited()
 
 
 def test_connection_status_does_not_disclose_configuration_to_other_users(monkeypatch):
