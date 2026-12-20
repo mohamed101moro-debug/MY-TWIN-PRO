@@ -38,21 +38,26 @@ class SmartHomeOrchestrator(BasePlugin):
     async def _save_to_history(self, user_id: str, command: str, environment: Dict):
         if self._memory_client:
             try:
-                await self._memory_client.store_entity("project", user_id, {
+                await self._memory_client.store_entity("smart_home", user_id, {
                     "title": f"منزل: {command[:50]}",
                     "type": "smart_home",
                     "data": {"command": command, "environment": environment},
                     "created_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
                     "user_id": user_id
                 })
-            except: pass
+            except Exception as exc:
+                logger.warning("Smart-home history write skipped (%s)", type(exc).__name__)
     async def _inject_dependencies(self):
         ai = self.ai.route if hasattr(self, 'ai') and self.ai else None
         mem = self._memory_client
         self.decision.ai_route = ai
         self.automation.ai_route = ai
+        self.automation.memory_client = mem
         self.predictive.ai_route = ai
+        self.environment.memory_client = mem
+        self.environment.ai_route = ai
         self.memory.memory_client = mem
+        self.memory.ai_route = ai
 
     @property
     def plugin_id(self) -> str: return "smart_home"
@@ -69,7 +74,21 @@ class SmartHomeOrchestrator(BasePlugin):
             from app.memory.emotional.emotional_memory import get_emotional_state_for_response
             state = await get_emotional_state_for_response(user_id, "")
             context["emotion"] = state.get("current_emotion", "neutral") if state else "neutral"
-        except: pass
+        except Exception as exc:
+            logger.warning("Smart-home emotion context unavailable (%s)", type(exc).__name__)
+
+        from app.twin_brain.identity_service import get_identity_context
+        twin_context = await get_identity_context(user_id, lang)
+        context["mytwin_identity"] = {
+            "twin_name": twin_context.get("twin_name"),
+            "personality": twin_context.get("personality"),
+            "traits": twin_context.get("traits", []),
+            "evolution_stage": twin_context.get("evolution_stage"),
+        }
+        context["relationship"] = {
+            "bond_level": twin_context.get("bond_level", 0),
+            "stage": twin_context.get("phase", "stranger"),
+        }
 
         decisions = await self.decision.decide(environment, context, command, lang)
         predictions = await self.predictive.predict(environment, lang)
