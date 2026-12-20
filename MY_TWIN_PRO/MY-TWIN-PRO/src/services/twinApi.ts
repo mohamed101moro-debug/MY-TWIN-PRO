@@ -83,16 +83,16 @@ export async function storeMemory(userId: string, content: string, type: string,
 }
 
 export async function getRelationshipHealth(userId: string): Promise<any> {
-  const response = await apiGet(`/api/relationship/health?user_id=${encodeURIComponent(userId)}`);
+  const response = await apiGet('/api/relationship/health');
   return response;
 }
 
 export async function getRelationshipInsights(userId: string): Promise<any> {
-  const encodedUserId = encodeURIComponent(userId);
+  // Identity is derived from the bearer token by the backend.
   const [state, attachment, journey] = await Promise.all([
-    apiGet(`/api/relationship/state?user_id=${encodedUserId}`),
-    apiGet(`/api/relationship/attachment?user_id=${encodedUserId}`),
-    apiGet(`/api/relationship/journey?user_id=${encodedUserId}`),
+    apiGet('/api/relationship/state'),
+    apiGet('/api/relationship/attachment'),
+    apiGet('/api/relationship/journey'),
   ]);
   return { state, attachment, journey };
 }
