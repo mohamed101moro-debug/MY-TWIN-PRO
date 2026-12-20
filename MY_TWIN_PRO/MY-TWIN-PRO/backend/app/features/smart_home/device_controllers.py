@@ -43,13 +43,13 @@ def _configured() -> bool:
     parsed = urlparse(HOME_ASSISTANT_URL)
     if parsed.scheme != "https":
         return False
-    return bool(parsed.netloc)
+    return bool(parsed.netloc and HOME_ASSISTANT_ALLOWED_ENTITY_IDS)
 
 
 def _entity_allowed(entity_id: str) -> bool:
     if not isinstance(entity_id, str) or not ENTITY_ID_RE.fullmatch(entity_id):
         return False
-    return not HOME_ASSISTANT_ALLOWED_ENTITY_IDS or entity_id in HOME_ASSISTANT_ALLOWED_ENTITY_IDS
+    return bool(HOME_ASSISTANT_ALLOWED_ENTITY_IDS) and entity_id in HOME_ASSISTANT_ALLOWED_ENTITY_IDS
 
 
 def _validate_service_payload(service: str, data: dict) -> bool:
