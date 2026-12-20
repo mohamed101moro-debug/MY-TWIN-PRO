@@ -112,3 +112,14 @@ The active TCMA engine is \`backend/app/memory/unified_memory.py\`; its canonica
 | P2-SMART-01 | Implement a Home Assistant adapter behind Execution Gateway; require user approval and actual device acknowledgment | Authenticated real device test; no simulated success |
 | P2-SEC-01 | Audit every route with a caller-controlled object ID (not just \`user_id\`) | Cross-user IDOR tests for every object identifier |
 | P2-SEC-02 | Review RPC grants, Storage bucket policies, signed URLs, upload content/size limits, and secrets | Catalog evidence + adversarial tests |
+
+
+## 8. Phase 4 implementation delta on this branch
+
+- \`UnifiedTwinBrain.process\` is now the only conversational processing path for both buffered and streaming HTTP responses.
+- The duplicate SoulKernel \`user_message\` interaction pipeline was removed from the active engine registry; SoulKernel remains the event/background orchestrator and receives \`interaction_complete\` after the canonical brain finishes.
+- Canonical brain persistence now owns TCMA chat memory, personality DNA, experience events, working memory, raw archive and world-model updates. The HTTP route no longer repeats those writes.
+- \`/api/chat/stream\` passes an async token callback into the same brain call; it does not run a separate memory or identity pipeline.
+- The mobile chat hook supplies an \`onChunk\` callback and updates the current assistant message incrementally.
+- Streaming uses a short safety look-behind and rejects provider interruption rather than switching provider after partial output. It never wraps a completed response into fake chunks.
+- \`TwinInternalState.update_personality_dna\` now reads/writes \`twin_internal_states.personality_dna\`; TCMA remains the conversational and capability-entity memory source.
