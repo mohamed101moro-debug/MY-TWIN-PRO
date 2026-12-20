@@ -7,8 +7,6 @@ import pytest
 import asyncio
 import uuid
 
-pytestmark = pytest.mark.integration
-
 class TestEmotionalMemory:
     """الطبقة 4: الذاكرة العاطفية"""
 
@@ -36,6 +34,7 @@ class TestEmotionalMemory:
         assert extract_trigger("الشغل متعب جداً") == "work"
 
     @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_store_and_retrieve(self, test_user_id, test_message_ar, sample_emotion):
         """تخزين واسترجاع ذاكرة عاطفية"""
         from app.memory.emotional.emotional_memory import store_emotional_memory, get_emotional_patterns
@@ -54,6 +53,7 @@ class TestReflectionEngine:
     """الطبقة 8: الاستنتاجات"""
 
     @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_store_reflection(self, test_user_id):
         """تخزين استنتاج"""
         from app.memory.reflection.reflection_engine import store_reflection
@@ -76,6 +76,7 @@ class TestIdentityModel:
     """الطبقة 9: نموذج الهوية"""
 
     @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_build_and_retrieve_identity(self, test_user_id):
         """بناء واسترجاع الهوية"""
         from app.memory.identity.identity_model import build_identity_model, get_identity
@@ -94,6 +95,7 @@ class TestMemoryGraph:
     """الطبقة 11: الرسم البياني للذاكرة"""
 
     @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_create_edge(self, test_user_id):
         """إنشاء حافة بين ذكرَيين"""
         from app.memory.graph.memory_graph import create_edge
@@ -109,6 +111,7 @@ class TestMemoryGraph:
         assert edge_id is not None
 
     @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_get_connected(self, test_user_id):
         """استرجاع الذكريات المترابطة"""
         from app.memory.graph.memory_graph import get_connected_memories
@@ -119,6 +122,7 @@ class TestMemoryRetriever:
     """محرك الاسترجاع"""
 
     @pytest.mark.asyncio
+    @pytest.mark.integration
     async def test_retrieve_context(self, test_user_id):
         """استرجاع السياق من كل الطبقات"""
         from app.memory.retrieval.memory_retriever import retrieve_full_context
