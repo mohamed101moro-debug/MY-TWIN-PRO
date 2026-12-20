@@ -123,3 +123,15 @@ The active TCMA engine is \`backend/app/memory/unified_memory.py\`; its canonica
 - The mobile chat hook supplies an \`onChunk\` callback and updates the current assistant message incrementally.
 - Streaming uses a short safety look-behind and rejects provider interruption rather than switching provider after partial output. It never wraps a completed response into fake chunks.
 - \`TwinInternalState.update_personality_dna\` now reads/writes \`twin_internal_states.personality_dna\`; TCMA remains the conversational and capability-entity memory source.
+
+### SmartHomeCapability UI implementation update
+
+The Smart Home panel now includes:
+- owner-bound Home Assistant connection status and device discovery;
+- allowlisted per-domain action buttons;
+- a pending approval card showing the exact entity ID and service;
+- explicit approve-and-execute or deny actions through the shared approvals API;
+- a success state only when the backend reports a verified device state;
+- local device, session, and pending-approval state clearing when the signed-in user changes.
+
+The UI does not execute device commands directly. It queues a request, waits for the user's approval, and displays success only after server-side state verification.
