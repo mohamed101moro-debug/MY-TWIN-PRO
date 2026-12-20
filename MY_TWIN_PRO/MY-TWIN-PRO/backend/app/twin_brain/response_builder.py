@@ -251,6 +251,7 @@ async def _compose_prompt(
         for item in (memory.get("insights") or [])[:3]
     ]
     reference_data = {
+        "personality_dna": identity.get("personality_dna", {}),
         "engine_observations": _safe_prompt_text(strategy.get("engine_context", ""), 1400),
         "recent_conversations": recent,
         "insights": insights,
