@@ -83,6 +83,9 @@ jobs:
           PYTHONPATH: backend
           MYTWIN_TEST_SUPABASE_URL: ${{ secrets.MYTWIN_TEST_SUPABASE_URL }}
           MYTWIN_TEST_SUPABASE_SERVICE_KEY: ${{ secrets.MYTWIN_TEST_SUPABASE_SERVICE_KEY }}
+          MYTWIN_LIVE_API_BASE_URL: ${{ secrets.MYTWIN_LIVE_API_BASE_URL }}
+          MYTWIN_LIVE_OWNER_A_JWT: ${{ secrets.MYTWIN_LIVE_OWNER_A_JWT }}
+          MYTWIN_LIVE_OWNER_B_JWT: ${{ secrets.MYTWIN_LIVE_OWNER_B_JWT }}
         run: pytest -q backend/tests
       - name: Architecture gates
         shell: bash
