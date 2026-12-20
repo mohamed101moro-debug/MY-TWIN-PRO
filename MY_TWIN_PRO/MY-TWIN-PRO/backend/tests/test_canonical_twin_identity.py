@@ -86,7 +86,8 @@ async def test_identity_reads_canonical_twin_state_and_profile(monkeypatch):
     identity = await identity_service.get_identity(user_id, lang="ar")
 
     assert identity["twin_name"] == "MyTwin A"
-    assert identity["identity_source"] == "twin_internal_states.continuity_snapshot.identity"
+    assert identity["identity_source"] == "twin_internal_states.personality_dna"
+    assert identity["personality_dna"]["curiosity"] == 0.95
     assert "فضولي" in identity["traits"]
     assert identity["evolution_stage"] == 4
     assert "twin_states" not in db.requested_tables
