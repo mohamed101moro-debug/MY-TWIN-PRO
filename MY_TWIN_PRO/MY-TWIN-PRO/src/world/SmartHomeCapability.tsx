@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { EventBus } from '../core/EventBus';
@@ -44,6 +44,9 @@ export default function SmartHomeCapability() {
   const [deviceConnection, setDeviceConnection] = useState<any>(null);
   const [pendingDeviceApproval, setPendingDeviceApproval] = useState<{ id: string; summary: string; entity_id: string; service: string } | null>(null);
   const [deviceActionBusy, setDeviceActionBusy] = useState(false);
+  const [deviceLoading, setDeviceLoading] = useState(false);
+  const [deviceError, setDeviceError] = useState('');
+  const loadSequence = useRef(0);
 
   useEffect(() => {
     const unsub1 = EventBus.on('CAPABILITY_ACTIVATED', (payload: any) => { if (payload?.capability === 'smart_home') { setActive(true); loadHomeContext(); } });
@@ -53,6 +56,7 @@ export default function SmartHomeCapability() {
   }, [active, userId]);
 
   useEffect(() => {
+    loadSequence.current += 1;
     setSessions([]);
     setDevices([]);
     setDeviceConnection(null);
@@ -64,22 +68,44 @@ export default function SmartHomeCapability() {
   }, [userId]);
 
   const loadHomeContext = async () => {
+    const sequence = ++loadSequence.current;
+    const requestUserId = userId;
+    setDeviceLoading(true);
+    setDeviceError('');
     try {
       const saved = await unifiedBrainBridge.getCapabilityMemory('smart_home', 5);
+      if (sequence !== loadSequence.current) return;
       if (saved.length > 0) {
         setSessions(saved.map((m: any) => ({ id: m.id, title: (m.expressed_text || m.content || '').substring(0, 60), type: m.relatedTo?.[0] || 'command', content: m.expressed_text || m.content, timestamp: m.created_at || m.timestamp })));
         setLastCommand((saved[0].expressed_text || saved[0].content || '').substring(0, 80));
+      } else {
+        setSessions([]);
+        setLastCommand('');
       }
-    } catch (e) {}
-    if (!userId) return;
+    } catch (e) {
+      // Memory history is optional; device discovery must remain available.
+    }
+    if (!requestUserId) {
+      if (sequence === loadSequence.current) {
+        setDevices([]);
+        setDeviceConnection(null);
+        setDeviceLoading(false);
+      }
+      return;
+    }
     try {
       const response: any = await apiGet('/api/smart-home/devices');
+      if (sequence !== loadSequence.current) return;
       const data = response?.data ?? response;
       setDevices(Array.isArray(data?.devices) ? data.devices : []);
       setDeviceConnection(data?.connection || null);
     } catch (e: any) {
+      if (sequence !== loadSequence.current) return;
       setDevices([]);
-      setDeviceConnection({ connected: false, mode: e?.message || 'not_authorized' });
+      setDeviceConnection({ connected: false, mode: 'unavailable' });
+      setDeviceError(String(e?.message || 'DEVICE_DISCOVERY_FAILED'));
+    } finally {
+      if (sequence === loadSequence.current) setDeviceLoading(false);
     }
   };
 
@@ -315,10 +341,20 @@ export default function SmartHomeCapability() {
             </TouchableOpacity>
           </View>
           <Text style={[styles.sessionTime, { color: colors.textSecondary }]}>
-            {deviceConnection?.connected
-              ? (rtl.isRTL ? 'Home Assistant متصل' : 'Home Assistant connected')
-              : (rtl.isRTL ? 'التحكم المادي غير مهيأ' : 'Physical control is not configured')}
+            {deviceLoading
+              ? (rtl.isRTL ? 'جارٍ تحميل الأجهزة...' : 'Loading devices...')
+              : deviceConnection?.connected
+                ? (rtl.isRTL ? 'Home Assistant متصل' : 'Home Assistant connected')
+                : (rtl.isRTL ? 'التحكم المادي غير مهيأ أو غير متصل' : 'Physical control is not configured or connected')}
           </Text>
+          {!!deviceError && (
+            <Text style={[styles.sessionTime, { color: colors.textSecondary }]}>{deviceError}</Text>
+          )}
+          {!deviceLoading && !deviceError && devices.length === 0 && (
+            <Text style={[styles.sessionTime, { color: colors.textSecondary }]}>
+              {rtl.isRTL ? 'لا توجد أجهزة متاحة لهذا الحساب.' : 'No devices are available for this account.'}
+            </Text>
+          )}
           {devices.map(device => (
             <View key={device.entity_id} style={[styles.deviceCard, { borderColor: colors.border }]}>
               <View style={{ flex: 1 }}>
