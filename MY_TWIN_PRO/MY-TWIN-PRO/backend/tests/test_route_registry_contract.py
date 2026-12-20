@@ -73,6 +73,7 @@ def test_core_mobile_api_contract_is_registered():
         ("DELETE", "/api/projects/{project_id}"),
         ("POST", "/api/vision/describe"),
         ("POST", "/api/vision/place-aware"),
+        ("POST", "/api/stt/transcribe"),
     }
     missing = sorted(required - registered)
     assert not missing, f"Required mobile API routes are missing: {missing}"
