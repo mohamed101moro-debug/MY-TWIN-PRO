@@ -42,6 +42,7 @@ class UnifiedTwinBrain:
         mem = await unified_memory_engine.retrieve(user_id=user_id, query=message, current_emotion=current_emotion, limit=5)
         relevant = mem.get("memories", [])
         dna = await get_personality_dna(user_id)
+        from app.twin_state.relationship_service import load as load_relationship
         rel = await load_relationship(user_id)
         bond, phase = rel.get("bond_level", 0), rel.get("stage", "stranger")
         try:
