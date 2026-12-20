@@ -304,8 +304,7 @@ export default function SmartHomeCapability() {
           )}
         </View>
 
-        {sessions.length > 0 && (
-          <View style={[styles.canvasCard, { backgroundColor: colors.card, borderColor: colors.border, marginTop: SPACE.md }]}>
+        <View style={[styles.canvasCard, { backgroundColor: colors.card, borderColor: colors.border, marginTop: SPACE.md }]}>
           <View style={styles.canvasHeader}>
             <Home size={16} stroke={colors.success} />
             <Text style={[styles.canvasLabel, { color: colors.text }]}>
@@ -365,7 +364,8 @@ export default function SmartHomeCapability() {
           )}
         </View>
 
-        <View style={styles.sessionsSection}>
+        {sessions.length > 0 && (
+          <View style={styles.sessionsSection}>
             <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{rtl.isRTL ? 'أوامر سابقة' : 'Previous Commands'}</Text>
             {sessions.slice(0, 5).map(session => (
               <View key={session.id} style={[styles.sessionItem, { backgroundColor: colors.card }]}>
