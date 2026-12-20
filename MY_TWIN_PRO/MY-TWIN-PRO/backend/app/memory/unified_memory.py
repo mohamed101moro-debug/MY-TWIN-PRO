@@ -223,3 +223,5 @@ class UnifiedMemoryEngine:
         return max(freq, key=freq.get) if freq else ""
 unified_memory_engine = UnifiedMemoryEngine()
 logger.info("✅ Unified Memory Engine v2.1 ready")
+
+# TCMA feature adapter implementation pending CI-backed verification.
