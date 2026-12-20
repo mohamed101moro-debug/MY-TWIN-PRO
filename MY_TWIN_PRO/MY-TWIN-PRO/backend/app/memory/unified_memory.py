@@ -199,18 +199,18 @@ class UnifiedMemoryEngine:
         """Resolve the owner from an explicit payload or the canonical UUID key prefix."""
         explicit_owner = payload.get("user_id") if isinstance(payload, dict) else None
         key_owner = None
-        if isinstance(entity_id, str) and len(entity_id) >= 36:
-            candidate, suffix = entity_id[:36], entity_id[36:]
+        if isinstance(entity_id, str) and len(entity_id) > 36 and entity_id[36:37] == "_":
             try:
-                key_owner = str(uuid.UUID(candidate))
-                if suffix and not suffix.startswith("_"):
-                    raise ValueError("entity_owner_missing")
+                key_owner = str(uuid.UUID(entity_id[:36]))
             except (TypeError, ValueError, AttributeError):
                 key_owner = None
         try:
-            owner_id = str(uuid.UUID(explicit_owner)) if explicit_owner else (
-                key_owner or str(uuid.UUID(entity_id))
-            )
+            if explicit_owner:
+                owner_id = str(uuid.UUID(explicit_owner))
+            elif key_owner:
+                owner_id = key_owner
+            else:
+                owner_id = str(uuid.UUID(entity_id))
         except (TypeError, ValueError, AttributeError) as exc:
             raise ValueError("entity_owner_missing") from exc
         if key_owner and owner_id != key_owner:
