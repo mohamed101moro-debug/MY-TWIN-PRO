@@ -22,10 +22,10 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
     async def update_relationship(*_args, **_kwargs):
         calls["relationship"] += 1
 
-    async def analyze_emotion(**_kwargs):
+    async def analyze_emotion(*_args, **_kwargs):
         return {"primary_emotion": "neutral", "real_emotion": "neutral", "intensity": 0.3}
 
-    async def update_momentum(**_kwargs):
+    async def update_momentum(*_args, **_kwargs):
         return {"current_emotion": "neutral"}
 
     async def retrieve_memory(**_kwargs):
