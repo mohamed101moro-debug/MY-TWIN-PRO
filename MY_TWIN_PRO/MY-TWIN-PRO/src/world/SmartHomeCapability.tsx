@@ -340,7 +340,12 @@ export default function SmartHomeCapability() {
               <Text style={[styles.sessionTitle, { color: colors.text }]}>
                 {rtl.isRTL ? 'موافقتك مطلوبة' : 'Your approval is required'}
               </Text>
-              <Text style={[styles.responseText, { color: colors.text }]}>{pendingDeviceApproval.summary}</Text>
+              <Text style={[styles.responseText, { color: colors.text }]}>
+                {rtl.isRTL ? 'الجهاز: ' : 'Device: '}{pendingDeviceApproval.entity_id}
+              </Text>
+              <Text style={[styles.responseText, { color: colors.text }]}>
+                {rtl.isRTL ? 'الأمر: ' : 'Action: '}{pendingDeviceApproval.service}
+              </Text>
               <View style={styles.deviceActions}>
                 <TouchableOpacity style={[styles.deviceActionBtn, { backgroundColor: colors.success }]} onPress={approveDeviceAction} disabled={deviceActionBusy}>
                   <Text style={styles.approveText}>{rtl.isRTL ? 'موافقة وتنفيذ' : 'Approve & execute'}</Text>
