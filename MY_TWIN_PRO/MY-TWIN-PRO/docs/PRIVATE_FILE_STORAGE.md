@@ -6,7 +6,7 @@
 - Applied migrations: `20261219021821_private_user_file_storage`, `20261219022057_secure_trigger_search_paths_and_fk_indexes`, and `20261219022137_deduplicate_profiles_rls_policies`.
 - Private Storage bucket: `mytwin-private-files` (`public=false`, maximum object size 20 MiB).
 - Postgres table: `public.user_files`; metadata and SHA-256 only. File bytes remain in Storage.
-- RLS is enabled. The only table policy is owner-scoped SELECT for authenticated users; client write privileges are revoked. Backend operations use the service-role client only after validating the caller's JWT and active profile.
+- RLS is enabled on public tables, but the live production access model is now server-only: there are zero public policies and zero direct table grants to anon/authenticated/PUBLIC. The backend uses the service-role client only after validating the caller's JWT and active profile; all metadata queries must explicitly filter by the verified owner. Do not restore client table access without adding owner-scoped RLS policies and a separate security review.
 - Object paths are generated server-side as `<auth-user-id>/<uuid>.<extension>`.
 - Allowlisted types: JPEG, PNG, WebP, PDF, UTF-8 text/Markdown/CSV/JSON, DOCX, XLSX and PPTX.
 - Download URLs are signed for five minutes.
@@ -44,3 +44,12 @@ Do not expose the service-role key to the mobile app. Do not store raw camera, m
 - Railway production confirms that unauthenticated `GET /api/files` returns HTTP 401 (verified on deployment commit `1310a66f32a5a803755999e7f22e5572c597f1fa`).
 - The private bucket exists with `public=false`, a 20 MiB limit and the declared MIME allowlist. The bucket currently contains zero objects, so this is infrastructure verification, not proof of a real user upload.
 - Still required: authenticated round-trip testing with two distinct user accounts, signed URL ownership checks, deletion/rollback checks, and Android device validation. No authenticated file object has been uploaded as part of this audit.
+
+
+## Live security posture update — 2026-12-20
+
+- Supabase live catalog: 43/43 public tables have RLS enabled; 0 public policies; 0 direct client table grants; service_role-only data plane.
+- Storage buckets: mytwin-private-files is private with a 20 MiB limit and MIME allowlist; avatars is public and has no bucket-level size/MIME limit.
+- No Storage policies were present in the live catalog. Private file access is routed through the backend service-role client after JWT owner validation.
+- Signed download URLs expire after 300 seconds.
+- The private file route/service remains responsible for validating file signature, size, MIME, owner, and metadata before returning a signed URL.
