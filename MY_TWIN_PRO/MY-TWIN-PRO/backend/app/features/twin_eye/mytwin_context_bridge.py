@@ -23,14 +23,17 @@ class MyTwinContextBridge:
 
         try:
             from app.twin_brain.identity_service import get_identity_context
-            from app.twin_state.relationship_service import load as load_relationship
             from app.twin_state.unified_emotion import unified_emotion_engine
             from app.engine.goal.goal_engine import goal_engine
             from app.engine.constitution.constitution_engine import constitution_engine
             from app.memory.unified_memory import unified_memory_engine
 
             identity = await get_identity_context(user_id, lang)
-            relationship = await load_relationship(user_id)
+            relationship = {
+                "bond_level": identity.get("bond_level", 0),
+                "stage": identity.get("phase", "stranger"),
+                "trust": identity.get("bond_level", 0),
+            }
             emotion = await unified_emotion_engine.analyze(
                 user_id=user_id, text=query.strip(), lang=lang,
             )
