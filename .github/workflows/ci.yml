@@ -82,8 +82,24 @@ jobs:
       - run: python -m compileall -q backend/app backend/main.py
       - name: Initialize disposable local Supabase configuration
         run: npx --yes supabase@latest init --force
+      - name: Isolate incomplete historical migrations from TCMA harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d supabase/migrations
+          mv supabase/migrations "$RUNNER_TEMP/mytwin-supabase-migrations"
+          mkdir -p supabase/migrations
       - name: Start disposable local Supabase stack
         run: npx --yes supabase@latest start
+      - name: Restore repository migration files
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d "$RUNNER_TEMP/mytwin-supabase-migrations" ]; then
+            rmdir supabase/migrations 2>/dev/null || true
+            mv "$RUNNER_TEMP/mytwin-supabase-migrations" supabase/migrations
+          fi
       - name: Bootstrap isolated TCMA integration schema
         shell: bash
         run: |
