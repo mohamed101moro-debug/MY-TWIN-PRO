@@ -268,3 +268,4 @@ Implemented:
 - Proactive messages now use the Expo push token registered by the mobile app. Delivery success requires an accepted Expo ticket, not merely HTTP 200.
 - Successful messages are recorded in `proactive_notifications`; preventive check-ins have a 24-hour per-user cooldown.
 - The sender rechecks consent at send time, so background work and direct API calls cannot bypass opt-out.
+- `backend/main.py` now starts the preventive scheduler as a managed background task during API lifespan and cancels it cleanly during shutdown; a regression test prevents the scheduler from becoming an unmounted orphan again.

@@ -1,6 +1,6 @@
 # Active Railway runtime entrypoint: backend/Dockerfile starts `uvicorn main:app`.
 """MyTwin API v23.0.0 — Soul Kernel boot + governed + graceful."""
-import logging, sys, os, time, uuid
+import logging, sys, os, time, uuid, asyncio
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Depends
@@ -15,6 +15,8 @@ load_dotenv(BASE_DIR / '.env')
 from app.core.config import config
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    preventive_scheduler_instance = None
+    preventive_scheduler_task = None
     logger.info("🌟 Initializing systems...")
     try:
         from app.infrastructure.ai.ai_gateway import ai_gateway; logger.info("   ✅ AI Gateway")
@@ -70,8 +72,29 @@ async def lifespan(app: FastAPI):
         await proactive_awareness.start(); logger.info("   🔔 Proactive Awareness started")
     except Exception as e:
         logger.error(f"   ❌ Proactive: {e}")
+    try:
+        from app.twin_state.preventive_scheduler import preventive_scheduler
+        preventive_scheduler_instance = preventive_scheduler
+        preventive_scheduler_task = asyncio.create_task(
+            preventive_scheduler.start(),
+            name="mytwin-preventive-scheduler",
+        )
+        app.state.preventive_scheduler_task = preventive_scheduler_task
+        logger.info("   🔔 Consent-gated Preventive Scheduler started")
+    except Exception as e:
+        logger.error(f"   ❌ Preventive Scheduler: {e}")
     logger.info(f"🌟 MyTwin API v23.0.0 | profile={os.getenv('MYTWIN_RELEASE_PROFILE','production')}")
     yield
+    if preventive_scheduler_instance is not None:
+        preventive_scheduler_instance.stop()
+    if preventive_scheduler_task is not None:
+        preventive_scheduler_task.cancel()
+        try:
+            await preventive_scheduler_task
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            logger.warning(f"Preventive Scheduler shutdown: {type(e).__name__}")
     try:
         from app.core.soul_core import soul_kernel
         await soul_kernel.shutdown()

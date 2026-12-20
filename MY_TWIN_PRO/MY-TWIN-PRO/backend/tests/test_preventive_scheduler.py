@@ -73,3 +73,14 @@ async def test_preventive_scheduler_skips_users_without_proactive_consent(monkey
 
     coach.assert_not_called()
     send.assert_not_awaited()
+
+
+def test_preventive_scheduler_is_managed_by_api_lifespan():
+    from pathlib import Path
+
+    backend_main = Path(__file__).resolve().parents[1] / "main.py"
+    source = backend_main.read_text(encoding="utf-8")
+    assert "asyncio.create_task(" in source
+    assert "preventive_scheduler.start()" in source
+    assert "preventive_scheduler_instance.stop()" in source
+    assert "preventive_scheduler_task.cancel()" in source
