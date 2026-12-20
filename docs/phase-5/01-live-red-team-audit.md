@@ -52,7 +52,7 @@ Proposed migration SQL (not applied):
 - CREATE INDEX IF NOT EXISTS referral_redemptions_code_idx ON public.referral_redemptions(code);
 - CREATE INDEX IF NOT EXISTS twin_task_steps_approval_id_idx ON public.twin_task_steps(approval_id);
 
-The Supabase CLI is not available in this execution context. Per migration policy, no guessed migration filename and no direct live DDL were used. These indexes remain open until created with the Supabase CLI migration workflow, committed to the repository, applied, and verified. The advisor also reports 62 unused indexes; they are not deleted without a usage window and workload review.
+The Supabase CLI is not available in this execution context. Per migration policy, no guessed migration filename and no direct live DDL were used. These indexes remain open until created with the Supabase CLI migration workflow, committed to the repository, applied, and verified. The advisor also reports 61 unused indexes; they are not deleted without a usage window and workload review.
 
 ## 4. Storage / file security
 
