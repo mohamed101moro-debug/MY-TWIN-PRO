@@ -54,13 +54,17 @@ class UnifiedTwinBrain:
         device_info = device_info if isinstance(device_info, dict) else {}
         life_observation, steps_today = await self._life_observation(user_id, message, device_info)
         battery = device_info.get("battery_level")
+        try:
+            battery_level = max(0, min(100, int(battery))) if isinstance(battery, (int, float)) else None
+        except (ValueError, OverflowError):
+            battery_level = None
         device_observation = {
             "semantic_interpretation": str(device_info.get("semantic_interpretation") or "")[:240],
             "contextual_prompt": str(device_info.get("contextual_prompt") or "")[:360],
             "activity": str(device_info.get("activity") or "")[:80],
-            "is_night": bool(device_info.get("is_night")),
-            "user_walking": bool(device_info.get("user_walking")),
-            "battery_level": max(0, min(100, int(battery))) if isinstance(battery, (int, float)) else None,
+            "is_night": device_info.get("is_night") is True,
+            "user_walking": device_info.get("user_walking") is True,
+            "battery_level": battery_level,
         }
         if steps_today:
             try:
