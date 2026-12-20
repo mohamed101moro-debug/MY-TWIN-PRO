@@ -136,3 +136,7 @@ class ToolExecutor:
             )
         except Exception as exc:
             logger.warning("Tool execution memory write skipped (%s)", type(exc).__name__)
+
+
+# Shared adapter instance used by API routes and the approval resume path.
+tool_executor = ToolExecutor()
