@@ -49,6 +49,7 @@ it('does not append a created project after the active account changes', async (
 
   const request = useProjectStore.getState().addProject({
     type: 'chat', title: 'Account A project', preview: '', data: {}, tags: [], pinned: false,
+    state: 'working', progress: 0, aiContext: {},
   });
   useProjectStore.setState({ ownerId: 'account-b', projects: [makeProject('b-1', 'Account B')] });
   pending.resolve(makeProject('a-1', 'Account A'));
