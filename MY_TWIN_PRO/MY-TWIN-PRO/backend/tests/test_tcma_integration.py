@@ -53,6 +53,13 @@ class TestTCMAIntegration:
             )
             edges = await get_connected_memories(user_id, emo_result["id"], depth=1)
             assert isinstance(edges, list)
+            from app.infrastructure.database.supabase_client import get_db
+            nodes = get_db().table("memory_graph_nodes").select("id").eq(
+                "user_id", user_id
+            ).eq("memory_id", emo_result["id"]).eq(
+                "memory_type", "emotional_memory"
+            ).execute()
+            assert nodes.data
 
         print("✅ جميع طبقات TCMA تعمل معًا بنجاح")
 
