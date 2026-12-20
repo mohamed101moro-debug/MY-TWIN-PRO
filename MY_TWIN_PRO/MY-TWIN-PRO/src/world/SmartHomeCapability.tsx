@@ -50,7 +50,18 @@ export default function SmartHomeCapability() {
     const unsub2 = EventBus.on('CAPABILITY_DEACTIVATED', () => setActive(false));
     const unsub3 = EventBus.on('WORKSPACE_CHANGE_REQUESTED', (payload: any) => { if (payload?.workspace === 'smart_home') { setActive(true); loadHomeContext(); } else if (payload?.workspace === null && active) setActive(false); });
     return () => { unsub1(); unsub2(); unsub3(); };
-  }, [active]);
+  }, [active, userId]);
+
+  useEffect(() => {
+    setSessions([]);
+    setDevices([]);
+    setDeviceConnection(null);
+    setPendingDeviceApproval(null);
+    setLastCommand('');
+    setLastResponse('');
+    setInputText('');
+    if (active && userId) void loadHomeContext();
+  }, [userId]);
 
   const loadHomeContext = async () => {
     try {
