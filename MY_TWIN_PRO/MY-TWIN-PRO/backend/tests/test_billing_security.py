@@ -1,5 +1,7 @@
 """Subscription expiry and purchase replay regression tests."""
 from datetime import datetime, timedelta, timezone
+import base64
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -145,3 +147,101 @@ async def test_economy_balance_uses_canonical_billing_readiness(monkeypatch):
 
     assert result["billing_enabled"] is False
 
+
+
+def test_pubsub_oidc_is_disabled_until_audience_and_identity_are_configured(monkeypatch):
+    from fastapi import HTTPException
+    from app.api.routes import billing_routes
+
+    monkeypatch.delenv("GOOGLE_PUBSUB_OIDC_AUDIENCE", raising=False)
+    monkeypatch.delenv("GOOGLE_PUBSUB_OIDC_EMAIL", raising=False)
+    with pytest.raises(HTTPException) as exc:
+        billing_routes._verify_pubsub_oidc("Bearer unsigned")
+    assert exc.value.status_code == 503
+    assert exc.value.detail == "GOOGLE_PUBSUB_OIDC_NOT_CONFIGURED"
+
+
+def test_pubsub_oidc_rejects_wrong_service_account(monkeypatch):
+    from fastapi import HTTPException
+    from app.api.routes import billing_routes
+
+    monkeypatch.setenv("GOOGLE_PUBSUB_OIDC_AUDIENCE", "https://api.example.test/rtdn")
+    monkeypatch.setenv("GOOGLE_PUBSUB_OIDC_EMAIL", "pubsub-push@example.iam.gserviceaccount.com")
+    monkeypatch.setattr(
+        billing_routes,
+        "_verify_google_id_token",
+        lambda token, audience: {
+            "email": "attacker@example.com",
+            "email_verified": True,
+            "aud": audience,
+        },
+    )
+    with pytest.raises(HTTPException) as exc:
+        billing_routes._verify_pubsub_oidc("Bearer signed-token")
+    assert exc.value.status_code == 401
+    assert exc.value.detail == "UNAUTHORIZED_PUBSUB_PUSH_IDENTITY"
+
+
+@pytest.mark.asyncio
+async def test_rtdn_test_notification_is_acknowledged_only_after_oidc(monkeypatch):
+    from app.api.routes import billing_routes
+
+    monkeypatch.setenv("GOOGLE_PUBSUB_OIDC_AUDIENCE", "https://api.example.test/rtdn")
+    monkeypatch.setenv("GOOGLE_PUBSUB_OIDC_EMAIL", "pubsub-push@example.iam.gserviceaccount.com")
+    monkeypatch.setattr(
+        billing_routes,
+        "_verify_google_id_token",
+        lambda token, audience: {
+            "email": "pubsub-push@example.iam.gserviceaccount.com",
+            "email_verified": True,
+            "aud": audience,
+        },
+    )
+    encoded = base64.b64encode(
+        json.dumps({"testNotification": {"version": "1.0"}}).encode("utf-8")
+    ).decode("ascii")
+    result = await billing_routes.rtdn(
+        {"message": {"data": encoded}},
+        authorization="Bearer signed-token",
+    )
+    assert result == {"received": True, "test_notification": True}
+
+
+@pytest.mark.asyncio
+async def test_play_state_keeps_expired_state_for_authoritative_rtdn(monkeypatch):
+    from app.domain.billing import play_verifier
+
+    class FakeRequest:
+        def execute(self):
+            return {
+                "expiryTimeMillis": "1999000",
+                "paymentState": 1,
+                "autoRenewing": False,
+                "orderId": "synthetic-order",
+            }
+
+    class FakeSubscriptions:
+        def get(self, **_kwargs):
+            return FakeRequest()
+
+    class FakePurchases:
+        def subscriptions(self):
+            return FakeSubscriptions()
+
+    class FakeClient:
+        def purchases(self):
+            return FakePurchases()
+
+    monkeypatch.setenv("ANDROID_PACKAGE_NAME", "com.soulsync.mytwin")
+    monkeypatch.setattr(play_verifier, "_get_client", lambda: FakeClient())
+    monkeypatch.setattr(play_verifier.time, "time", lambda: 2000.0)
+
+    state = await play_verifier.get_subscription_state(
+        "mytwin_plus_monthly", "synthetic-purchase-token"
+    )
+    assert state is not None
+    assert state["valid"] is False
+    assert state["expiry_time_ms"] == 1999000
+    assert await play_verifier.verify_subscription_details(
+        "mytwin_plus_monthly", "synthetic-purchase-token"
+    ) is None
