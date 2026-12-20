@@ -121,6 +121,15 @@ class UnifiedTwinBrain:
 
         importance = self._importance(intensity, bond)
         await unified_memory_engine.store(user_id=user_id, content=message, reply=reply, emotion=effective, importance=importance, lang=lang)
+        try:
+            from app.twin_state.relationship_service import update as update_relationship
+            await update_relationship(
+                user_id,
+                emotion={"primary": effective, "intensity": intensity},
+                message=message,
+            )
+        except Exception as exc:
+            logger.warning("Relationship progression persistence failed (%s)", type(exc).__name__)
         try: await cognitive_load_engine.evaluate_load(user_id=user_id, current_task="conversation", task_complexity=intensity)
         except Exception: pass
         try: await salience_engine.evaluate_salience(user_id=user_id, event={"type": "message", "content": message[:200], "emotion": effective})
