@@ -83,7 +83,7 @@ def main() -> None:
     # Core protected read contracts must work with both dedicated test users.
     protected_reads = (
         "/api/projects",
-        "/api/memories",
+        "/api/memories/",
         "/api/twin/state",
         "/api/relationship/state",
         "/api/relationship/health",
@@ -96,6 +96,11 @@ def main() -> None:
         for label, token in (("user A", TOKEN_A), ("user B", TOKEN_B)):
             status, _ = request(path, token)
             check(status == 200, f"{label} authorized GET {path} ({status})")
+
+    # Confirm the fixture is actually in user A's tenant listing before testing IDOR.
+    status_a_list, projects_a = request("/api/projects", TOKEN_A)
+    check(status_a_list == 200, f"user A project listing is available ({status_a_list})")
+    check(PROJECT_A in project_ids(projects_a), "user A listing includes its E2E fixture")
 
     # A known fixture row must be visible to its owner and invisible to user B.
     encoded_id = urllib.parse.quote(PROJECT_A, safe="")
