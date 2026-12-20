@@ -71,7 +71,9 @@ class EpisodicNarrativeEngine(BaseEngine):
                     payload = json.loads(raw[len(marker):].strip())
                 except (TypeError, ValueError):
                     continue
-                steps = payload.get("steps") if isinstance(payload, dict) else None
+                if not isinstance(payload, dict):
+                    continue
+                steps = payload.get("steps")
                 if (
                     payload.get("date") == _now().date().isoformat()
                     and isinstance(steps, int) and not isinstance(steps, bool)
