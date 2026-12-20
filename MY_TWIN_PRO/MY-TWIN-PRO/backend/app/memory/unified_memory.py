@@ -1,12 +1,15 @@
 """
 Unified Memory Engine v2.1 – استخدام service_role بشكل صحيح
 """
-import logging, asyncio
+import logging, asyncio, json, re, uuid
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone, timedelta
 from collections import Counter
 
 logger = logging.getLogger("unified_memory")
+
+ENTITY_CATEGORY_PREFIX = "__TCMA_ENTITY__:"
+MAX_ENTITY_BYTES = 65536
 
 try:
     from app.infrastructure.database.supabase_client import get_db
@@ -67,6 +70,7 @@ class UnifiedMemoryEngine:
             db = get_db()
             result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).order("created_at", desc=True).limit(50).execute()
             memories = result.data or []
+            memories = [m for m in memories if not str(m.get("arabic_category") or "").startswith(ENTITY_CATEGORY_PREFIX)]
             if not include_engine_outputs:
                 memories = [m for m in memories if not str(m.get("expressed_text") or "").startswith("[ENGINE:")]
             try:
@@ -104,6 +108,7 @@ class UnifiedMemoryEngine:
             cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
             result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).gte("created_at", cutoff).execute()
             memories = result.data or []
+            memories = [m for m in memories if not str(m.get("arabic_category") or "").startswith(ENTITY_CATEGORY_PREFIX)]
             emotions = [m.get("real_emotion", "neutral") for m in memories]
             counter = Counter(emotions)
             total = len(emotions)
@@ -115,7 +120,10 @@ class UnifiedMemoryEngine:
         try:
             db = get_db()
             result = db.table(TABLE_NAME).select("*").eq("user_id", user_id).gte("importance", 70).order("created_at", desc=True).limit(limit).execute()
-            return result.data or []
+            return [
+                row for row in (result.data or [])
+                if not str(row.get("arabic_category") or "").startswith(ENTITY_CATEGORY_PREFIX)
+            ]
         except Exception as e: return []
 
     async def get_memory_count(self, user_id: str) -> int:
@@ -168,7 +176,7 @@ class UnifiedMemoryEngine:
         for m in (res.data or []):
             try:
                 dt = datetime.fromisoformat(m.get("created_at",""))
-                if (dt.month, dt.day) == (now.month, now.day) and dt.year < now.year: out.append(m)
+                if (dt.month, dt.day) == (now.month, now.day) and dt.year < now.year and not str(m.get("arabic_category") or "").startswith(ENTITY_CATEGORY_PREFIX): out.append(m)
             except Exception: pass
         return out[:limit]
     async def get_most_used_capability(self, user_id):
@@ -177,7 +185,146 @@ class UnifiedMemoryEngine:
         freq = {}
         for r in (res.data or []):
             k = r.get("arabic_category") or ""
-            if k: freq[k] = freq.get(k, 0) + 1
+            if k and not k.startswith(ENTITY_CATEGORY_PREFIX): freq[k] = freq.get(k, 0) + 1
         return max(freq, key=freq.get) if freq else ""
+
+    @staticmethod
+    def _entity_category(entity_type: str) -> str:
+        if not isinstance(entity_type, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", entity_type):
+            raise ValueError("invalid_entity_type")
+        return f"{ENTITY_CATEGORY_PREFIX}{entity_type}"
+
+    @staticmethod
+    def _owner_from_entity_id(entity_id: str, payload: Optional[Dict[str, Any]] = None) -> str:
+        """Resolve the owner from an explicit payload or the canonical UUID key prefix."""
+        if isinstance(payload, dict) and isinstance(payload.get("user_id"), str):
+            owner_id = payload["user_id"]
+        elif isinstance(entity_id, str) and len(entity_id) >= 36:
+            candidate = entity_id[:36]
+            suffix = entity_id[36:]
+            if suffix and not suffix.startswith("_"):
+                raise ValueError("entity_owner_missing")
+            owner_id = candidate
+        else:
+            owner_id = entity_id
+        try:
+            return str(uuid.UUID(owner_id))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise ValueError("entity_owner_missing") from exc
+
+    @staticmethod
+    def _assert_active_entity_owner(db, user_id: str) -> None:
+        result = db.table("profiles").select("id,status,deleted_at").eq(
+            "id", user_id
+        ).limit(1).execute()
+        row = (getattr(result, "data", None) or [None])[0]
+        if not row or row.get("status") != "active" or row.get("deleted_at"):
+            raise PermissionError("entity_owner_not_active")
+
+    async def store_entity(self, entity_type: str, entity_id: str, data: Dict[str, Any]) -> str:
+        """Append a structured, owner-scoped entity snapshot to the canonical TCMA store."""
+        if not DB_AVAILABLE:
+            raise RuntimeError("memory_store_unavailable")
+        if not isinstance(entity_id, str) or not entity_id.strip() or len(entity_id) > 200:
+            raise ValueError("invalid_entity_id")
+        if not isinstance(data, dict):
+            raise ValueError("entity_payload_must_be_object")
+        category = self._entity_category(entity_type)
+        owner_id = self._owner_from_entity_id(entity_id, data)
+        payload = dict(data)
+        if payload.get("user_id") not in (None, owner_id):
+            raise PermissionError("entity_owner_mismatch")
+        payload["user_id"] = owner_id
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
+        if len(encoded.encode("utf-8")) > MAX_ENTITY_BYTES:
+            raise ValueError("entity_payload_too_large")
+        db = get_db()
+        self._assert_active_entity_owner(db, owner_id)
+        result = db.table(TABLE_NAME).insert({
+            "user_id": owner_id,
+            "expressed_text": f"[TCMA_ENTITY] {entity_type}",
+            "expressed_emotion": "neutral",
+            "real_emotion": "neutral",
+            "intensity": 0.5,
+            "confidence": 1.0,
+            "valence": 0.0,
+            "trigger": entity_id,
+            "cultural_context": encoded,
+            "arabic_category": category,
+            "importance": 50,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }).select("id").execute()
+        rows = getattr(result, "data", None) or []
+        if not rows:
+            raise RuntimeError("memory_entity_write_failed")
+        return str(rows[0].get("id") or "")
+
+    async def get_entity(self, entity_type: str, entity_id: str) -> Optional[Dict[str, Any]]:
+        """Read the newest structured entity snapshot, always scoped to its owner."""
+        if not DB_AVAILABLE:
+            raise RuntimeError("memory_store_unavailable")
+        category = self._entity_category(entity_type)
+        owner_id = self._owner_from_entity_id(entity_id)
+        db = get_db()
+        self._assert_active_entity_owner(db, owner_id)
+        result = db.table(TABLE_NAME).select(
+            "trigger,cultural_context,created_at"
+        ).eq("user_id", owner_id).eq("arabic_category", category).eq(
+            "trigger", entity_id
+        ).order("created_at", desc=True).limit(1).execute()
+        rows = getattr(result, "data", None) or []
+        if not rows:
+            return None
+        try:
+            payload = json.loads(rows[0].get("cultural_context") or "{}")
+        except (TypeError, ValueError) as exc:
+            logger.error("Malformed TCMA entity snapshot (%s)", type(exc).__name__)
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    async def get_entity_list(self, entity_type: str, user_id: str) -> List[Dict[str, Any]]:
+        """List the newest snapshot for each entity belonging to one active user."""
+        if not DB_AVAILABLE:
+            raise RuntimeError("memory_store_unavailable")
+        category = self._entity_category(entity_type)
+        owner_id = self._owner_from_entity_id(user_id)
+        db = get_db()
+        self._assert_active_entity_owner(db, owner_id)
+        result = db.table(TABLE_NAME).select(
+            "trigger,cultural_context,created_at"
+        ).eq("user_id", owner_id).eq("arabic_category", category).order(
+            "created_at", desc=True
+        ).limit(500).execute()
+        latest: Dict[str, Dict[str, Any]] = {}
+        for row in getattr(result, "data", None) or []:
+            entity_key = str(row.get("trigger") or "")
+            if not entity_key or entity_key in latest:
+                continue
+            try:
+                payload = json.loads(row.get("cultural_context") or "{}")
+            except (TypeError, ValueError):
+                continue
+            if isinstance(payload, dict):
+                payload.setdefault("entity_id", entity_key)
+                latest[entity_key] = payload
+        return list(latest.values())
+
+    async def append_to_entity(
+        self, entity_type: str, entity_id: str, field_name: str, value: Any,
+    ) -> str:
+        """Append one value to a list field and persist a new immutable snapshot."""
+        if not isinstance(field_name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", field_name):
+            raise ValueError("invalid_entity_field")
+        current = await self.get_entity(entity_type, entity_id)
+        if current is None:
+            raise LookupError("memory_entity_not_found")
+        values = current.get(field_name)
+        if values is None:
+            values = []
+        if not isinstance(values, list):
+            raise ValueError("entity_field_is_not_a_list")
+        current[field_name] = [*values, value]
+        return await self.store_entity(entity_type, entity_id, current)
+
 unified_memory_engine = UnifiedMemoryEngine()
 logger.info("✅ Unified Memory Engine v2.1 ready")
