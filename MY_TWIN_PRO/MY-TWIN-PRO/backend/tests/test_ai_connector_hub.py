@@ -221,10 +221,6 @@ async def test_context_bridge_reads_from_mytwin_owned_engines(monkeypatch):
             "personality_dna": {"empathy": 0.8},
         }
 
-    async def relationship(user_id):
-        calls["relationship"] = user_id
-        return {"bond_level": 72, "stage": "trusted", "trust_score": 0.8}
-
     class Memory:
         async def retrieve(self, **kwargs):
             calls["retrieve"] = kwargs
