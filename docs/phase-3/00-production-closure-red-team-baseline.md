@@ -23,11 +23,12 @@ Baseline commit: \`c377f254177a1df2a16a7cac257b6341d09e1724\`
 
 - Expo Router files: 8 (\`_layout\`, \`index\`, \`genesis\`, \`living-world\`, \`session-restore\`, \`forgot-password\`, \`paywall\`, \`projects\`).
 - Hooks: 8.
-- Zustand stores: 8.
+- Zustand stores: 7 (direct source-tree count; older Phase 2 inventory's count of 8 is stale).
 - Service modules: 17.
 - Backend route modules/files: 56.
 - The current route registry imports \`goals\`, \`relationship\`, \`self_routes\`, \`twin_state_routes\`, \`projects\`, \`stt_routes\`, and \`tts_routes\` as core imports. Earlier documentation describing several of these as optional is stale and must be refreshed.
 - \`twinApi.ts\` currently calls \`POST /api/memories/store\` and the relationship endpoints \`/state\`, \`/attachment\`, \`/journey\`, and \`/health\`. The previous crosswalk's memory/relationship mismatch claims are stale.
+- Living World imports nine capability surfaces: Study, Developer Lab, Business, Content Creator, Dream, Life Coach, Task Manager, AI Image, and Smart Home.
 - The previous crosswalk still identifies a need to prove all route registrations and full screen → hook/store → service → HTTP → FastAPI → DB → authorization → test paths. The inventory is not yet a complete per-capability traceability matrix.
 
 ## Live Supabase observations
@@ -39,6 +40,7 @@ Database status: \`ACTIVE_HEALTHY\`
 - Public schema contains **43** tables; RLS is enabled on all 43.
 - Current catalog query returned **0** public RLS policies, **0** table grants to \`anon\`/\`authenticated\`, and **0** public function grants to those client roles.
 - The zero-policy condition is consistent with the recent server-owned data-plane migrations and is fail-closed for direct client access because client table/function grants are absent. Do not add client policies or grants without a route-by-route ownership decision.
+- A read-only function/view audit found 11 SECURITY DEFINER functions, zero without an explicit search_path, zero anon/authenticated EXECUTE grants, and zero public views lacking security_invoker.
 - Supabase security advisor reports leaked-password protection disabled.
 - Performance advisor reports two foreign keys without covering indexes and 60 unused indexes. Unused indexes are not automatically safe to delete; confirm workload and retention before changes.
 - The current live catalog/migration snapshot differs from older Phase 2 documents that recorded 26 migrations and 36 policies. Older evidence must not be presented as current.
