@@ -21,12 +21,12 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 
 class ChatRequest(BaseModel):
-    message: str = ""
-    history: List[Dict[str, str]] = Field(default_factory=list)
-    lang: str = "ar"
+    message: str = Field("", max_length=2000)
+    history: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
+    lang: str = Field("ar", max_length=8)
     use_voice: bool = False
-    perception: Optional[Dict] = None
-    device_info: Optional[Dict] = None
+    perception: Optional[Dict] = Field(None, max_length=30)
+    device_info: Optional[Dict] = Field(None, max_length=30)
     requested_capability: Optional[Literal[
         "study", "dream", "business", "creator", "code_lab",
         "image_lab", "smart_home", "task_manager", "life_coach",
