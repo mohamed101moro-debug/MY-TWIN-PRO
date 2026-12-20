@@ -6,7 +6,7 @@ from app.twin_brain import unified_brain as brain_module
 @pytest.mark.asyncio
 async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatch):
     user_id = "authenticated-test-owner"
-    calls = {"memory": 0, "experience": 0, "working": 0, "archive": 0, "world": 0}
+    calls = {"memory": 0, "relationship": 0, "experience": 0, "working": 0, "archive": 0, "world": 0}
     chunks = []
 
     async def identity(*_args):
@@ -17,6 +17,9 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
 
     async def save_dna(*_args):
         return None
+
+    async def update_relationship(*_args, **_kwargs):
+        calls["relationship"] += 1
 
     async def relationship(*_args):
         return {"bond_level": 10, "phase": "trusted"}
@@ -52,6 +55,8 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
     monkeypatch.setattr(brain_module, "get_personality_dna", dna)
     monkeypatch.setattr(brain_module, "save_personality_dna", save_dna)
     monkeypatch.setattr(brain_module, "load_relationship", relationship)
+    from app.twin_state import relationship_service
+    monkeypatch.setattr(relationship_service, "update", update_relationship)
     monkeypatch.setattr(brain_module.unified_emotion_engine, "analyze", analyze_emotion)
     monkeypatch.setattr(brain_module.emotional_momentum_engine, "update_momentum", update_momentum)
     monkeypatch.setattr(brain_module.unified_memory_engine, "retrieve", retrieve_memory)
@@ -94,6 +99,7 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
     assert result["reply"] == "Hello from MyTwin."
     assert calls == {
         "memory": 1,
+        "relationship": 1,
         "experience": 1,
         "working": 1,
         "archive": 2,
