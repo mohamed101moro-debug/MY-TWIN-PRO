@@ -20,7 +20,7 @@ def _include_router_once(router: APIRouter) -> None:
     _registered_router_ids.add(router_id)
 
 
-from app.api.routes import auth, chat, memories, profile, goals, relationship, self_routes, twin_state_routes
+from app.api.routes import auth, chat, memories, profile, goals, relationship, self_routes, twin_state_routes, awareness_routes, projects, stats, recommendations, vision_routes
 from app.api.routes import study_routes, code_lab_routes, business_routes
 from app.api.routes import creator_routes, dream_routes, life_coach_routes
 from app.api.routes import image_lab_routes, smart_home_routes, task_manager_routes
@@ -29,7 +29,7 @@ from app.api.routes import perception_snapshot, push, system_routes
 from app.api.routes import challenge_routes, twin_eye_ai, agent_approvals, consent_routes, agent_task_runs
 
 for _module in (
-    auth, chat, memories, profile, goals, relationship, self_routes, twin_state_routes, study_routes, code_lab_routes, business_routes,
+    auth, chat, memories, profile, goals, relationship, self_routes, twin_state_routes, awareness_routes, projects, stats, recommendations, vision_routes, study_routes, code_lab_routes, business_routes,
     creator_routes, dream_routes, life_coach_routes, image_lab_routes,
     smart_home_routes, task_manager_routes, economy_routes, ads, billing,
     referral, push, perception_snapshot, system_routes, challenge_routes,
@@ -41,9 +41,9 @@ for _module in (
 # the core API from starting, and overlapping lists cannot duplicate endpoints.
 _OPTIONAL_ROUTER_MODULES = (
     "feedback", "graph_routes", "fingerprint_routes", "passport_routes",
-    "awareness_routes", "awareness_score_routes", "consciousness_routes", "meta_routes",
+    "awareness_score_routes", "consciousness_routes", "meta_routes",
     "onboarding", "account", "admin", "ai_trainer_routes", "avatar_routes", "sync_routes",
-    "projects", "stt_routes", "tts", "recommendations", "stats",
+    "stt_routes", "tts",
     "relationship_economy_routes", "dev",
     "study_routes", "creator_routes", "dream_routes", "image_lab_routes",
     "task_manager_routes", "smart_home_routes",
@@ -57,7 +57,7 @@ for _name in _OPTIONAL_ROUTER_MODULES:
     except Exception as exc:
         logger.warning("Optional router %s skipped (%s)", _name, type(exc).__name__)
 
-for _name in ("vision_routes", "ritual_routes", "tts_routes", "files"):
+for _name in ("ritual_routes", "tts_routes", "files"):
     try:
         _module = importlib.import_module(f"app.api.routes.{_name}")
         _router = getattr(_module, "router", None)
