@@ -48,17 +48,12 @@ async def initialize_required_capabilities(
                 if initialized is False:
                     raise RuntimeError("initializer_returned_false")
             else:
-                wired = False
                 set_ai = getattr(plugin, "set_ai_route", None)
                 set_memory = getattr(plugin, "set_memory_client", None)
-                if callable(set_ai):
-                    set_ai(ai_gateway.route)
-                    wired = True
-                if callable(set_memory):
-                    set_memory(memory_client)
-                    wired = True
-                if not wired:
+                if not callable(set_ai) or not callable(set_memory):
                     raise RuntimeError("missing_initialization_contract")
+                set_ai(ai_gateway.route)
+                set_memory(memory_client)
             is_initialized = getattr(plugin, "is_initialized", True)
             if is_initialized is False:
                 raise RuntimeError("plugin_reports_not_initialized")
