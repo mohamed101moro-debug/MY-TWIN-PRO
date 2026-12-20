@@ -123,7 +123,7 @@ export default function LivingWorld() {
     try { getVoice()?.start?.(); } catch {}
     try { const { refreshPlace } = require('../engine/place/PlaceBridge'); refreshPlace(userId); } catch {}
     light('perception', 3000);
-    (async () => { try { const d: any = await apiGet('/api/self/absence_summary'); if (d?.summary) setMessages(prev => (prev.length ? prev : [{ id: 'absence', sender: 'twin', text: d.summary }])); } catch {} })();
+    // Absence summary is not a backend capability yet; do not issue a guaranteed 404.
     (async () => { try { const last = await AsyncStorage.getItem('ritual_day'); const today = new Date().toDateString(); if (last !== today) { const r: any = await apiGet('/api/ritual/next'); if (r?.text) { setMessages(prev => [...prev, { id: 'ritual', sender: 'twin', text: r.text }]); await AsyncStorage.setItem('ritual_day', today); } } } catch {} })();
     const u1 = EventBus.on('MEMORY_SURFACED', () => light('memory'));
     const u2 = EventBus.on('MILESTONE_REACHED', () => light('goals'));
