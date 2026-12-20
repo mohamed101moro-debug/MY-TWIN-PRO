@@ -152,5 +152,5 @@ async def test_identity_fails_closed_when_canonical_profile_store_is_unavailable
         raise RuntimeError("database credentials or connection unavailable")
     monkeypatch.setattr(identity_service, "get_db", unavailable)
 
-    with pytest.raises(RuntimeError, match="twin_profile_unavailable"):
+    with pytest.raises(RuntimeError, match="canonical_twin_identity_unavailable"):
         await identity_service.get_identity(str(uuid4()))
