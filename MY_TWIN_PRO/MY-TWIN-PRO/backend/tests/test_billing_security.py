@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import base64
 import json
+import hashlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -90,6 +91,7 @@ async def test_verified_purchase_token_replay_does_not_extend_subscription(monke
         "id": "user-a",
         "tier": "plus",
         "subscription_expires": expiry,
+        "subscription_id": "play_" + hashlib.sha256(b"purchase-token-123").hexdigest()[:24],
     }
     db = FakeDB(lambda name: FakeQuery(
         data=existing_profile if name == "profiles"
