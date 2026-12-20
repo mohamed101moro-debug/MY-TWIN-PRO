@@ -293,3 +293,67 @@ async def test_play_subscriptions_v2_canceled_plan_keeps_access_until_expiry(mon
     assert state["valid"] is True
     assert state["auto_renewing"] is False
     assert state["subscription_state"] == "SUBSCRIPTION_STATE_CANCELED"
+
+
+@pytest.mark.asyncio
+async def test_expired_old_token_cannot_revoke_a_newer_profile_subscription(monkeypatch):
+    from app.api.routes import billing_routes
+    from app.domain.billing import play_verifier
+
+    purchase_token = "synthetic-old-purchase-token"
+    token_hash = __import__("hashlib").sha256(purchase_token.encode()).hexdigest()
+    expired = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    newer_expiry = (datetime.now(timezone.utc) + timedelta(days=60)).isoformat()
+    claim = {
+        "token_hash": token_hash,
+        "user_id": "user-a",
+        "product_id": "mytwin_plus_monthly",
+        "status": "verified",
+    }
+    profile = {
+        "tier": "premium",
+        "subscription_expires": newer_expiry,
+        "subscription_id": "play_newer-token-hash",
+    }
+    db = FakeDB(lambda name: FakeQuery(
+        data=[claim] if name == "purchase_token_claims"
+        else profile if name == "profiles"
+        else [],
+        table_name=name,
+    ))
+    monkeypatch.setattr(billing, "get_db", lambda: db)
+    monkeypatch.setenv("GOOGLE_PUBSUB_OIDC_AUDIENCE", "https://api.example.test/rtdn")
+    monkeypatch.setenv("GOOGLE_PUBSUB_OIDC_EMAIL", "pubsub-push@example.iam.gserviceaccount.com")
+    monkeypatch.setenv("ANDROID_PACKAGE_NAME", "com.soulsync.mytwin")
+    monkeypatch.setattr(
+        billing_routes,
+        "_verify_google_id_token",
+        lambda token, audience: {
+            "email": "pubsub-push@example.iam.gserviceaccount.com",
+            "email_verified": True,
+        },
+    )
+    monkeypatch.setattr(
+        play_verifier,
+        "get_subscription_state",
+        AsyncMock(return_value={"valid": False, "expires_at": expired}),
+    )
+    encoded = base64.b64encode(json.dumps({
+        "packageName": "com.soulsync.mytwin",
+        "subscriptionNotification": {
+            "subscriptionId": "mytwin_plus_monthly",
+            "purchaseToken": purchase_token,
+            "notificationType": 13,
+        },
+    }).encode("utf-8")).decode("ascii")
+
+    result = await billing_routes.rtdn(
+        {"message": {"data": encoded}},
+        authorization="Bearer signed-token",
+    )
+
+    assert result["status"] == "inactive"
+    assert not any(
+        name == "profiles" and query.update_values is not None
+        for name, query in db.queries
+    )
