@@ -24,7 +24,7 @@ import { useVoicePresence } from '../src/hooks/useVoicePresence';
 import { twinEyeIntegrationService } from '../src/services/TwinEyeIntegrationService';
 import ConsciousBeing from '../src/components/conscious/ConsciousBeing';
 import SoulObservatory from '../src/world/SoulObservatory/SoulObservatory';
-import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, FileText, Download } from 'lucide-react-native';
+import { Send, Mic, MicOff, Database, Eye, Heart, Sparkles, Target, Moon, X, Camera, FileText, Download, FolderOpen } from 'lucide-react-native';
 
 let _voiceEngine: any = null;
 const getVoice = () => { if (!_voiceEngine) { try { _voiceEngine = require('../engine/voice/VoiceEngine').voiceEngine; } catch {} } return _voiceEngine; };
@@ -571,6 +571,15 @@ export default function LivingWorld() {
               </Text>
             </TouchableOpacity>
           ))}
+          <TouchableOpacity
+            onPress={() => router.push('/projects')}
+            style={[styles.wing, { borderColor: accent + '88', backgroundColor: accent + '12' }]}
+            accessibilityRole="button"
+            accessibilityLabel={rtl.isRTL ? 'مشاريعي' : 'My projects'}
+          >
+            <FolderOpen size={15} stroke={accent} />
+            <Text style={[styles.wingText, { color: accent }]}>{rtl.isRTL ? 'مشاريعي' : 'Projects'}</Text>
+          </TouchableOpacity>
         </View>
         <Text style={[styles.status, { color: textSub }]}>
           {statusLine}{getSharedPlace() ? ` • 📍 ${getSharedPlace()}` : ''}{diag ? ` • ${diag}` : ''}

@@ -31,6 +31,7 @@ function RootNavigator() {
           <Stack.Screen name="forgot-password" />
           <Stack.Screen name="session-restore" />
           <Stack.Screen name="living-world" />
+          <Stack.Screen name="projects" />
         </Stack>
       </ErrorBoundary>
     </SafeAreaProvider>

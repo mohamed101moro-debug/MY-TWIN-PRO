@@ -23,6 +23,7 @@ export interface ProjectItem {
 
 interface ProjectStore {
   projects: ProjectItem[];
+  ownerId: string | null;
   loading: boolean;
   error: string | null;
   fetchProjects: (userId: string) => Promise<void>;
@@ -79,21 +80,33 @@ export const useProjectStore = create<ProjectStore>()(
   persist(
     (set, get) => ({
       projects: [],
+      ownerId: null,
       loading: false,
       error: null,
 
-      fetchProjects: async (_userId: string) => {
-        set({ loading: true, error: null });
+      fetchProjects: async (userId: string) => {
+        if (!userId) {
+          set({ projects: [], ownerId: null, loading: false, error: null });
+          return;
+        }
+        // Never display a previous account's persisted project cache after account switching.
+        if (get().ownerId !== userId) {
+          set({ projects: [], ownerId: userId, loading: true, error: null });
+        } else {
+          set({ loading: true, error: null });
+        }
         try {
           const res = await apiGet('/api/projects');
-          const projects = Array.isArray(res?.projects) ? res.projects.map(fromApiProject) : [];
-          set({ projects, loading: false });
+          const rows = res?.projects || res?.data?.projects || [];
+          const projects = Array.isArray(rows) ? rows.map(fromApiProject) : [];
+          set({ projects, ownerId: userId, loading: false, error: null });
         } catch {
-          set({ error: 'Failed to fetch projects', loading: false });
+          set({ ownerId: userId, error: 'Failed to fetch projects', loading: false });
         }
       },
 
       addProject: async (project) => {
+        if (!get().ownerId) { set({ error: 'Authentication required' }); return null; }
         const now = new Date().toISOString();
         const draft: ProjectItem = {
           ...project,
@@ -106,7 +119,7 @@ export const useProjectStore = create<ProjectStore>()(
         };
         try {
           const response = await apiPost('/api/projects', toApiProject(draft));
-          const saved = fromApiProject(response?.project || response);
+          const saved = fromApiProject(response?.project || response?.data?.project || response);
           if (!saved.id) throw new Error('PROJECT_CREATE_NOT_CONFIRMED');
           set((state) => ({ projects: [saved, ...state.projects.filter((item) => item.id !== saved.id)], error: null }));
           return saved;
@@ -167,13 +180,13 @@ export const useProjectStore = create<ProjectStore>()(
         if (!current) return;
         void get().updateProject(id, { aiContext: { ...current.aiContext, ...context } });
       },
-      clearProjects: () => set({ projects: [], error: null }),
+      clearProjects: () => set({ projects: [], ownerId: null, loading: false, error: null }),
     }),
     {
       name: 'mytwin-projects-v3',
       version: 3,
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({ projects: state.projects.slice(0, 100) }),
+      partialize: (state) => ({ projects: state.projects.slice(0, 100), ownerId: state.ownerId }),
     }
   )
 );
