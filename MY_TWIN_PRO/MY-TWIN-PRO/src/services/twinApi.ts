@@ -31,13 +31,12 @@ export async function sendMessage(
   message: string,
   history: Array<{ role: string; content: string }>,
   lang: string,
-  userId?: string
+  _userId?: string
 ): Promise<ChatResponse> {
   const response = await apiPost('/api/chat', {
     message,
     history,
     lang,
-    user_id: userId,
   });
   return response as ChatResponse;
 }
@@ -72,9 +71,8 @@ export async function getRecentMemories(userId: string, limit: number = 5): Prom
   return response;
 }
 
-export async function storeMemory(userId: string, content: string, type: string, importance: number): Promise<any> {
+export async function storeMemory(_userId: string, content: string, type: string, importance: number): Promise<any> {
   const response = await apiPost('/api/memories/store', {
-    user_id: userId,
     content,
     type,
     importance,
@@ -82,12 +80,12 @@ export async function storeMemory(userId: string, content: string, type: string,
   return response;
 }
 
-export async function getRelationshipHealth(userId: string): Promise<any> {
+export async function getRelationshipHealth(_userId: string): Promise<any> {
   const response = await apiGet('/api/relationship/health');
   return response;
 }
 
-export async function getRelationshipInsights(userId: string): Promise<any> {
+export async function getRelationshipInsights(_userId: string): Promise<any> {
   // Identity is derived from the bearer token by the backend.
   const [state, attachment, journey] = await Promise.all([
     apiGet('/api/relationship/state'),
