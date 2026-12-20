@@ -94,8 +94,8 @@ jobs:
           test -n "${API_URL:-}"
           test -n "${SERVICE_ROLE_KEY:-}"
           {
-            printf 'MYTWIN_TEST_SUPABASE_URL=%s\\n' "$API_URL"
-            printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\\n' "$SERVICE_ROLE_KEY"
+            printf 'MYTWIN_TEST_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\n' "$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
       - name: Full backend suite including live TCMA integration
         env:
