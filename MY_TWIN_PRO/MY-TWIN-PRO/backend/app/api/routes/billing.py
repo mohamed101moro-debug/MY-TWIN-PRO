@@ -275,7 +275,7 @@ async def restore_purchases(user_id: str = Depends(get_current_user_id)):
     now = datetime.now(timezone.utc).isoformat()
     try:
         last = _first(db.table("purchase_history").select(
-            "tier,expires_at,product_id"
+            "tier,expires_at,product_id,token_hash"
         ).eq("user_id", user_id).eq(
             "verification_status", "verified"
         ).gt("expires_at", now).order(
@@ -286,7 +286,7 @@ async def restore_purchases(user_id: str = Depends(get_current_user_id)):
         updated = _first(db.table("profiles").update({
             "tier": last["tier"],
             "subscription_expires": last["expires_at"],
-            "subscription_id": f"sub_restore_{user_id[:8]}_{last['tier']}",
+            "subscription_id": "play_" + str(last["token_hash"])[:24],
         }).eq("id", user_id).select("id").execute())
         if not updated:
             raise HTTPException(503, "SUBSCRIPTION_RESTORE_FAILED")
