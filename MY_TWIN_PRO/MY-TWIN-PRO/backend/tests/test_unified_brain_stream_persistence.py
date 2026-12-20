@@ -9,58 +9,55 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
     calls = {"memory": 0, "experience": 0, "working": 0, "archive": 0, "world": 0}
     chunks = []
 
-    monkeypatch.setattr(brain_module, "get_usage_summary", lambda *_args: {"messages": {"remaining": 5}})
-    monkeypatch.setattr(brain_module, "get_identity_context", async lambda *_args: {
-        "identity": {"name": "MyTwin"},
-        "presentation": {"name": "MyTwin"},
-    })
-    monkeypatch.setattr(brain_module, "get_personality_dna", async lambda *_args: {
-        "curiosity": 0.5, "empathy": 0.5,
-    })
-    monkeypatch.setattr(brain_module, "save_personality_dna", async lambda *_args: None)
-    monkeypatch.setattr(brain_module, "load_relationship", async lambda *_args: {
-        "bond_level": 10, "stage": "trusted",
-    })
-    monkeypatch.setattr(
-        brain_module.unified_emotion_engine,
-        "analyze",
-        async lambda **_kwargs: {
-            "primary_emotion": "neutral",
-            "real_emotion": "neutral",
-            "intensity": 0.3,
-        },
-    )
-    monkeypatch.setattr(
-        brain_module.emotional_momentum_engine,
-        "update_momentum",
-        async lambda **_kwargs: {"current_emotion": "neutral"},
-    )
-    monkeypatch.setattr(
-        brain_module.unified_memory_engine,
-        "retrieve",
-        async lambda **_kwargs: {"memories": [], "insights": []},
-    )
-    monkeypatch.setattr(
-        brain_module.unified_memory_engine,
-        "get_engine_outputs",
-        async lambda *_args, **_kwargs: [],
-    )
+    async def identity(*_args):
+        return {"identity": {"name": "MyTwin"}, "presentation": {"name": "MyTwin"}}
+
+    async def dna(*_args):
+        return {"curiosity": 0.5, "empathy": 0.5}
+
+    async def save_dna(*_args):
+        return None
+
+    async def relationship(*_args):
+        return {"bond_level": 10, "stage": "trusted"}
+
+    async def analyze_emotion(**_kwargs):
+        return {"primary_emotion": "neutral", "real_emotion": "neutral", "intensity": 0.3}
+
+    async def update_momentum(**_kwargs):
+        return {"current_emotion": "neutral"}
+
+    async def retrieve_memory(**_kwargs):
+        return {"memories": [], "insights": []}
+
+    async def get_engine_outputs(*_args, **_kwargs):
+        return []
 
     async def store_memory(**_kwargs):
         calls["memory"] += 1
-    monkeypatch.setattr(brain_module.unified_memory_engine, "store", store_memory)
 
     async def fake_stream(**_kwargs):
         yield "Hello "
         yield "from "
         yield "MyTwin."
-    monkeypatch.setattr(brain_module, "build_response_stream", fake_stream)
 
     async def capture_token(token):
         chunks.append(token)
 
     async def noop(*_args, **_kwargs):
         return None
+
+    monkeypatch.setattr(brain_module, "get_usage_summary", lambda *_args: {"messages": {"remaining": 5}})
+    monkeypatch.setattr(brain_module, "get_identity_context", identity)
+    monkeypatch.setattr(brain_module, "get_personality_dna", dna)
+    monkeypatch.setattr(brain_module, "save_personality_dna", save_dna)
+    monkeypatch.setattr(brain_module, "load_relationship", relationship)
+    monkeypatch.setattr(brain_module.unified_emotion_engine, "analyze", analyze_emotion)
+    monkeypatch.setattr(brain_module.emotional_momentum_engine, "update_momentum", update_momentum)
+    monkeypatch.setattr(brain_module.unified_memory_engine, "retrieve", retrieve_memory)
+    monkeypatch.setattr(brain_module.unified_memory_engine, "get_engine_outputs", get_engine_outputs)
+    monkeypatch.setattr(brain_module.unified_memory_engine, "store", store_memory)
+    monkeypatch.setattr(brain_module, "build_response_stream", fake_stream)
     monkeypatch.setattr(brain_module.cognitive_load_engine, "evaluate_load", noop)
     monkeypatch.setattr(brain_module.salience_engine, "evaluate_salience", noop)
 
@@ -71,10 +68,13 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
 
     async def experience(*_args, **_kwargs):
         calls["experience"] += 1
+
     async def working(*_args, **_kwargs):
         calls["working"] += 1
+
     async def archive(*_args, **_kwargs):
         calls["archive"] += 1
+
     async def world(*_args, **_kwargs):
         calls["world"] += 1
 
