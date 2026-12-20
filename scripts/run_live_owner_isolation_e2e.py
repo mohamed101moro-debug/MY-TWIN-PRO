@@ -152,14 +152,20 @@ def main():
         expect(status, {200}, "user A update own project", result)
         checks.append("user A update own project")
 
-        status, result = call("DELETE", "/api/projects/" + created_by_a, TOKEN_A)
+        deleted_a_id = created_by_a
+        status, result = call("DELETE", "/api/projects/" + deleted_a_id, TOKEN_A)
         expect(status, {200}, "user A delete own project", result)
         created_by_a = None
+        status, _ = call("GET", "/api/projects/" + deleted_a_id, TOKEN_A)
+        expect(status, {404}, "user A read after delete")
         checks.append("user A delete own project")
 
-        status, result = call("DELETE", "/api/projects/" + created_by_b, TOKEN_B)
+        deleted_b_id = created_by_b
+        status, result = call("DELETE", "/api/projects/" + deleted_b_id, TOKEN_B)
         expect(status, {200}, "user B cleanup own project", result)
         created_by_b = None
+        status, _ = call("GET", "/api/projects/" + deleted_b_id, TOKEN_B)
+        expect(status, {404}, "user B read after delete")
         checks.append("user B delete own project")
 
         print(json.dumps({"status": "passed", "checks": checks}, ensure_ascii=False))
