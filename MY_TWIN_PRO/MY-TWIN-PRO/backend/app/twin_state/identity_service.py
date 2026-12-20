@@ -151,7 +151,7 @@ async def _build_state(user_id: str, twin_name: str = "MyTwin") -> Dict[str, Any
         "twin_gender": str(profile.get("twin_gender") or "female")[:24],
         "personality": str(profile.get("twin_style") or "supportive")[:80],
         "personality_dna": dna,
-        "identity_source": state["identity_source"],
+        "identity_source": "twin_internal_states.continuity_snapshot.identity" if identity else "twin_internal_states.personality_dna",
         "continuity_revision": revision,
     }
     traits_str = "، ".join(state["traits"][:6])
@@ -175,7 +175,7 @@ async def get_identity(user_id: str, twin_name: str = "MyTwin", lang: str = "ar"
         "evolution_stage": state["evolution_stage"],
         "interaction_count": state["interaction_count"],
         "description": state.get(f"description_{language}", state["description_ar"]),
-        "identity_source": "twin_internal_states.continuity_snapshot.identity" if identity else "twin_internal_states.personality_dna",
+        "identity_source": state["identity_source"],
         "presentation_source": "profiles",
     }
 
