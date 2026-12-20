@@ -74,7 +74,7 @@ async def test_life_coach_exposes_current_goal_assessment_contract():
 
 
 @pytest.mark.asyncio
-async def test_smart_home_command_uses_sync_action_log_and_async_state_storage(monkeypatch):
+async def test_smart_home_command_uses_tcma_proposal_and_async_state_storage(monkeypatch):
     from app.features.smart_home.smart_home_orchestrator import SmartHomeOrchestrator
     import app.memory.emotional.emotional_memory as emotional_memory
 
