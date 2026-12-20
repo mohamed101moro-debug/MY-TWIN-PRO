@@ -77,6 +77,6 @@ async def test_engine_output_payload_is_not_truncated_and_remains_namespace_scop
     own = await unified_memory.unified_memory_engine.get_engine_outputs("user-a", "reflection")
     foreign = await unified_memory.unified_memory_engine.get_engine_outputs("user-b", "reflection")
 
-    assert json.loads(own["memories"][0]["content"]) == output
-    assert len(own["memories"][0]["content"]) > 500
-    assert foreign["memories"] == []
+    assert json.loads(own[0]["content"]) == output
+    assert len(own[0]["content"]) > 500
+    assert foreign == []
