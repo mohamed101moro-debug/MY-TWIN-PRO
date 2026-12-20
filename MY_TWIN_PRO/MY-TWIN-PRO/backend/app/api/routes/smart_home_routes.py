@@ -91,12 +91,16 @@ async def request_home_assistant_action(
         "data": req.data,
     }
     from app.features.tools.tool_executor import tool_executor
-    result = await tool_executor.execute(
-        "device_control",
-        json.dumps(payload, ensure_ascii=False, sort_keys=True),
-        user_id,
-        tier,
-    )
+    from app.features.tools.approval_service import ApprovalStoreUnavailable
+    try:
+        result = await tool_executor.execute(
+            "device_control",
+            json.dumps(payload, ensure_ascii=False, sort_keys=True),
+            user_id,
+            tier,
+        )
+    except ApprovalStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="APPROVAL_STORE_UNAVAILABLE") from exc
     if isinstance(result, dict) and result.get("status") == "approval_required":
         return result
     if isinstance(result, dict) and result.get("status") in {"denied", "blocked"}:
