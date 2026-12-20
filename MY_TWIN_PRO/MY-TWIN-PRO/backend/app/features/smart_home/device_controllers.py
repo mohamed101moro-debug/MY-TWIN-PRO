@@ -164,6 +164,7 @@ async def discover_devices(user_id: str) -> list:
             "entity_id": entity_id,
             "name": str(attrs.get("friendly_name") or entity_id)[:120],
             "domain": entity_id.split(".", 1)[0],
+            "area_id": str(attrs.get("area_id") or "")[:80],
             "state": str(state.get("state") or "unknown")[:40],
         })
     return devices
