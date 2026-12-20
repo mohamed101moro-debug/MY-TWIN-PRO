@@ -63,27 +63,27 @@ def _validate_service_payload(service: str, data: dict) -> bool:
         return False
     try:
         if service == "climate.set_temperature":
-            value = float(data.get("temperature"))
-            return 5 <= value <= 35 and len(data) == 1
+            value = data.get("temperature")
+            return isinstance(value, (int, float)) and not isinstance(value, bool) and 5 <= float(value) <= 35 and len(data) == 1
         if service == "climate.set_hvac_mode":
             return data.get("hvac_mode") in {"off", "heat", "cool", "auto", "dry", "fan_only"} and len(data) == 1
         if service == "fan.set_percentage":
-            value = int(data.get("percentage"))
-            return 0 <= value <= 100 and len(data) == 1
+            value = data.get("percentage")
+            return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= float(value) <= 100 and len(data) == 1
         if service == "media_player.volume_set":
-            value = float(data.get("volume_level"))
-            return 0 <= value <= 1 and len(data) == 1
+            value = data.get("volume_level")
+            return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= float(value) <= 1 and len(data) == 1
         if service == "cover.set_cover_position":
-            value = int(data.get("position"))
-            return 0 <= value <= 100 and len(data) == 1
+            value = data.get("position")
+            return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= float(value) <= 100 and len(data) == 1
         if service == "light.turn_on":
-            if "brightness" in data and not 0 <= int(data["brightness"]) <= 255:
+            if "brightness" in data and (not isinstance(data["brightness"], (int, float)) or isinstance(data["brightness"], bool) or not 0 <= float(data["brightness"]) <= 255):
                 return False
-            if "color_temp" in data and not 153 <= int(data["color_temp"]) <= 500:
+            if "color_temp" in data and (not isinstance(data["color_temp"], (int, float)) or isinstance(data["color_temp"], bool) or not 153 <= float(data["color_temp"]) <= 500):
                 return False
             if "rgb_color" in data:
                 rgb = data["rgb_color"]
-                if not isinstance(rgb, list) or len(rgb) != 3 or any(not 0 <= int(x) <= 255 for x in rgb):
+                if not isinstance(rgb, list) or len(rgb) != 3 or any(not isinstance(x, (int, float)) or isinstance(x, bool) or not 0 <= float(x) <= 255 for x in rgb):
                     return False
             return True
         return not data
