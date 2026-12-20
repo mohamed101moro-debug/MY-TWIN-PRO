@@ -32,16 +32,29 @@ async def store_relationship_snapshot(
         res = db.table(TABLE_NAME).insert(payload).execute()
         return res.data[0]["id"] if res.data else ""
     except Exception as e:
-        logger.error(f"فشل تخزين اللقطة: {e}")
+        logger.error("Relationship snapshot write failed (%s)", type(e).__name__)
         return ""
 
 async def get_relationship_insights(user_id: str) -> Dict[str, Any]:
     db = get_db()
     try:
         res = db.table(TABLE_NAME).select("*").eq("user_id", user_id).order("created_at", desc=True).limit(10).execute()
-        if not res.data or len(res.data) < 2:
-            return {"trend": "stable", "insight": "لا توجد بيانات كافية", "cultural_note": ""}
-        first, last = res.data[0], res.data[-1]
+        if not res.data:
+            return {
+                "trend": "stable", "trust_level": 0, "openness_level": 0,
+                "stage": "stranger", "insights": [], "cultural_note": "",
+            }
+        first = res.data[0]
+        if len(res.data) < 2:
+            return {
+                "trend": "stable",
+                "trust_level": first.get("trust", 0),
+                "openness_level": first.get("openness", 0),
+                "stage": first.get("relationship_stage", "stranger"),
+                "insights": [],
+                "cultural_note": "",
+            }
+        last = res.data[-1]
         trust_change = first["trust"] - last["trust"]
         openness_change = first["openness"] - last["openness"]
         insights = []
@@ -52,11 +65,12 @@ async def get_relationship_insights(user_id: str) -> Dict[str, Any]:
         return {
             "trend": "improving" if trust_change > 0 else "declining",
             "trust_level": first["trust"], "openness_level": first["openness"],
+            "stage": first.get("relationship_stage", "stranger"),
             "insights": insights,
             "cultural_note": "العائلة قد تكون مفتاح الثقة" if "العائلة" in str(sensitive) else "",
         }
     except Exception as e:
-        logger.error(f"فشل تحليل العلاقة: {e}")
+        logger.error("Relationship insight read failed (%s)", type(e).__name__)
         return {"trend": "stable", "insight": "خطأ في التحليل"}
 
 async def analyze_social_context(
@@ -85,8 +99,10 @@ async def get_relationship_context_for_response(
     attachment = await detect_attachment_style(user_id)
     return {
         "relationship": {
-            "trust": rel_insights.get("trust_level", 50),
-            "openness": rel_insights.get("openness_level", 50),
+            "trust": rel_insights.get("trust_level", 0),
+            "openness": rel_insights.get("openness_level", 0),
+            "bond_level": rel_insights.get("trust_level", 0),
+            "stage": rel_insights.get("stage", "stranger"),
             "trend": rel_insights.get("trend", "stable"),
             "insights": rel_insights.get("insights", []),
         },
