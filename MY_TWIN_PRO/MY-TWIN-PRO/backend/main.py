@@ -127,7 +127,7 @@ async def log_requests(request: Request, call_next):
     return response
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):
-    rid = uuid.uuid4().hex[:12]; logger.error(f"[{rid}] unhandled: {exc}")
+    rid = uuid.uuid4().hex[:12]; logger.error("[%s] unhandled request failure (%s)", rid, type(exc).__name__)
     return JSONResponse(status_code=500, content={"error": {"code": "INTERNAL",
         "message": "لحظة صعوبة عابرة. أنا ما زلت هنا.", "request_id": rid}})
 @app.get("/")
