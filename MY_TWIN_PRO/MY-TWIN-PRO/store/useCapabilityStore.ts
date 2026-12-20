@@ -75,23 +75,23 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
 
   generateBusinessIdea: async (userId, budget, interests, location, lang) => {
     if (!consumeIfNeeded('business_canvas')) return { error: 'no_credits' };
-    return await apiPost('/api/business/generate-idea', { user_id: userId, budget, interests, location, lang });
+    return await apiPost('/api/business/generate-ideas', { user_id: userId, budget, interests, location, language: lang });
   },
   analyzeMarket: async (userId, query, lang) => {
     if (!consumeIfNeeded('business_canvas')) return { error: 'no_credits' };
-    return await apiPost('/api/business/market-research', { user_id: userId, query, lang });
+    return await apiPost('/api/business/analyze-market', { user_id: userId, idea: query, language: lang });
   },
   generateFeasibility: async (userId, idea, budget, lang) => {
     if (!consumeIfNeeded('business_feasibility')) return { error: 'no_credits' };
-    return await apiPost('/api/business/feasibility', { user_id: userId, idea, budget, lang });
+    return await apiPost('/api/business/feasibility', { user_id: userId, idea, budget, language: lang });
   },
   generateBusinessCanvas: async (userId, idea, lang) => {
     if (!consumeIfNeeded('business_canvas')) return { error: 'no_credits' };
-    return await apiPost('/api/business/canvas', { user_id: userId, idea, lang });
+    return await apiPost('/api/business/canvas', { user_id: userId, idea, language: lang });
   },
   generateMarketingPlan: async (userId, idea, budget, lang) => {
     if (!consumeIfNeeded('business_canvas')) return { error: 'no_credits' };
-    return await apiPost('/api/business/marketing-plan', { user_id: userId, idea, budget, lang });
+    return await apiPost('/api/business/marketing-plan', { user_id: userId, idea, budget, language: lang });
   },
 
   startStudySession: async (userId, concept, lang) => {
@@ -101,22 +101,22 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
     return result;
   },
   getStudyQuestion: async (userId, topic, lang) => {
-    return await apiPost('/api/study/question', { user_id: userId, topic, lang });
+    return await apiPost('/api/study/questions', { user_id: userId, concept: topic, language: lang });
   },
   answerStudyQuestion: async (userId, questionId, answer, lang) => {
-    return await apiPost('/api/study/answer', { user_id: userId, question_id: questionId, answer, lang });
+    return await apiPost('/api/study/answer', { user_id: userId, answer });
   },
   endStudySession: async (userId) => {
-    await apiPost('/api/study/end', { user_id: userId });
+    await apiPost(`/api/study/end?user_id=${encodeURIComponent(userId)}`, {});
     set({ activeStudySession: null });
   },
 
   startCoachingSession: async (userId, topic, lang) => {
     if (!consumeIfNeeded('life_coach_session')) return { error: 'no_credits' };
-    return await apiPost('/api/life-coach/start', { user_id: userId, topic, lang });
+    return await apiPost('/api/life-coach/session', { user_id: userId, topic, lang });
   },
   getLifeAdvice: async (userId, topic, lang) => {
-    return await apiPost('/api/life-coach/advice', { user_id: userId, topic, lang });
+    return await apiPost('/api/life-coach/session', { user_id: userId, topic, lang });
   },
   getNutritionPlan: async (userId, goal, lang) => {
     return await apiPost('/api/life-coach/nutrition', { user_id: userId, goal, lang });
@@ -134,7 +134,7 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
     return await apiGet(`/api/smart-home/status?user_id=${userId}`);
   },
   sendDeviceCommand: async (userId, device, command) => {
-    return await apiPost('/api/smart-home/command', { user_id: userId, device, command });
+    return await apiPost('/api/smart-home/command', { user_id: userId, command: `${device}: ${command}` });
   },
   smartHomeCommand: async (userId, command) => {
     return await apiPost('/api/smart-home/command', { user_id: userId, command });
@@ -147,30 +147,30 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
   },
   generateContent: async (userId, type, topic, lang) => {
     if (!consumeIfNeeded('content_creation')) return { error: 'no_credits' };
-    return await apiPost('/api/content/generate', { user_id: userId, type, topic, lang });
+    return await apiPost('/api/creator/write', { user_id: userId, part: type, instructions: `${topic}\nLanguage: ${lang}` });
   },
 
   createTask: async (userId, title, dueDate, priority) => {
-    const res = await apiPost('/api/tasks/create', { user_id: userId, title, due_date: dueDate, priority });
+    const res = await apiPost('/api/pass/tasks/create', { title, due_date: dueDate, priority });
     set((s) => ({ tasks: [...s.tasks, res.task || res] }));
     return res;
   },
   listTasks: async (userId) => {
-    try { const res = await apiGet(`/api/tasks?user_id=${userId}`); set({ tasks: res.tasks || res || [] }); } catch (e) {}
+    try { const res = await apiGet('/api/pass/tasks'); set({ tasks: res.tasks || res || [] }); } catch (e) {}
   },
   completeTask: async (userId, taskId) => {
-    const res = await apiPost('/api/tasks/complete', { user_id: userId, task_id: taskId });
+    const res = await apiPost(`/api/pass/tasks/complete?task_id=${encodeURIComponent(taskId)}`, {});
     set((s) => ({ tasks: s.tasks.map((t: any) => t.id === taskId ? { ...t, status: 'completed' } : t) }));
     return res;
   },
 
   generateCode: async (userId, prompt, language) => {
     if (!consumeIfNeeded('code_generation')) return { error: 'no_credits' };
-    return await apiPost('/api/code-lab/generate', { user_id: userId, prompt, language });
+    return await apiPost('/api/code-lab/generate-code', { user_id: userId, code: prompt, lang: language });
   },
   debugCode: async (userId, code, language) => {
     if (!consumeIfNeeded('code_generation')) return { error: 'no_credits' };
-    return await apiPost('/api/code-lab/debug', { user_id: userId, code, language });
+    return await apiPost('/api/code-lab/debug', { user_id: userId, code, lang: language });
   },
 
   interpretDream: async (userId, dreamText, lang) => {
@@ -179,7 +179,7 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
   },
 
   getUserStats: async (userId) => {
-    try { const res = await apiGet(`/api/stats/dashboard?user_id=${userId}`); set({ userStats: res }); } catch (e) {}
+    try { const res = await apiGet('/api/stats/dashboard'); set({ userStats: res }); } catch (e) {}
   },
   getRecommendations: async (userId) => {
     try { const res = await apiGet(`/api/recommendations/daily?user_id=${userId}`); set({ recommendations: res.recommendations?.map((r: any) => r.message) || [] }); } catch (e) {}
