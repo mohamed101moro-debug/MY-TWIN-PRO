@@ -287,10 +287,10 @@ async def chat_stream(
             check = validate_response(accumulated, req.message.strip())
             if check.action != "deliver":
                 raise RuntimeError("stream_output_blocked")
-            # Hold a short safety look-behind so prohibited phrases are checked
+            # Hold a 32-character safety look-behind so prohibited phrases are checked
             # before the corresponding tail reaches the client.
-            if len(pending) > 64:
-                safe_chunk, pending = pending[:-64], pending[-64:]
+            if len(pending) > 32:
+                safe_chunk, pending = pending[:-32], pending[-32:]
                 await queue.put({"type": "token", "text": safe_chunk})
 
         async def run_brain():
