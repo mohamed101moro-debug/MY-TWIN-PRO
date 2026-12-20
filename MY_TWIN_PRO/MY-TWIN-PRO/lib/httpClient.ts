@@ -384,6 +384,7 @@ export async function apiStream(
         newline = buffer.indexOf('\n');
       }
     }
+    buffer += decoder.decode();
     if (!receivedDone && buffer.trim()) handleLine(buffer);
     if (!finalResult) throw new Error('CHAT_STREAM_FINAL_MISSING');
     onDone();
