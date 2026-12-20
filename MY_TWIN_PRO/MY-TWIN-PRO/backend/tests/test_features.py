@@ -79,7 +79,9 @@ async def test_smart_home_command_uses_sync_action_log_and_async_state_storage(m
     import app.memory.emotional.emotional_memory as emotional_memory
 
     plugin = SmartHomeOrchestrator()
-    assert await plugin.initialize(FakeGateway(), FakeMemory()) is True
+    fake_memory = FakeMemory()
+    assert await plugin.initialize(FakeGateway(), fake_memory) is True
+    assert plugin.automation.memory_client is fake_memory
     environment = {
         "rooms": {"living_room": {"devices": [], "lighting": "off", "occupancy": False}},
         "outdoor": {"weather": {}, "hour": 12},
