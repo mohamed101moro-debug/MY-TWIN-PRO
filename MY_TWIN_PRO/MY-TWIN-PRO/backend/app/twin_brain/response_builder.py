@@ -230,7 +230,7 @@ async def _compose_prompt(
         if item
     ][:6]
     bond_level = emotion.get("bond_level", identity.get("bond_level", 0))
-    relationship_phase = _safe_prompt_text(identity.get("phase", "stranger"), 40)
+    relationship_phase = _safe_prompt_text(emotion.get("relationship_phase", identity.get("phase", "stranger")), 40)
     evolution_stage = identity.get("evolution_stage", 0)
     current_emotion = _safe_prompt_text(emotion.get("current_emotion", "neutral"), 40)
     real_emotion = _safe_prompt_text(emotion.get("real_emotion", current_emotion), 40)
