@@ -49,11 +49,6 @@ async def chat(req: ChatRequest, user_id: str = Depends(get_current_user_id), ti
         except Exception:
             pass
         return build_envelope(base, rid)
-    try:
-        from app.features.economy.tier_gate import assert_daily_cap
-        await assert_daily_cap(user_id, get_db())
-    except ImportError:
-        pass
     if req.requested_capability:
         from app.core.capability_gate import can_use_capability
         gate = await can_use_capability(user_id, tier, req.requested_capability)
@@ -75,6 +70,12 @@ async def chat(req: ChatRequest, user_id: str = Depends(get_current_user_id), ti
                 "capability_denied": True,
                 "capability_reason": gate["reason"],
             }, rid)
+    try:
+        from app.features.economy.tier_gate import assert_daily_cap
+        await assert_daily_cap(user_id, get_db())
+    except ImportError:
+        pass
+
     res = None
     try:
         from app.core.soul_core import soul_kernel, SoulEvent

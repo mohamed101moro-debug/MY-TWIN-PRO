@@ -60,13 +60,13 @@ export default function DreamCapability() {
   };
 
   const handleQuickAction = async (actionType: string) => {
-    if (!inputText.trim() || isProcessing || !userId) return;
+    if ((['interpret', 'symbols'].includes(actionType) && !inputText.trim()) || isProcessing || !userId) return;
     setActiveAction(actionType);
     setIsProcessing(true);
     setLastResponse('');
     try {
       const lang = rtl.isRTL ? 'ar' : 'en';
-      const value = inputText.trim();
+      const value = inputText.trim() || actionType;
       let result: any;
       if (actionType === 'interpret') {
         result = await apiPost('/api/dreams/interpret', { user_id: userId, dream_text: value, lang }, 60000);

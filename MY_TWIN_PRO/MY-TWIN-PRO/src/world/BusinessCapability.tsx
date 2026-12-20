@@ -152,7 +152,8 @@ export default function BusinessCapability() {
       if (action.type === 'full_plan') payload.industry = '';
       const result: any = await apiPost(endpoint, payload, 60000);
       if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Business request failed'));
-      const reply = RESPONSE_TEXT;
+      const data = result?.data ?? result;
+      const reply = typeof data === 'string' ? data : data?.reply || data?.summary || data?.plan || data?.message || JSON.stringify(data);
       const newSession: BusinessSession = { id: Date.now().toString(), title: idea.substring(0, 60), type: action.type, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
