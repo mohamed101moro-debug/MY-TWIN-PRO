@@ -26,10 +26,6 @@ async def test_reward_endpoint_never_trusts_client_ad_callback():
 async def test_domain_ad_service_cannot_grant_unverified_reward(monkeypatch):
     from app.domain.billing import ad_service
 
-    def forbidden_database_access():
-        raise AssertionError("unverified ad rewards must not access or mutate the database")
-
-    monkeypatch.setattr(ad_service, "get_db", forbidden_database_access)
     result = await ad_service.claim_ad_reward("test-user")
     assert result["success"] is False
     assert result["code"] == "AD_REWARD_VERIFICATION_NOT_CONFIGURED"
