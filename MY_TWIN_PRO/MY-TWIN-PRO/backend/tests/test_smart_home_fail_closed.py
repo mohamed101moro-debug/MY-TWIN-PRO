@@ -82,3 +82,18 @@ def test_home_assistant_requires_non_empty_explicit_entity_allowlist(monkeypatch
     assert devices._configured() is True
     assert devices._entity_allowed("light.office") is True
     assert devices._entity_allowed("light.bedroom") is False
+
+
+@pytest.mark.asyncio
+async def test_home_assistant_service_boundary_rejects_non_object_data(monkeypatch):
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_OWNER_USER_ID", "owner-a")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_URL", "https://home-assistant.example")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_TOKEN", "test-token")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", {"light.office"})
+
+    class UnexpectedSession:
+        def __init__(self, *_args, **_kwargs):
+            raise AssertionError("invalid payload must be rejected before network access")
+
+    monkeypatch.setattr(devices.aiohttp, "ClientSession", UnexpectedSession)
+    assert await devices.ha_call_service("owner-a", "light.turn_on", "light.office", []) is False
