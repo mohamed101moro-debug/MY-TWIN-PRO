@@ -53,6 +53,9 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
     monkeypatch.setattr(brain_module, "get_personality_dna", dna)
     monkeypatch.setattr(brain_module, "save_personality_dna", save_dna)
     from app.twin_state import relationship_service
+    async def load_relationship(*_args, **_kwargs):
+        return {"bond_level": 10, "trust": 10, "stage": "trusted", "interaction_count": 1}
+    monkeypatch.setattr(relationship_service, "load", load_relationship)
     monkeypatch.setattr(relationship_service, "update", update_relationship)
     monkeypatch.setattr(brain_module.unified_emotion_engine, "analyze", analyze_emotion)
     monkeypatch.setattr(brain_module.emotional_momentum_engine, "update_momentum", update_momentum)
