@@ -1,5 +1,6 @@
 """Owner-scoped Home Assistant v1 adapter. No simulation or success fallback."""
 import logging
+import hmac
 import os
 import re
 from urllib.parse import urlparse
@@ -33,11 +34,7 @@ ENTITY_ID_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 
 def is_home_assistant_owner(user_id: str | None) -> bool:
-    return bool(
-        HOME_ASSISTANT_OWNER_USER_ID
-        and user_id
-        and user_id == HOME_ASSISTANT_OWNER_USER_ID
-    )
+    return bool(HOME_ASSISTANT_OWNER_USER_ID and user_id and hmac.compare_digest(str(user_id).lower(), HOME_ASSISTANT_OWNER_USER_ID.lower()))
 
 
 def _configured() -> bool:
@@ -97,7 +94,7 @@ def _validate_service_payload(service: str, data: dict) -> bool:
 async def _request(method: str, path: str, user_id: str, json_data=None):
     if not is_home_assistant_owner(user_id) or not _configured():
         return None
-    timeout = aiohttp.ClientTimeout(total=8)
+    timeout = aiohttp.ClientTimeout(total=4)
     headers = {
         "Authorization": f"Bearer {HOME_ASSISTANT_TOKEN}",
         "Content-Type": "application/json",
@@ -174,12 +171,13 @@ async def discover_devices(user_id: str) -> list:
 
 def connection_status(user_id: str) -> dict:
     owner = is_home_assistant_owner(user_id)
+    configured = owner and _configured()
     return {
         "platform": "home_assistant",
-        "configured": _configured(),
+        "configured": configured,
         "authorized_owner": owner,
         "connected": False,
         "mode": "awaiting_owner_configuration" if not owner else (
-            "configured" if _configured() else "awaiting_https_url_and_token"
+            "configured" if configured else "awaiting_https_url_and_token"
         ),
     }
