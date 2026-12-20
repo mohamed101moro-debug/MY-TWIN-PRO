@@ -114,3 +114,60 @@ async def test_user_scope_rejects_non_string_identity_payload():
     with pytest.raises(HTTPException) as error:
         await enforce_user_scope(make_request(method="POST", body=body), "user-a")
     assert error.value.status_code == 403
+
+
+def test_all_nine_capability_routers_bind_request_identity_guard():
+    from app.api.dependencies.auth import get_current_user_id
+    from app.api.dependencies.user_scope import enforce_user_scope
+    from app.api.routes import (
+        business_routes,
+        code_lab_routes,
+        creator_routes,
+        dream_routes,
+        image_lab_routes,
+        life_coach_routes,
+        smart_home_routes,
+        study_routes,
+    )
+
+    guarded_routers = (
+        business_routes.router,
+        code_lab_routes.router,
+        creator_routes.router,
+        dream_routes.router,
+        image_lab_routes.router,
+        life_coach_routes.router,
+        smart_home_routes.router,
+        study_routes.router,
+    )
+    for router in guarded_routers:
+        assert any(
+            getattr(dependency, "dependency", None) is enforce_user_scope
+            for dependency in router.dependencies
+        ), f"{router.prefix} is missing enforce_user_scope"
+
+    # PASS/task manager uses explicit token-derived principal dependencies
+    # rather than a router-level user_scope dependency.
+    from fastapi.routing import APIRoute
+    from app.api.routes.task_manager_routes import router as pass_router
+
+    protected_paths = {
+        "/api/pass/tasks/create",
+        "/api/pass/tasks",
+        "/api/pass/tasks/complete",
+        "/api/pass/tasks/reopen",
+        "/api/pass/dashboard",
+        "/api/pass/habits",
+        "/api/pass/habits/track",
+    }
+    registered = {
+        route.path: route
+        for route in pass_router.routes
+        if isinstance(route, APIRoute) and route.path in protected_paths
+    }
+    assert set(registered) == protected_paths
+    for path, route in registered.items():
+        assert any(
+            dependency.call is get_current_user_id
+            for dependency in route.dependant.dependencies
+        ), f"{path} is missing token-derived user identity"
