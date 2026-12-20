@@ -41,13 +41,33 @@ export const useRelationshipStore = create<RelationshipState>()(
       getEnergyPercent: () => get().twinEnergy,
 
       getRelationshipInsights: async (userId) => {
-        try { await apiGet(`/api/relationship/insights?user_id=${userId}`); } catch (e) {}
+        try {
+          const encodedUserId = encodeURIComponent(userId);
+          const [state, attachment, journey] = await Promise.all([
+            apiGet(`/api/relationship/state?user_id=${encodedUserId}`),
+            apiGet(`/api/relationship/attachment?user_id=${encodedUserId}`),
+            apiGet(`/api/relationship/journey?user_id=${encodedUserId}`),
+          ]);
+          set({
+            journeyPhase: journey?.phase || get().journeyPhase,
+            attachmentStyle: attachment?.data?.style || attachment?.data?.label || get().attachmentStyle,
+          });
+          return { state, attachment, journey };
+        } catch (error) {
+          console.warn('[Relationship] insights unavailable:', error instanceof Error ? error.message : 'unknown');
+        }
       },
       getRelationshipHealth: async (userId) => {
-        try { await apiGet(`/api/relationship/health?user_id=${userId}`); } catch (e) {}
+        try {
+          return await apiGet(`/api/relationship/health?user_id=${encodeURIComponent(userId)}`);
+        } catch (error) {
+          console.warn('[Relationship] health unavailable:', error instanceof Error ? error.message : 'unknown');
+        }
       },
-      getMemories: async (userId, limit = 20) => {
-        try { await apiGet(`/api/memories?user_id=${userId}&limit=${limit}`); } catch (e) {}
+      getMemories: async (_userId, limit = 20) => {
+        try { return await apiGet(`/api/memories?limit=${limit}`); } catch (error) {
+          console.warn('[Relationship] memories unavailable:', error instanceof Error ? error.message : 'unknown');
+        }
       },
       getWeeklyReport: async (userId) => {
         try { await apiGet(`/api/reports/weekly?user_id=${userId}`); } catch (e) {}
