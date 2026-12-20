@@ -105,7 +105,7 @@ async def get_or_create_person(
                 "mention_count": new_count,
                 "importance_score": new_importance,
                 "last_mentioned": datetime.now(timezone.utc).isoformat(),
-            }).eq("id", person["id"]).execute()
+            }).eq("id", person["id"]).eq("user_id", user_id).execute()
             person["mention_count"] = new_count
             person["importance_score"] = new_importance
             return person
@@ -134,20 +134,34 @@ async def get_person_network(user_id: str, min_importance: int = 10) -> List[Dic
 async def link_emotion_to_person(user_id: str, person_id: str, emotion: str, emotion_memory_id: Optional[str] = None) -> bool:
     db = get_db()
     try:
-        db.table(TABLE_EMOTION_LINKS).insert({"user_id": user_id, "person_id": person_id, "emotion": emotion, "emotion_memory_id": emotion_memory_id, "created_at": datetime.now(timezone.utc).isoformat()}).execute()
-        person = db.table(TABLE_PERSONS).select("emotional_associations").eq("id", person_id).single().execute()
-        if person.data:
-            assoc = person.data.get("emotional_associations", []) or []
-            for a in assoc:
-                if a.get("emotion") == emotion:
-                    a["count"] = a.get("count", 0) + 1
-                    break
-            else:
-                assoc.append({"emotion": emotion, "count": 1})
-            db.table(TABLE_PERSONS).update({"emotional_associations": assoc}).eq("id", person_id).execute()
+        # Verify ownership before both reading and writing the social node.
+        person = db.table(TABLE_PERSONS).select("emotional_associations").eq(
+            "id", person_id
+        ).eq("user_id", user_id).single().execute()
+        if not person.data:
+            return False
+
+        db.table(TABLE_EMOTION_LINKS).insert({
+            "user_id": user_id,
+            "person_id": person_id,
+            "emotion": emotion,
+            "emotion_memory_id": emotion_memory_id,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }).execute()
+
+        assoc = person.data.get("emotional_associations", []) or []
+        for item in assoc:
+            if item.get("emotion") == emotion:
+                item["count"] = item.get("count", 0) + 1
+                break
+        else:
+            assoc.append({"emotion": emotion, "count": 1})
+        db.table(TABLE_PERSONS).update({
+            "emotional_associations": assoc,
+        }).eq("id", person_id).eq("user_id", user_id).execute()
         return True
     except Exception as e:
-        logger.error(f"فشل ربط العاطفة: {e}")
+        logger.error("Emotion/person link failed (%s)", type(e).__name__)
         return False
 
 SENSITIVE_TOPIC_PATTERNS = {
@@ -164,12 +178,17 @@ async def detect_and_store_sensitive_topic(user_id: str, person_id: str, message
         keywords = lang_dict.get(language, []) + lang_dict.get("en", [])
         for kw in keywords:
             if kw.lower() in message.lower():
-                person = db.table(TABLE_PERSONS).select("sensitive_topics_around_person").eq("id", person_id).single().execute()
-                if person.data:
-                    topics = person.data.get("sensitive_topics_around_person", []) or []
-                    if topic not in topics:
-                        topics.append(topic)
-                        db.table(TABLE_PERSONS).update({"sensitive_topics_around_person": topics}).eq("id", person_id).execute()
+                person = db.table(TABLE_PERSONS).select(
+                    "sensitive_topics_around_person"
+                ).eq("id", person_id).eq("user_id", user_id).single().execute()
+                if not person.data:
+                    return None
+                topics = person.data.get("sensitive_topics_around_person", []) or []
+                if topic not in topics:
+                    topics.append(topic)
+                    db.table(TABLE_PERSONS).update({
+                        "sensitive_topics_around_person": topics,
+                    }).eq("id", person_id).eq("user_id", user_id).execute()
                 return topic
     return None
 
