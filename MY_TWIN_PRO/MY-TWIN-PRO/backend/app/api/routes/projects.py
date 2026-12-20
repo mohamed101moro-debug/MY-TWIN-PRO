@@ -33,8 +33,8 @@ class ProjectUpdate(BaseModel):
 
 
 def _database():
-    from app.infrastructure.database.supabase_client import get_supabase_client
-    client = get_supabase_client()
+    from app.infrastructure.database.supabase_client import get_db
+    client = get_db()
     if client is None:
         raise HTTPException(status_code=503, detail="PROJECT_STORE_UNAVAILABLE")
     return client
