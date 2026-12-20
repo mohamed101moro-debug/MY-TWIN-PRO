@@ -77,3 +77,21 @@ This is **not yet a complete Phase 2 closure**. Remaining evidence required:
 - Verify server-side authorization and data ownership for every operation.
 - Complete database table/column/FK/RLS/GRANT/RPC mapping and test references.
 - Record actual test run/CI evidence for the mapping checks.
+
+
+## 7. Phase 3 closure addendum — 2026-12-20
+
+This document records the earlier source snapshot. The following contracts were verified or corrected on `phase-3-production-hardening`:
+
+- `POST /api/chat/stream` is now a registered SSE endpoint. It uses the canonical UnifiedTwinBrain pipeline and emits token events before the final response envelope. Buffered and streaming chat no longer use competing identity/memory paths.
+- The mobile streaming client parses `text/event-stream`, token events, final envelope, cancellation and error events.
+- The memory write contract is `POST /api/memories/store`; the unsupported root memory POST is not used.
+- The Living World screen no longer requests the unmatched `/api/self/absence_summary` endpoint.
+- Relationship service calls use the registered state, attachment, health and journey endpoints.
+- Nine specialist capability plugins are required during startup. Capability readiness and required route-prefix readiness are included in `/ready`; a failed/missing capability or route prevents readiness.
+- Approval status now has an owner-scoped `GET /api/agent/approvals/{approval_id}` endpoint that omits the stored payload, payload hash and idempotency key.
+- Smart Home exposes owner-bound Home Assistant device discovery and an approval-gated device-action route. The adapter requires HTTPS, an explicit owner ID and a non-empty entity allowlist; the backend verifies the resulting device state.
+
+The latest observed backend run reported 270 passed and 13 skipped, with compilation and architecture gates passing. Frontend typecheck/tests passed. Android compilation was still running at the last check. The 13 skips include the opt-in live JWT HTTP test because its dedicated user-token secrets were not configured.
+
+The live production deployment still runs the `main` branch. This PR's branch changes have not been deployed; post-deploy route inventory and smoke tests remain a release gate.
