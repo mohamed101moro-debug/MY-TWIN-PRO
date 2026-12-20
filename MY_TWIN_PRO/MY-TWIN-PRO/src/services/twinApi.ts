@@ -1,4 +1,4 @@
-import { apiPost, apiGet, apiStream } from '../../lib/httpClient';
+import { apiPost, apiGet } from '../../lib/httpClient';
 
 export interface ChatResponse {
   reply: string;
@@ -50,24 +50,30 @@ export async function streamMessage(
   lang?: string
 ): Promise<void> {
   try {
-    await apiStream('/api/chat/stream', { message, lang }, onChunk, onDone, onError);
+    const response = await apiPost('/api/chat', { message, lang });
+    const reply = typeof response?.reply === 'string' ? response.reply : '';
+    if (!reply) throw new Error('CHAT_RESPONSE_MISSING_REPLY');
+    // The production API currently exposes a single-response chat contract.
+    // Preserve the callback interface without calling a nonexistent stream route.
+    onChunk(reply);
+    onDone();
   } catch (e: any) {
     onError(e.message || 'Stream error');
   }
 }
 
 export async function getTwinState(userId: string, lang: string): Promise<TwinStateResponse> {
-  const response = await apiGet(`/api/twin/state?user_id=${userId}&lang=${lang}`);
+  const response = await apiGet(`/api/twin/state?lang=${encodeURIComponent(lang)}`);
   return response as TwinStateResponse;
 }
 
 export async function getRecentMemories(userId: string, limit: number = 5): Promise<any> {
-  const response = await apiGet(`/api/memories?user_id=${userId}&limit=${limit}`);
+  const response = await apiGet(`/api/memories?limit=${limit}`);
   return response;
 }
 
 export async function storeMemory(userId: string, content: string, type: string, importance: number): Promise<any> {
-  const response = await apiPost('/api/memories', {
+  const response = await apiPost('/api/memories/store', {
     user_id: userId,
     content,
     type,
@@ -77,11 +83,16 @@ export async function storeMemory(userId: string, content: string, type: string,
 }
 
 export async function getRelationshipHealth(userId: string): Promise<any> {
-  const response = await apiGet(`/api/relationship?user_id=${userId}`);
+  const response = await apiGet(`/api/relationship/health?user_id=${encodeURIComponent(userId)}`);
   return response;
 }
 
 export async function getRelationshipInsights(userId: string): Promise<any> {
-  const response = await apiGet(`/api/relationship/insights?user_id=${userId}`);
-  return response;
+  const encodedUserId = encodeURIComponent(userId);
+  const [state, attachment, journey] = await Promise.all([
+    apiGet(`/api/relationship/state?user_id=${encodedUserId}`),
+    apiGet(`/api/relationship/attachment?user_id=${encodedUserId}`),
+    apiGet(`/api/relationship/journey?user_id=${encodedUserId}`),
+  ]);
+  return { state, attachment, journey };
 }
