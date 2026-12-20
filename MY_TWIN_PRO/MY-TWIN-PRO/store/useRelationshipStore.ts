@@ -39,13 +39,12 @@ export const useRelationshipStore = create<RelationshipState>()(
       updateBond: (val) => set({ bondLevel: Math.min(100, Math.round(val)) }),
       getEnergyPercent: () => get().twinEnergy,
 
-      getRelationshipInsights: async (userId) => {
+      getRelationshipInsights: async (_userId) => {
         try {
-          const encodedUserId = encodeURIComponent(userId);
           const [state, attachment, journey] = await Promise.all([
-            apiGet(`/api/relationship/state?user_id=${encodedUserId}`),
-            apiGet(`/api/relationship/attachment?user_id=${encodedUserId}`),
-            apiGet(`/api/relationship/journey?user_id=${encodedUserId}`),
+            apiGet('/api/relationship/state'),
+            apiGet('/api/relationship/attachment'),
+            apiGet('/api/relationship/journey'),
           ]);
           set({
             journeyPhase: journey?.phase || get().journeyPhase,
@@ -56,9 +55,9 @@ export const useRelationshipStore = create<RelationshipState>()(
           console.warn('[Relationship] insights unavailable:', error instanceof Error ? error.message : 'unknown');
         }
       },
-      getRelationshipHealth: async (userId) => {
+      getRelationshipHealth: async (_userId) => {
         try {
-          return await apiGet(`/api/relationship/health?user_id=${encodeURIComponent(userId)}`);
+          return await apiGet('/api/relationship/health');
         } catch (error) {
           console.warn('[Relationship] health unavailable:', error instanceof Error ? error.message : 'unknown');
         }
