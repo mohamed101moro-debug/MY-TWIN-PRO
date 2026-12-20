@@ -91,6 +91,16 @@ class UnifiedTwinBrain:
             reply = "".join(chunks)
             if not reply.strip():
                 raise RuntimeError("empty_stream_response")
+        # Safety validation is part of the canonical brain, before any assistant
+        # output is committed to memory.
+        from app.safety.safety_layer import validate_response
+        from app.core.living_messages import CRISIS_NOTE
+        safety = validate_response(reply, message)
+        if safety.action == "regenerate":
+            reply = "دعني أصغِ بشكل أدق. أنا معك، وأفهم ما تشاركه."
+        elif safety.action == "crisis" and safety.notes:
+            reply = reply + "\n\n" + CRISIS_NOTE
+
         importance = self._importance(intensity, bond)
         await unified_memory_engine.store(user_id=user_id, content=message, reply=reply, emotion=effective, importance=importance, lang=lang)
         try: await cognitive_load_engine.evaluate_load(user_id=user_id, current_task="conversation", task_complexity=intensity)
