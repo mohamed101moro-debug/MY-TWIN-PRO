@@ -15,7 +15,7 @@ export function useTwinBrain(initialUserId: string = '', initialLang: string = '
   const bridgeRef = useRef(unifiedBrainBridge);
   const tier = useTwinStore(s => s.tier) || 'free';
   bridgeRef.current.setUserId(initialUserId); bridgeRef.current.setLang(initialLang);
-  const sendMessage = useCallback(async (message: string): Promise<UnifiedResponse> => {
+  const sendMessage = useCallback(async (message: string, onChunk?: (text: string) => void): Promise<UnifiedResponse> => {
     setIsThinking(true);
     EventBus.emit('AI_START_THINKING', { intent: message, confidence: 0.8 });
     stateBus.patch({ thinking: true, focus: 0.8 });
@@ -46,7 +46,7 @@ export function useTwinBrain(initialUserId: string = '', initialLang: string = '
       const requestedCapability = intent.confidence >= 0.6 && intent.capability !== 'general'
         ? backendCapability[intent.capability]
         : undefined;
-      const response = await bridgeRef.current.process(message, perceptionData, tier, device_info, requestedCapability);
+      const response = await bridgeRef.current.process(message, perceptionData, tier, device_info, requestedCapability, onChunk);
       // The backend is authoritative: never open a protected panel after a denied capability request.
       if (requestedCapability && response && !response.capability_denied) {
         capabilityResolver.activate(intent.capability);
