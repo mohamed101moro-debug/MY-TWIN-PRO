@@ -159,7 +159,49 @@ class UnifiedMemoryEngine:
             if strict: raise RuntimeError("engine_memory_read_failed") from exc
             return []
     async def get_capability_memories(self, user_id, capability, limit=10):
-        return (await self.retrieve(user_id, capability, limit=limit)).get("memories", [])
+        """Return only memories explicitly tagged for this capability and owner.
+
+        Capability memory must not alias the user's entire recent memory stream:
+        doing so duplicates every memory into every workspace and creates false
+        cross-capability links in the client orchestrator.
+        """
+        if not DB_AVAILABLE or not user_id or not str(capability).strip():
+            return []
+        try:
+            safe_limit = max(1, min(int(limit), 100))
+            db = get_db()
+            query = (
+                db.table(TABLE_NAME)
+                .select("id,user_id,expressed_text,real_emotion,importance,created_at,arabic_category")
+                .eq("user_id", user_id)
+                .eq("arabic_category", str(capability).strip()[:64])
+                .order("created_at", desc=True)
+            )
+            try:
+                from app.features.economy.tier_gate import memory_days
+                retention_days = await memory_days(user_id, db)
+                if retention_days and retention_days < 999:
+                    cutoff = (
+                        datetime.now(timezone.utc) - timedelta(days=retention_days)
+                    ).isoformat()
+                    query = query.gte("created_at", cutoff)
+            except Exception:
+                # Retention service availability must not broaden owner/category scope.
+                pass
+            result = query.limit(safe_limit).execute()
+            return [
+                row for row in (getattr(result, "data", None) or [])
+                if isinstance(row, dict)
+                and row.get("user_id") == user_id
+                and row.get("arabic_category") == str(capability).strip()[:64]
+            ]
+        except Exception as exc:
+            logger.warning(
+                "Capability memory read failed for %s (%s)",
+                str(capability)[:64],
+                type(exc).__name__,
+            )
+            return []
     async def get_on_this_day(self, user_id, limit=5):
         if not DB_AVAILABLE: return []
         db = get_db(); now = datetime.now(timezone.utc)
