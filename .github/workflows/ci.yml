@@ -113,7 +113,7 @@ jobs:
           set -euo pipefail
           DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1)"
           test -n "$DB_CONTAINER"
-          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261220214500_serialize_twin_task_run_state_transitions.sql
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261220220000_serialize_twin_task_run_state_transitions.sql
       - name: Verify cancellation serializes against concurrent task claim
         shell: bash
         run: |
