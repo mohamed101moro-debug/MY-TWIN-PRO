@@ -3,8 +3,6 @@
 ===========================
 يتحقق من أن جميع طبقات الذاكرة تعمل معًا بسلاسة.
 """
-import uuid
-
 import pytest
 
 pytestmark = pytest.mark.integration
@@ -14,9 +12,9 @@ class TestTCMAIntegration:
     """التحقق من عمل الذاكرة معًا."""
 
     @pytest.mark.asyncio
-    async def test_full_memory_pipeline(self):
+    async def test_full_memory_pipeline(self, test_user_id):
         """اختبار تدفق الذاكرة: مشاعر -> استنتاج -> هوية -> رسم بياني."""
-        user_id = str(uuid.uuid4())
+        user_id = test_user_id
 
         # 1. الذاكرة العاطفية وتحليل السياق العربي.
         from app.memory.emotional.emotional_memory import (
@@ -56,7 +54,7 @@ class TestTCMAIntegration:
         insights = await get_user_insights(user_id, min_confidence=0.3)
         assert len(insights.get("insights", [])) > 0
 
-        # 3. الهوية: user_id UUID لأن العمود في قاعدة البيانات من نوع uuid.
+        # 3. الهوية: user_id UUID وملف الاختبار موجود في قاعدة الاختبار المعزولة.
         from app.memory.identity.identity_model import (
             analyze_and_update_identity,
             get_identity,
@@ -89,12 +87,10 @@ class TestTCMAIntegration:
 
 
 @pytest.mark.asyncio
-async def test_multi_feature_context():
+async def test_multi_feature_context(test_user_id):
     """اختبار عقد Cross-Feature Analyzer مع قاعدة اختبار معزولة."""
-    user_id = str(uuid.uuid4())
-
     from app.core.cross_feature_analyzer import analyzer
-    result = await analyzer.analyze(user_id)
+    result = await analyzer.analyze(test_user_id)
 
     assert "cross_insights" in result
     assert isinstance(result["cross_insights"], list)
