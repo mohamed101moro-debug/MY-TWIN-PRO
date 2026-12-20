@@ -35,7 +35,7 @@ jest.mock('../../store/useTwinStore', () => ({
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiGet, getStoredToken, removeToken } from '../../lib/httpClient';
+import { apiGet, apiPost, setToken, getStoredToken, removeToken } from '../../lib/httpClient';
 import { authService } from '../services/authService';
 
 describe('session restoration under transient infrastructure failures', () => {
@@ -43,6 +43,22 @@ describe('session restoration under transient infrastructure failures', () => {
     jest.clearAllMocks();
     (getStoredToken as jest.Mock).mockResolvedValue('valid-access-token');
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue('user-a');
+  });
+
+  it('does not persist a local user when secure token storage fails', async () => {
+    (apiPost as jest.Mock).mockResolvedValue({
+      token: 'access-token',
+      refresh_token: 'refresh-token',
+      user_id: 'user-a',
+      onboarded: true,
+    });
+    (setToken as jest.Mock).mockRejectedValue(new Error('secure storage unavailable'));
+
+    await expect(authService.login('user@example.com', 'password'))
+      .rejects.toThrow('secure storage unavailable');
+
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+    expect(removeToken).toHaveBeenCalled();
   });
 
   it.each([408, 425, 429, 500, 502, 503, 504])(

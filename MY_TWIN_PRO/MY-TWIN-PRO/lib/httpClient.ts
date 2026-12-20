@@ -21,13 +21,13 @@ const REFRESH_TOKEN_KEY = 'mytwin-refresh-token';
 // إدارة الـ Token
 // ================================================================
 export async function setToken(token: string): Promise<void> {
-  try { await SecureStore.setItemAsync(TOKEN_KEY, token, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK }); }
-  catch (e) { console.warn('[HTTP] setToken failed:', e); }
+  if (!token) throw new Error('ACCESS_TOKEN_REQUIRED');
+  await SecureStore.setItemAsync(TOKEN_KEY, token, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
 }
 
 export async function setRefreshToken(token: string): Promise<void> {
-  try { await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK }); }
-  catch (e) { console.warn('[HTTP] setRefreshToken failed:', e); }
+  if (!token) throw new Error('REFRESH_TOKEN_REQUIRED');
+  await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
 }
 
 export async function getStoredRefreshToken(): Promise<string | null> {
@@ -36,8 +36,13 @@ export async function getStoredRefreshToken(): Promise<string | null> {
 }
 
 export async function removeToken(): Promise<void> {
-  try { await Promise.all([SecureStore.deleteItemAsync(TOKEN_KEY), SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)]); }
-  catch (e) { console.warn('[HTTP] removeToken failed:', e); }
+  const results = await Promise.allSettled([
+    SecureStore.deleteItemAsync(TOKEN_KEY),
+    SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+  ]);
+  if (results.some(result => result.status === 'rejected')) {
+    console.warn('[HTTP] removeToken could not clear all secure entries');
+  }
 }
 
 export async function getStoredToken(): Promise<string | null> {
@@ -92,8 +97,13 @@ async function refreshSession(): Promise<string | null> {
     if (!response.ok) return null;
     const data = await response.json();
     if (!data?.token) return null;
-    await setToken(data.token);
-    if (data.refresh_token) await setRefreshToken(data.refresh_token);
+    try {
+      await setToken(data.token);
+      if (data.refresh_token) await setRefreshToken(data.refresh_token);
+    } catch {
+      await removeToken();
+      return null;
+    }
     return data.token;
   } catch {
     return null;

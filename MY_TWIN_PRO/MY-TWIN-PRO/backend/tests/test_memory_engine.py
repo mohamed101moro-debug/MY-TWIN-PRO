@@ -1,4 +1,5 @@
 """Current TCMA memory contracts; deterministic and isolated from Supabase."""
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -182,3 +183,34 @@ async def test_capability_memory_reads_are_scoped_by_owner_and_capability(monkey
     assert [item["id"] for item in result] == ["study-a"]
     assert database.query.filters["user_id"] == "user-a"
     assert database.query.filters["arabic_category"] == "study"
+
+@pytest.mark.asyncio
+async def test_unified_memory_retrieval_restores_assistant_reply_and_related_context(monkeypatch):
+    now = datetime.now(timezone.utc).isoformat()
+    rows = [{
+        "id": "pair-1",
+        "user_id": "user-a",
+        "expressed_text": "I finished my goal",
+        "real_emotion": "joy",
+        "importance": 85,
+        "created_at": now,
+        "cultural_context": json.dumps({
+            "assistant_reply": "I remember that milestone.",
+            "language": "en",
+            "related_to": ["goal:one"],
+        }),
+    }]
+    monkeypatch.setattr(unified_memory, "DB_AVAILABLE", True)
+    monkeypatch.setattr(unified_memory, "get_db", lambda: _Database(rows))
+
+    async def no_expiry(_user_id, _db):
+        return 999
+
+    from app.features.economy import tier_gate
+    monkeypatch.setattr(tier_gate, "memory_days", no_expiry)
+
+    result = await unified_memory.UnifiedMemoryEngine().retrieve("user-a", "goal", limit=5)
+
+    assert result["memories"][0]["assistant_reply"] == "I remember that milestone."
+    assert result["memories"][0]["related_to"] == ["goal:one"]
+    assert result["memories"][0]["language"] == "en"

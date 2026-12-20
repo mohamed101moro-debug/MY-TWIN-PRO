@@ -17,12 +17,23 @@ except ImportError:
 TABLE_NAME = "emotional_memory"
 
 class UnifiedMemoryEngine:
-    async def store(self, user_id: str, content: str, reply: str, emotion: str = "neutral", importance: int = 50, lang: str = "ar", category: Optional[str] = None) -> Optional[str]:
+    async def store(self, user_id: str, content: str, reply: str, emotion: str = "neutral", importance: int = 50, lang: str = "ar", category: Optional[str] = None, related_to: Optional[List[str]] = None) -> Optional[str]:
         if not DB_AVAILABLE: return None
         try:
+            import json
             db = get_db()
+            related_links = [
+                item.strip()[:128] for item in (related_to or [])
+                if isinstance(item, str) and item.strip()
+            ][:20]
+            memory_context = {
+                "assistant_reply": str(reply or "")[:1500],
+                "language": str(lang or "ar")[:8],
+                "related_to": related_links,
+            }
             payload = {
                 "user_id": user_id, "expressed_text": content[:500],
+                "cultural_context": json.dumps(memory_context, ensure_ascii=False),
                 "expressed_emotion": emotion, "real_emotion": emotion,
                 "intensity": importance / 100, "confidence": 0.7,
                 "valence": 0.2 if emotion in ["joy", "love"] else -0.2 if emotion in ["sadness", "fear", "anger"] else 0.0,
@@ -94,7 +105,26 @@ class UnifiedMemoryEngine:
                 scored.append({**m, "_score": score})
             scored.sort(key=lambda x: x["_score"], reverse=True)
             top = scored[:limit]
-            return {"memories": [{"id": m.get("id"), "content": m.get("expressed_text", ""), "emotion": m.get("real_emotion", "neutral"), "importance": m.get("importance", 50), "created_at": m.get("created_at")} for m in top], "count": len(top)}
+            formatted = []
+            for memory in top:
+                try:
+                    metadata = json.loads(memory.get("cultural_context") or "{}")
+                except (TypeError, ValueError):
+                    metadata = {}
+                if not isinstance(metadata, dict):
+                    metadata = {}
+                related = metadata.get("related_to")
+                formatted.append({
+                    "id": memory.get("id"),
+                    "content": memory.get("expressed_text", ""),
+                    "emotion": memory.get("real_emotion", "neutral"),
+                    "importance": memory.get("importance", 50),
+                    "created_at": memory.get("created_at"),
+                    "assistant_reply": str(metadata.get("assistant_reply") or "")[:1500],
+                    "related_to": related if isinstance(related, list) else [],
+                    "language": str(metadata.get("language") or "ar")[:8],
+                })
+            return {"memories": formatted, "count": len(formatted)}
         except Exception as e:
             logger.error(f"استرجاع الذاكرة فشل: {e}")
             if strict: raise RuntimeError("memory_retrieval_failed") from e

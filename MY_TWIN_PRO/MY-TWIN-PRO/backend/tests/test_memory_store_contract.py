@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -37,16 +38,22 @@ async def test_store_persists_frontend_memory_category(monkeypatch):
     memory_id = await unified_memory.unified_memory_engine.store(
         user_id="00000000-0000-4000-8000-000000000001",
         content="A meaningful user memory",
-        reply="",
+        reply="A useful response from MyTwin",
         emotion="neutral",
         importance=70,
+        lang="ar",
         category="learning",
+        related_to=["person:mimi", "goal:continuity"],
     )
 
     assert memory_id == "memory-123"
     assert database.table_name == "emotional_memory"
     assert database.table_instance.payload["arabic_category"] == "learning"
     assert database.table_instance.payload["importance"] == 70
+    stored_context = json.loads(database.table_instance.payload["cultural_context"])
+    assert stored_context["assistant_reply"] == "A useful response from MyTwin"
+    assert stored_context["language"] == "ar"
+    assert stored_context["related_to"] == ["person:mimi", "goal:continuity"]
 
 
 @pytest.mark.asyncio

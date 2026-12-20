@@ -51,9 +51,25 @@ class UnifiedTwinBrain:
                     "emotion": effective,
                     "task": "emotional" if effective in {"sadness", "fear", "anger", "love"} else "general",
                     "engine_context": f"[STATE] Emotion: {effective} | Bond: {bond} | Tier: {tier} " + (extra_context or "")}
+        recent_conversations = []
+        for memory in relevant:
+            user_text = str(memory.get("content") or "").strip()
+            if user_text:
+                recent_conversations.append({
+                    "role": "user",
+                    "content": user_text,
+                    "importance": memory.get("importance", 50),
+                })
+            assistant_text = str(memory.get("assistant_reply") or "").strip()
+            if assistant_text:
+                recent_conversations.append({
+                    "role": "assistant",
+                    "content": assistant_text,
+                    "importance": memory.get("importance", 50),
+                })
         reply = await build_response(user_id=user_id, message=message, identity_context=identity,
             emotion_context={"current_emotion": current_emotion, "real_emotion": effective, "intensity": intensity},
-            memory_context={"recent_conversations": [{"role": "user", "content": m.get("content", ""), "importance": m.get("importance", 50)} for m in relevant]},
+            memory_context={"recent_conversations": recent_conversations},
             strategy=strategy, lang=lang, tier=tier)
         importance = self._importance(intensity, bond)
         await unified_memory_engine.store(user_id=user_id, content=message, reply=reply, emotion=effective, importance=importance, lang=lang)

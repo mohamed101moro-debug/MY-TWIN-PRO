@@ -20,13 +20,13 @@ Target project: `nckgqvpocawknhkruhip` (My Twin).
 
 The `supabase/migrations` filenames for the lifecycle, task-runtime, billing, referral, consent, and usage migrations now use the exact versions recorded by Supabase. This prevents the CLI from treating already-applied connector migrations as new pending migrations.
 
-Three older database ledger entries predate the current checked-in migration set and have no matching SQL file in this repository:
+Three earliest migration versions have matching filenames in the branch, but the exact original SQL bodies applied to production have not been independently verified from the migration-history interface:
 
-- `20261023205148_p0_lifecycle_columns_and_private_table_lockdown`
-- `20261023205513_revoke_client_execute_rls_event_function`
-- `20261023210130_p0_revoke_non_row_level_client_privileges`
+- `20261023205148_p0_lifecycle_columns_and_private_table_lockdown` is alter-only and assumes `public.profiles`, `public.twin_internal_states`, `public.twin_events` and `public.identity_versions` already exist.
+- `20261023205513_revoke_client_execute_rls_event_function` assumes `public.rls_auto_enable()` already exists.
+- `20261023210130_p0_revoke_non_row_level_client_privileges` hardens existing public tables and defines the event-trigger function, but does not create the application base schema.
 
-Their effects are present in the live database, but their original SQL bodies were not recoverable from the connected migration-history interface. Do not fabricate historical SQL or re-run substitute migrations under those version numbers. Restore the originals from the team's migration backup/source-control history before attempting a full clean-room database reconstruction.
+These version-named files are not a clean-room bootstrap. Their presence and matching version numbers do not prove that they reproduce the original applied bodies or create the base tables. Do not invent a baseline or claim a full migration replay. Restore the verified original migration source or a reviewed schema snapshot before attempting a full clean-room database reconstruction.
 
 ## Remaining production checks
 
