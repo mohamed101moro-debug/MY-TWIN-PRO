@@ -25,17 +25,17 @@ This database is not using client-side RLS policies as the primary owner boundar
 
 Live catalog query found these 11 public SECURITY DEFINER functions; all are executable by service_role and not executable by anon/authenticated:
 
-- cancel_twin_task_run(p_run_id, p_user_id)
-- claim_next_twin_task_step(p_run_id, p_user_id, p_lease_seconds)
-- commit_twin_life_intention(p_user_id, ...)
-- consume_daily_feature(p_user_id, p_feature, p_limit)
-- consume_daily_message(p_user_id, p_limit)
-- create_twin_task_run(p_user_id, p_title, p_idempotency_key, p_steps)
-- ensure_twin_entity_identity(p_user_id)
-- redeem_referral(p_referred_user_id, p_code)
-- resolve_twin_task_approval_step(p_approval_id, p_user_id, ...)
-- transition_twin_task_step(p_step_id, p_run_id, p_user_id, p_lease_token, ...)
-- rls_auto_enable()
+- cancel_twin_task_run
+- claim_next_twin_task_step
+- commit_twin_life_intention
+- consume_daily_feature
+- consume_daily_message
+- create_twin_task_run
+- ensure_twin_entity_identity
+- redeem_referral
+- resolve_twin_task_approval_step
+- rls_auto_enable
+- transition_twin_task_step
 
 Because these functions run with elevated privileges, every caller must pass an owner derived from the verified JWT, not a body/query owner. Task runtime functions additionally use run/step owner checks, lease tokens and idempotency. The RPC privilege check is a pass; caller-path audit and concurrency tests remain part of closure.
 
