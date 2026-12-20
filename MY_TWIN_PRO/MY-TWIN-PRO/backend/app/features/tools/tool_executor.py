@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import inspect
 import logging
+import json
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -115,20 +116,16 @@ class ToolExecutor:
         return results
 
     async def _save_to_history(self, user_id: str, tool_name: str, result: str) -> None:
+        """Keep tool execution summaries in TCMA, never in the user's project list."""
         try:
-            from datetime import datetime, timezone
-            from app.infrastructure.database.supabase_client import get_db
-            db = get_db()
-            if db:
-                db.table("projects").insert({
-                    "title": f"أداة: {tool_name}",
-                    "type": "tool",
-                    "data": {"tool": tool_name, "result": result[:500]},
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                    "user_id": user_id,
-                }).execute()
+            from app.memory.unified_memory import unified_memory_engine
+            payload = {
+                "tool": tool_name[:80],
+                "result": result[:500],
+                "source": "execution_gateway",
+            }
+            await unified_memory_engine.store_engine_output(
+                user_id, "tool_execution", json.dumps(payload, ensure_ascii=False)
+            )
         except Exception as exc:
-            logger.debug("Tool history write skipped (%s)", type(exc).__name__)
-
-
-tool_executor = ToolExecutor()
+            logger.warning("Tool execution memory write skipped (%s)", type(exc).__name__)
