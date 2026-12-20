@@ -186,8 +186,9 @@ def _interpret_device(di):
 async def semantic_interpretation_middleware(request, call_next):
     path = request.url.path.rstrip("/")
     is_chat = path.endswith("/chat")
+    is_chat_request = is_chat or path.endswith("/chat/stream")
     di = {}
-    if is_chat:
+    if is_chat_request:
         try:
             req_body = await request.body()
             di = (_json.loads(req_body) or {}).get("device_info") or {}
