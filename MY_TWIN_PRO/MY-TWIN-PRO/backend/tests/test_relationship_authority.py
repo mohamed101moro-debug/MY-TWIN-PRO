@@ -6,11 +6,16 @@ from app.twin_state import relationship_service as service
 class Query:
     def __init__(self, rows):
         self.rows = rows
+        self.filters = {}
     def select(self, *_args, **_kwargs): return self
-    def eq(self, *_args, **_kwargs): return self
+    def eq(self, key, value):
+        self.filters[key] = value
+        return self
     def order(self, *_args, **_kwargs): return self
     def limit(self, *_args, **_kwargs): return self
-    def execute(self): return type("Result", (), {"data": self.rows})()
+    def execute(self):
+        rows = [row for row in self.rows if all(row.get(k) == v for k, v in self.filters.items())]
+        return type("Result", (), {"data": rows})()
 
 
 class DB:
@@ -83,3 +88,17 @@ async def test_relationship_database_failure_does_not_invent_default(monkeypatch
 
     with pytest.raises(RuntimeError, match="relationship_state_unavailable"):
         await service.load("owner-a")
+
+
+@pytest.mark.asyncio
+async def test_relationship_snapshot_read_is_owner_scoped(monkeypatch):
+    monkeypatch.setattr(service, "DB_AVAILABLE", True)
+    monkeypatch.setattr(service, "get_db", lambda: DB([
+        {"user_id": "owner-a", "trust": 17, "openness": 10, "attachment": 5, "comfort": 8, "relationship_stage": "stranger"},
+        {"user_id": "owner-b", "trust": 98, "openness": 99, "attachment": 99, "comfort": 99, "relationship_stage": "soul_twin"},
+    ]))
+
+    state = await service.load("owner-a")
+
+    assert state["bond_level"] == 17
+    assert state["stage"] == "stranger"
