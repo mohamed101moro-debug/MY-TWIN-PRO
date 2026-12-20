@@ -47,6 +47,9 @@ class SmartHomeOrchestrator(BasePlugin):
                 })
             except Exception as exc:
                 logger.warning("Smart-home history write skipped (%s)", type(exc).__name__)
+    async def _on_initialize(self):
+        await self._inject_dependencies()
+
     async def _inject_dependencies(self):
         ai = self.ai.route if hasattr(self, 'ai') and self.ai else None
         mem = self._memory_client
