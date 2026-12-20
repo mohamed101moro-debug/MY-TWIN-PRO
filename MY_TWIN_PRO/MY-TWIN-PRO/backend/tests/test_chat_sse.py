@@ -36,6 +36,7 @@ async def test_chat_sse_streams_tokens_before_final_envelope(monkeypatch):
         return {}
 
     monkeypatch.setattr("app.features.economy.tier_gate.assert_daily_cap", no_daily_cap)
+    monkeypatch.setattr(chat_routes, "get_db", lambda: object())
     monkeypatch.setattr(unified_brain, "process", fake_process)
 
     from app.engine.energy.twin_energy_engine import twin_energy_engine
