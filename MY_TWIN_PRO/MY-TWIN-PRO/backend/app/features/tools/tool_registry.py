@@ -179,7 +179,7 @@ async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
         raise RuntimeError("smart_home_memory_unavailable")
     entity_id = str(payload.get("entity_id") or "")
     service = str(payload.get("service") or "")
-    data = payload.get("data") or {}
+    data = payload.get("data", {})
     if not isinstance(data, dict):
         raise ValueError("device_action_data_invalid")
 
