@@ -39,3 +39,11 @@ def test_task_run_mutations_lock_owner_run_before_step_writes():
     assert "for update of a" in cancel_sql
     assert "a.status in ('executing', 'executed')" in cancel_sql
     assert "status = 'cancelled'" in cancel_sql
+
+
+def test_task_runtime_security_definer_functions_pin_empty_search_path():
+    migration = (
+        ROOT / "supabase/migrations/20261220220000_serialize_twin_task_run_state_transitions.sql"
+    ).read_text(encoding="utf-8").lower()
+    assert migration.count("set search_path = ''") == 4
+    assert "set search_path = public" not in migration
