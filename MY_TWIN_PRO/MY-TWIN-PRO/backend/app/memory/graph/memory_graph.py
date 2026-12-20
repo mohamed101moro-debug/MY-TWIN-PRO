@@ -64,6 +64,13 @@ async def get_connected_memories(user_id, memory_id, depth=2, relation_types=Non
 async def auto_create_edges_from_memory(user_id, memory_id, memory_type, memory_data) -> int:
     edges_created = 0
     db = get_db()
+    if memory_id:
+        summary = (
+            memory_data.get("expressed_text")
+            or memory_data.get("trigger")
+            or f"{memory_type}:{memory_id[:8]}"
+        )
+        await ensure_node(memory_id, memory_type, user_id, content_summary=str(summary)[:240])
     if memory_type == "emotional_memory":
         for link in memory_data.get("person_links", []):
             pid = link.get("person_id")
