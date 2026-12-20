@@ -70,7 +70,7 @@ async def initialize_required_capabilities(
                 "state": "failed",
                 "error": type(exc).__name__,
             }
-            logger.exception("Required capability %s failed to initialize", capability)
+            logger.error("Required capability %s failed to initialize (%s)", capability, type(exc).__name__)
     return status
 
 
