@@ -74,7 +74,7 @@ class SmartHomeOrchestrator(BasePlugin):
         decisions = await self.decision.decide(environment, context, command, lang)
         predictions = await self.predictive.predict(environment, lang)
         personality = self.personality.get_environment_for_emotion(context["emotion"])
-        self.automation.log_action(user_id, command, "device_control")
+        self.automation.log_action(user_id, command, "device_control_proposal")
         await self.memory.save_state(user_id, environment)
         await self._save_to_history(user_id, command, environment)
 
@@ -84,7 +84,10 @@ class SmartHomeOrchestrator(BasePlugin):
             "decisions": decisions,
             "predictions": predictions,
             "personality": personality,
-            "executed": decisions["should_act"],
+            "proposed_action": bool(decisions.get("should_act")),
+            "execution_status": "proposal_only",
+            "executed": False,
+            "requires_device_gateway": True,
         }
 
     async def get_status(self, user_id: str) -> Dict:

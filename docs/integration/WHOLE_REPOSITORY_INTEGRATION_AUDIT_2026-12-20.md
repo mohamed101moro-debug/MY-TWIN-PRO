@@ -224,3 +224,13 @@ A further attempt to alter the platform-managed `supabase_admin` default ACL was
 - Production HTTP verifier results on that deployment: `GET /health` = 200; `GET /ready` = 200. Runtime logs show service-role client creation, Supabase REST 200 responses, all nine feature plugins initialized, Brain Scheduler and Proactive Awareness started, and no `Traceback` matches in the inspected window.
 - These runtime checks precede the new readiness/admin/system-status hardening and the last two database migrations. They must be reverified after the next deployment.
 - The latest CI/deployment after this addendum is still pending; no claim is made that the newest commit is production-certified.
+
+
+## 9.7 Final integration hardening follow-up
+
+- Removed the unused legacy `useCapabilityStore` from the global twin-store facade and deleted the unconsumed store file. Its specialist actions had no UI call sites; the nine mounted panels now use their dedicated API contracts.
+- Project cache operations now capture the owner ID before asynchronous requests and ignore late fetch/create/update/delete responses after an account switch. Regression tests cover these races.
+- Expanded the API route-registry contract to include every route invoked by the nine capability panels.
+- Smart Home is explicitly proposal-only until a real device adapter is registered with the Execution Gateway and user approval flow. The backend no longer reports an AI recommendation as an executed device action; the UI labels it as a proposal and no longer awards execution points.
+- Removed the remaining Pydantic v1 field introspection in tests.
+- The Smart Home device-control integration remains a functional product gap: no registered hardware executor exists in the current tool registry. No physical device action is claimed or attempted.

@@ -89,7 +89,6 @@ export const useProjectStore = create<ProjectStore>()(
           set({ projects: [], ownerId: null, loading: false, error: null });
           return;
         }
-        // Never display a previous account's persisted project cache after account switching.
         if (get().ownerId !== userId) {
           set({ projects: [], ownerId: userId, loading: true, error: null });
         } else {
@@ -97,16 +96,21 @@ export const useProjectStore = create<ProjectStore>()(
         }
         try {
           const res = await apiGet('/api/projects');
+          // A late response must never repopulate a cache after the active account changes.
+          if (get().ownerId !== userId) return;
           const rows = res?.projects || res?.data?.projects || [];
           const projects = Array.isArray(rows) ? rows.map(fromApiProject) : [];
           set({ projects, ownerId: userId, loading: false, error: null });
         } catch {
-          set({ ownerId: userId, error: 'Failed to fetch projects', loading: false });
+          if (get().ownerId === userId) {
+            set({ error: 'Failed to fetch projects', loading: false });
+          }
         }
       },
 
       addProject: async (project) => {
-        if (!get().ownerId) { set({ error: 'Authentication required' }); return null; }
+        const ownerId = get().ownerId;
+        if (!ownerId) { set({ error: 'Authentication required' }); return null; }
         const now = new Date().toISOString();
         const draft: ProjectItem = {
           ...project,
@@ -119,22 +123,26 @@ export const useProjectStore = create<ProjectStore>()(
         };
         try {
           const response = await apiPost('/api/projects', toApiProject(draft));
+          if (get().ownerId !== ownerId) return null;
           const saved = fromApiProject(response?.project || response?.data?.project || response);
           if (!saved.id) throw new Error('PROJECT_CREATE_NOT_CONFIRMED');
           set((state) => ({ projects: [saved, ...state.projects.filter((item) => item.id !== saved.id)], error: null }));
           return saved;
         } catch {
-          set({ error: 'Failed to save project' });
+          if (get().ownerId === ownerId) set({ error: 'Failed to save project' });
           return null;
         }
       },
 
       updateProject: async (id, updates) => {
+        const ownerId = get().ownerId;
+        if (!ownerId) return;
         const current = get().projects.find((item) => item.id === id);
         if (!current) return;
         const next: ProjectItem = { ...current, ...updates, id, updated_at: new Date().toISOString() };
         try {
           const response = await apiPut(`/api/projects/${encodeURIComponent(id)}`, toApiProject(next));
+          if (get().ownerId !== ownerId) return;
           const saved = fromApiProject(response?.project || response);
           if (!saved.id) throw new Error('PROJECT_UPDATE_NOT_CONFIRMED');
           set((state) => ({
@@ -142,17 +150,20 @@ export const useProjectStore = create<ProjectStore>()(
             error: null,
           }));
         } catch {
-          set({ error: 'Failed to update project' });
+          if (get().ownerId === ownerId) set({ error: 'Failed to update project' });
         }
       },
 
       deleteProject: async (id, _userId) => {
+        const ownerId = get().ownerId;
+        if (!ownerId) return false;
         try {
           await apiDelete(`/api/projects/${encodeURIComponent(id)}`);
+          if (get().ownerId !== ownerId) return false;
           set((state) => ({ projects: state.projects.filter((item) => item.id !== id), error: null }));
           return true;
         } catch {
-          set({ error: 'Failed to delete project' });
+          if (get().ownerId === ownerId) set({ error: 'Failed to delete project' });
           return false;
         }
       },

@@ -6,19 +6,17 @@
  */
 import { useTwinCoreStore, TwinCore, Tier, TwinGender, TwinStyle, ReplyStyle, Theme, Lang, VoicePersonality } from './useTwinCoreStore';
 import { useCreditsStore } from './useCreditsStore';
-import { useCapabilityStore, CapabilityState } from './useCapabilityStore';
 import { useConversationStore, ChatMessage } from './useConversationStore';
 import { useRelationshipStore } from './useRelationshipStore';
 import { useAwarenessStore } from './useAwarenessStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export { useTwinCoreStore, useCreditsStore, useCapabilityStore, useConversationStore, useRelationshipStore, useAwarenessStore };
+export { useTwinCoreStore, useCreditsStore, useConversationStore, useRelationshipStore, useAwarenessStore };
 export type { Tier, TwinGender, TwinStyle, ReplyStyle, Theme, Lang, VoicePersonality, ChatMessage };
 
 function useFullState() {
   const core = useTwinCoreStore();
   const credits = useCreditsStore();
-  const capability = useCapabilityStore();
   const conversation = useConversationStore();
   const relationship = useRelationshipStore();
   const awareness = useAwarenessStore();
@@ -56,7 +54,6 @@ function useFullState() {
     getRelationshipInsights: relationship.getRelationshipInsights,
     getRelationshipHealth: relationship.getRelationshipHealth,
     getMemories: relationship.getMemories,
-    ...capability,
     awarenessScore: awareness.awarenessScore,
     dailyNotificationsSent: awareness.dailyNotificationsSent,
     dailyNotificationsLimit: awareness.dailyNotificationsLimit,
@@ -70,7 +67,7 @@ function useFullState() {
     incrementUsedMemory: awareness.incrementUsedMemory,
     setAwarenessData: awareness.setAwarenessData,
     setHasHydrated: awareness.setHasHydrated,
-    resetToDefaults: () => { core.reset(); relationship.reset(); awareness.reset(); conversation.clearHistory(); capability.reset(); credits.setTier('free'); credits.resetDaily(); },
+    resetToDefaults: () => { core.reset(); relationship.reset(); awareness.reset(); conversation.clearHistory(); credits.setTier('free'); credits.resetDaily(); },
     logout: () => { core.reset(); relationship.reset(); awareness.reset(); conversation.clearHistory(); capability.reset(); credits.setTier('free'); credits.resetDaily(); try { require('../lib/httpClient').removeToken(); } catch {} void AsyncStorage.multiRemove(['mytwin-user', 'mytwin-last-session']).catch(() => {}); },
     reset: () => { core.reset(); },
     updateFromUnifiedResponse: (response: any) => {

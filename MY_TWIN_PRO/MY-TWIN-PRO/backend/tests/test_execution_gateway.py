@@ -163,7 +163,7 @@ def test_pass_task_create_model_does_not_accept_client_user_id():
 
     request = TaskCreate(title="Private task", priority="high")
     assert request.title == "Private task"
-    assert "user_id" not in getattr(TaskCreate, "model_fields", getattr(TaskCreate, "__fields__", {}))
+    assert "user_id" not in TaskCreate.model_fields
 
 
 @pytest.mark.asyncio

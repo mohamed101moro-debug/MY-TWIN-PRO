@@ -4,7 +4,6 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { EventBus } from '../core/EventBus';
 import { unifiedBrainBridge } from '../core/UnifiedBrainBridge';
 import { capabilityResolver } from '../coordinators/CapabilityResolver';
-import { economyEngine } from '../services/EconomyEngine';
 import { apiGet, apiPost } from '../../lib/httpClient';
 import { useTwinStore } from '../../store/useTwinStore';
 import { useRTL } from '../../lib/useRTL';
@@ -21,7 +20,7 @@ interface SmartHomeSession {
 }
 
 const HOME_ACTIONS = [
-  { type: 'command', icon: Power, color: '#10B981', label_ar: 'أمر', label_en: 'Command' },
+  { type: 'command', icon: Power, color: '#10B981', label_ar: 'تحليل أمر', label_en: 'Analyze command' },
   { type: 'status', icon: Home, color: '#3B82F6', label_ar: 'الحالة', label_en: 'Status' },
   { type: 'environment', icon: Thermometer, color: '#F59E0B', label_ar: 'البيئة', label_en: 'Environment' },
   { type: 'automation', icon: Sparkles, color: '#A855F7', label_ar: 'أتمتة', label_en: 'Automation' },
@@ -80,18 +79,21 @@ export default function SmartHomeCapability() {
       }
       if (result?.error || result?.status === 'failed') throw new Error(String(result?.error || result?.message || 'Smart-home request failed'));
       const data = result?.data ?? result;
-      const reply = typeof data === 'string' ? data : data?.reply || data?.summary || data?.message || JSON.stringify(data);
+      const replyText = typeof data === 'string' ? data : data?.reply || data?.summary || data?.message || JSON.stringify(data);
+      const proposalOnly = actionType === 'command' && data?.execution_status === 'proposal_only';
+      const reply = proposalOnly
+        ? `${replyText}\n\n${rtl.isRTL ? 'اقتراح فقط: لم يتم إرسال أمر إلى أي جهاز. يتطلب التنفيذ ربط جهاز عبر بوابة التنفيذ وموافقة المستخدم.' : 'Proposal only: no device command was sent. Execution requires a connected device through the Execution Gateway and user approval.'}`
+        : replyText;
       const title = inputText.trim() || actionType;
       const newSession: SmartHomeSession = { id: Date.now().toString(), title: title.substring(0, 60), type: actionType, content: reply, timestamp: new Date().toISOString() };
       setSessions(prev => [newSession, ...prev.slice(0, 9)]);
       setLastResponse(reply);
       if (actionType === 'command') {
         setLastCommand(inputText.trim());
-        try { await unifiedBrainBridge.storeMemory('decision', inputText.trim(), 50, 'neutral', ['smart_home', actionType]); } catch {}
-        economyEngine.addPoints('study_session', 5, 'أمر منزل ذكي');
+        try { await unifiedBrainBridge.storeMemory('observation', inputText.trim(), 50, 'neutral', ['smart_home', 'requested_command']); } catch {}
       }
     } catch (error) {
-      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تنفيذ طلب المنزل الذكي.' : 'Smart-home request failed.'));
+      setLastResponse(error instanceof Error ? error.message : (rtl.isRTL ? 'تعذر تحليل طلب المنزل الذكي.' : 'Smart-home request could not be analyzed.'));
     } finally {
       setIsProcessing(false);
       if (actionType === 'command') setInputText('');
@@ -140,20 +142,20 @@ export default function SmartHomeCapability() {
         {lastCommand && (
           <View style={[styles.lastCommandCard, { backgroundColor: colors.success + '10' }]}>
             <Brain size={16} stroke={colors.success} />
-            <Text style={[styles.lastCommandText, { color: colors.success }]}>{rtl.isRTL ? 'آخر أمر:' : 'Last command:'} {lastCommand}</Text>
+            <Text style={[styles.lastCommandText, { color: colors.success }]}>{rtl.isRTL ? 'آخر طلب:' : 'Last request:'} {lastCommand}</Text>
           </View>
         )}
 
         <View style={[styles.canvasCard, { backgroundColor: colors.card, borderColor: colors.success + '40' }]}>
           <View style={styles.canvasHeader}>
             <Power size={16} stroke={colors.success} />
-            <Text style={[styles.canvasLabel, { color: colors.success }]}>{rtl.isRTL ? 'ماذا تريد أن تفعل في منزلك؟' : 'What do you want to do at home?'}</Text>
+            <Text style={[styles.canvasLabel, { color: colors.success }]}>{rtl.isRTL ? 'ما الأمر الذي تريد تحليله لمنزلك؟' : 'What home request would you like to analyze?'}</Text>
           </View>
           <TextInput
             style={[styles.canvasInput, { textAlign: rtl.textAlign, backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.text }]}
             value={inputText}
             onChangeText={setInputText}
-            placeholder={rtl.isRTL ? 'مثلاً: شغل الإضاءة، اضبط الحرارة...' : 'e.g., Turn on lights, adjust temperature...'}
+            placeholder={rtl.isRTL ? 'مثلاً: اقترح ضبط الإضاءة أو درجة الحرارة...' : 'e.g., Suggest lighting or temperature settings...'}
             placeholderTextColor={colors.textSecondary}
             multiline
             numberOfLines={3}
@@ -177,7 +179,7 @@ export default function SmartHomeCapability() {
             })}
           </View>
 
-          {isProcessing && <Text style={[styles.processingText, { color: colors.success }]}>{rtl.isRTL ? 'جاري التنفيذ...' : 'Executing...'}</Text>}
+          {isProcessing && <Text style={[styles.processingText, { color: colors.success }]}>{rtl.isRTL ? 'جاري تحليل الطلب...' : 'Analyzing request...'}</Text>}
 
           {lastResponse !== '' && (
             <View style={[styles.responseCard, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
