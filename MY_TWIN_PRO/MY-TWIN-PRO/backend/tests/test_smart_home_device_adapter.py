@@ -77,7 +77,8 @@ async def test_device_control_requires_owner_and_verified_state(monkeypatch):
     monkeypatch.setattr(ha, "discover_devices", devices)
     monkeypatch.setattr(ha, "ha_get_state", state)
     monkeypatch.setattr(ha, "ha_call_service", call_service)
-    monkeypatch.setattr(tool_registry.automation_learning, "log_action", log_action, raising=False)
+    from app.features.smart_home import automation_learning as automation_module
+    monkeypatch.setattr(automation_module.automation_learning, "log_action", log_action)
 
     result = await tool_registry.tool_device_control(
         "owner-a",
