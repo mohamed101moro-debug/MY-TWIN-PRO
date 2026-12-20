@@ -296,62 +296,108 @@ export async function apiStream(
   onChunk: (text: string) => void,
   onDone: () => void,
   onError: (err: string) => void,
-): Promise<void> {
-  const token = await getStoredToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'text/event-stream',
-  };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
+  timeoutMs = 120000,
+): Promise<any> {
+  let token = await getStoredToken();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30000); // 30 ثانية للـ streaming
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+
+  const send = (accessToken: string | null) => fetch(BASE_URL + endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'text/event-stream',
+      ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+    },
+    body: JSON.stringify(data),
+    signal: controller.signal,
+  });
 
   try {
-    const response = await fetch(`${BASE_URL}${endpoint}`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(data),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    if (!response.body) throw new Error('No response body');
-
-    const reader  = response.body.getReader();
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n');
-
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const raw = line.slice(6).trim();
-        if (raw === '[DONE]') { onDone(); return; }
-        try {
-          const parsed = JSON.parse(raw);
-          const text = parsed?.choices?.[0]?.delta?.content
-            || parsed?.text
-            || parsed?.reply
-            || '';
-          if (text) onChunk(text);
-        } catch {}
+    let response = await send(token);
+    if (response.status === 401 && token) {
+      const freshToken = await refreshSession();
+      if (freshToken) {
+        token = freshToken;
+        response = await send(token);
       }
     }
-    onDone();
-  } catch (err: any) {
-    clearTimeout(timer);
-    if (err?.name === 'AbortError') {
-      onError('انتهت مهلة الاتصال');
-    } else {
-      onError(extractErrorMessage(err));
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('text/event-stream')) {
+      throw new Error('CHAT_STREAM_CONTENT_TYPE_INVALID');
     }
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      throw new Error('CHAT_STREAM_READER_UNAVAILABLE');
+    }
+
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResult: any = null;
+    let receivedDone = false;
+
+    const handleLine = (line: string) => {
+      const normalized = line.replace(/\r$/, '');
+      if (!normalized.startsWith('data:')) return;
+      const raw = normalized.slice(5).trim();
+      if (!raw) return;
+      if (raw === '[DONE]') {
+        receivedDone = true;
+        return;
+      }
+      let parsed: any;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (parsed?.type === 'token' && typeof parsed.text === 'string') {
+        if (parsed.text) onChunk(parsed.text);
+        return;
+      }
+      if (parsed?.type === 'final') {
+        finalResult = parsed.result ?? null;
+        return;
+      }
+      if (parsed?.type === 'error') {
+        throw new Error(String(parsed.code || 'CHAT_STREAM_FAILED'));
+      }
+      const legacyText = parsed?.choices?.[0]?.delta?.content
+        || parsed?.text
+        || parsed?.reply
+        || '';
+      if (typeof legacyText === 'string' && legacyText) onChunk(legacyText);
+    };
+
+    while (!receivedDone) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline = buffer.indexOf('\n');
+      while (newline >= 0) {
+        const line = buffer.slice(0, newline);
+        buffer = buffer.slice(newline + 1);
+        handleLine(line);
+        if (receivedDone) break;
+        newline = buffer.indexOf('\n');
+      }
+    }
+    if (!receivedDone && buffer.trim()) handleLine(buffer);
+    if (!finalResult) throw new Error('CHAT_STREAM_FINAL_MISSING');
+    onDone();
+    return finalResult;
+  } catch (err: any) {
+    try { await reader?.cancel(); } catch {}
+    const message = err?.name === 'AbortError'
+      ? 'CHAT_STREAM_TIMEOUT'
+      : extractErrorMessage(err);
+    onError(message);
+    throw err instanceof Error ? err : new Error(message);
   } finally {
     clearTimeout(timer);
+    try { reader?.releaseLock(); } catch {}
   }
 }
 
