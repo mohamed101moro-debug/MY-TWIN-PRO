@@ -252,7 +252,7 @@ async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
                 verified = False
         if verified:
             try:
-                await automation_learning.log_action(user_id, service, entity_id)
+                await asyncio.wait_for(automation_learning.log_action(user_id, service, entity_id), timeout=2.0)
             except Exception as exc:
                 logger.warning("Smart-home action memory write skipped (%s)", type(exc).__name__)
             return {
