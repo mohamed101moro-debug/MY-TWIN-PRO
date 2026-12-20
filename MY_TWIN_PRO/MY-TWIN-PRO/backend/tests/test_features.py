@@ -93,7 +93,7 @@ async def test_smart_home_command_uses_sync_action_log_and_async_state_storage(m
         result = await plugin.process_command("test-user", "شغل النور", "ar")
         assert result["command"] == "شغل النور"
         assert result["executed"] is False
-        action_log.assert_called_once_with("test-user", "شغل النور", "device_control")
+        action_log.assert_called_once_with("test-user", "شغل النور", "device_control_proposal")
         save_state.assert_awaited_once_with("test-user", environment)
     finally:
         await plugin.shutdown()

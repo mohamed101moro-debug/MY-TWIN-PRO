@@ -234,3 +234,21 @@ A further attempt to alter the platform-managed `supabase_admin` default ACL was
 - Smart Home is explicitly proposal-only until a real device adapter is registered with the Execution Gateway and user approval flow. The backend no longer reports an AI recommendation as an executed device action; the UI labels it as a proposal and no longer awards execution points.
 - Removed the remaining Pydantic v1 field introspection in tests.
 - The Smart Home device-control integration remains a functional product gap: no registered hardware executor exists in the current tool registry. No physical device action is claimed or attempted.
+
+
+## 9.8 Final server-only RLS posture — 2026-12-20
+
+Applied migration `20261220005804_drop_public_client_policies_server_only` after verifying that every remaining public-schema policy targeted only `authenticated` and that the backend has a single service-role Supabase client (no user-scoped/anon Supabase client).
+
+The migration drops every policy in schema `public` while keeping RLS enabled on all existing tables. This is intentional: all application data access is through authenticated FastAPI routes; the backend service-role client bypasses RLS. Removing the old self-service policies also eliminates latent paths such as unrestricted self-row updates on `profiles` if a client grant is accidentally reintroduced.
+
+Post-migration live catalog verification:
+- **43/43** public base tables have RLS enabled.
+- **0** public RLS policies remain.
+- **0** public tables grant anon/authenticated CRUD.
+- **0** public sequences grant anon/authenticated privileges.
+- **0** public functions grant anon/authenticated execution.
+- **43/43** tables retain service-role CRUD.
+- Live migration ledger is now **30 entries**. The migration source file is included in this commit to restore **30/30** repository parity.
+
+Supabase security warning inventory now contains one warning: leaked-password protection is disabled. Enable it in Supabase Dashboard → Authentication → Settings → Password Security. A prior attempt to alter platform-managed `supabase_admin` default privileges was rejected by PostgreSQL permissions and was not applied; app migrations executed as `postgres` have restricted default grants. Continue auditing any future Supabase-managed public-schema objects.
