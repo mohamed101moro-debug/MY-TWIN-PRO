@@ -57,7 +57,7 @@ async def get_current_user_id(
             await _require_active_profile(user_resp.user.id)
             return user_resp.user.id
     except Exception as e:
-        logger.error(f"Supabase auth failed: {e}")
+        logger.warning("Supabase token validation failed (%s)", type(e).__name__)
 
     raise HTTPException(status_code=401, detail="Invalid or expired token")
 
@@ -75,7 +75,7 @@ async def _require_active_profile(user_id: str) -> None:
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("active profile check failed: %s", exc)
+        logger.error("active profile check failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail="تعذر التحقق من حالة الحساب")
 
 
