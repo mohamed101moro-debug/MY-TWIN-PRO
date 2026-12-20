@@ -148,6 +148,7 @@ async def ready():
             "checks": checks,
             "capabilities": capabilities,
             "route_registry": route_registry,
+            "rate_limit_storage": __import__("app.api.dependencies.rate_limit", fromlist=["RATE_LIMIT_STORAGE_MODE"]).RATE_LIMIT_STORAGE_MODE,
         },
     )
 @app.get("/admin/kernel", dependencies=[Depends(verify_admin)])
