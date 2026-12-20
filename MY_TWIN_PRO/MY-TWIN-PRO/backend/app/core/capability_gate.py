@@ -12,7 +12,7 @@ TIER_CAPS = {
 }
 
 CAPABILITY_TIERS = {
-    "study": "free", "dream": "free", "business": "plus", "creator": "plus",
+    "study": "free", "dream": "plus", "business": "plus", "creator": "plus",
     "code_lab": "premium", "image_lab": "premium", "smart_home": "premium",
     "task_manager": "free", "life_coach": "plus",
 }

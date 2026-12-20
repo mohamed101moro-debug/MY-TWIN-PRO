@@ -39,7 +39,7 @@ async def test_capability_gate_uses_effective_server_tier_not_profile_cache(monk
 
     monkeypatch.setattr(capability_gate, "get_db", lambda: FakeDatabase())
     # A stale cached/profile Pro tier must not elevate the server-resolved Free tier.
-    result = await can_use_capability("user-1", "free", "code_lab")
+    result = await can_use_capability("user-1", "free", "image_lab")
     assert result == {"allowed": False, "reason": "tier_locked"}
 
 
@@ -74,7 +74,7 @@ async def test_chat_does_not_execute_denied_specialist_capability(monkeypatch):
 
     monkeypatch.setattr(capability_gate, "can_use_capability", deny)
     response = await chat_routes.chat(
-        chat_routes.ChatRequest(message="write a production application", requested_capability="code_lab"),
+        chat_routes.ChatRequest(message="generate an image", requested_capability="image_lab"),
         user_id="user-1",
         tier="free",
     )
