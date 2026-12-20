@@ -34,6 +34,8 @@ def test_core_mobile_api_contract_is_registered():
         ("POST", "/api/auth/refresh"),
         ("GET", "/api/billing/health"),
         ("POST", "/api/billing/verify"),
+        ("POST", "/api/billing/purchase/verify"),
+        ("POST", "/api/billing/rtdn"),
         ("GET", "/api/economy/balance"),
         ("GET", "/api/economy/energy/status"),
         ("POST", "/api/economy/rest"),
