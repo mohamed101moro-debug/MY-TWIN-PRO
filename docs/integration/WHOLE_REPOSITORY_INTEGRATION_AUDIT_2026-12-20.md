@@ -78,3 +78,61 @@ The local migration source inventory and live migration ledger were previously r
 **Whole-app integration certification: NOT YET PASSED.**
 
 The audit has confirmed several cross-layer defects/unverified contracts and a sensitive archive-handling issue. The correct next action is to resolve these against current `main`, add automated contract and route-registration gates, then run the complete test/build/security matrix. No claim of “zero gaps” is justified until those gates pass.
+
+
+## 7. Execution update — 2026-12-20
+
+**Current source HEAD at update:** `4cad9b567488ad42ad047848500d206e44f2e524` on `main`.
+
+The following implementation changes have been committed after the baseline above:
+
+### 7.1 Contract and router fixes
+
+- Removed the unsupported `GET /api/self/absence_summary` request from the living-world screen; it is not replaced with unrelated data.
+- Replaced the nonexistent `POST /api/chat/stream` client call with the currently registered `POST /api/chat` contract. The existing callback interface now receives the completed reply as one chunk; this is not true server streaming.
+- Corrected memory writes to `POST /api/memories/store`; the backend now validates content/importance, persists the supplied category into the existing `arabic_category` column, and returns 503 unless the insert is confirmed.
+- Corrected relationship calls to use registered `/state`, `/attachment`, `/health`, and `/journey` endpoints. Relationship routes now derive the principal from the authenticated token rather than accepting a client-supplied user ID.
+- Removed unsupported weekly-report and absence-summary requests instead of swallowing their 404 responses.
+- Corrected capability-store endpoint names and request fields for business, study, life-coach, creator, task-manager, code-lab, stats, and recommendation operations.
+- Corrected the recommendation response mapping to read both the success envelope (`data.recommendations`) and fallback envelope (`recommendations`).
+- Promoted routers used by core screens/capability calls to required imports: goals, relationship, self, twin state, awareness, projects, stats, recommendations, vision, STT, and TTS. Added route-registry assertions for their frontend-facing contracts.
+- Fixed the preventive scheduler's database accessor to use the repository's actual service-role accessor (`get_db`).
+
+### 7.2 Project persistence and ownership
+
+- The previous projects router imported a nonexistent `get_supabase_client` accessor and had no POST or PUT endpoint; its single-project read/delete paths were not owner-scoped.
+- Replaced it with authenticated owner-scoped GET/POST/PUT/DELETE operations. Every read/update/delete filters by both project ID and the authenticated user ID; create derives `user_id` from the token.
+- Connected `useProjectStore` to those API contracts. Create/update/delete now report failure instead of claiming success after a swallowed request error. State/progress/AI context are persisted inside the existing JSONB `data` column under a reserved metadata key.
+- Live schema inspection confirmed the `projects` table already has `id` UUID, `user_id`, `type`, `title`, `preview`, `data` JSONB, `tags` text array, `pinned`, `created_at`, and `updated_at`; no migration was needed.
+- Added project-route ownership tests. The projects store still has no confirmed screen/component call site in the current frontend tree; persistence is wired, but visible UI integration remains open.
+
+### 7.3 Transport reliability
+
+- Changed the shared HTTP client so automatic network/timeout retries are limited to idempotent GET/HEAD/OPTIONS requests. POST/PUT/DELETE are not replayed after ambiguous network failures, preventing duplicate writes, task creation, memory inserts, and other side effects.
+- A single 401 refresh-and-retry remains allowed because the original request was rejected as unauthenticated.
+- Added tests for no automatic replay of POST, PUT, and DELETE requests.
+
+### 7.4 Database reconciliation
+
+- Rechecked the live Supabase migration ledger against the current `main` migration source directory: **26 local SQL migrations and 26 live ledger entries**. No migration was pushed or replayed.
+- Confirmed that `emotional_memory.arabic_category` exists in the live schema, so the category persistence fix requires no schema change.
+- No RLS policy, table grant, production row, or user data was modified. The previously recorded 21 RLS-enabled tables with no policies and client grants remain an open access-model review; they were not changed blindly.
+
+### 7.5 Verification evidence and limits
+
+- On commit `4875734a76dca68d8a6a2946b0892db92eae0ac1`, GitHub Actions reported **Backend compile/tests/architecture gates: success** and **Frontend typecheck/tests: success**. The Android native compile job was cancelled by subsequent pushes before its Gradle compile step completed.
+- Later pushes repeatedly cancelled earlier CI runs. The latest run for `4cad9b567488ad42ad047848500d206e44f2e524` was still pending at the time of this update; it has not supplied final results for the complete change set.
+- Railway reported a successful deployment status for earlier commit `c30dc4c65a1817714e6396e8c3103ce63c39b365`. The latest source commit does not yet have a successful deployment status recorded. Direct Railway log/deployment inspection was unavailable because the connected Railway identity did not have viewer access.
+- Production HTTP smoke tests and latest-commit Android Gradle/Kotlin compilation remain unverified.
+
+## 8. Remaining blockers — do not mark integration complete
+
+1. Run the complete CI matrix on one stable latest commit: backend suite, frontend typecheck/tests, and Android `:app:compileDebugKotlin`. The recent sequence of pushes caused cancellation before the final matrix completed.
+2. Confirm the latest Railway deployment and run authenticated production smoke tests for chat, memory store/read, relationship, goals, projects CRUD, STT consent denial/allow, TTS, task manager, billing status, and Twin Eye approvals.
+3. Finish the frontend usage graph. `useProjectStore` currently has no confirmed screen/component caller. `useCapabilityStore` is exposed through the composite store but its capability actions have no confirmed screen callers; current feature panels primarily use `UnifiedBrainBridge`. Decide whether to connect these stores to UI or retire them as unused code.
+4. Audit all remaining API response envelopes, direct fetch/WebSocket/SSE clients, silent catches, and service-to-table mappings. The route fixes in this update do not constitute a full-file audit.
+5. Complete the RLS/grants ownership matrix for the 21 tables with no policies. Preserve server-only access where intended; add narrowly scoped client policies only where direct client access is a deliberate requirement.
+6. Review the preventive scheduler beyond its database accessor: its current query selects up to 50 profile IDs without a verified recent-activity predicate and passes placeholder mood/energy values. It is not yet evidence of a production-grade personalized proactive loop.
+7. Inspect the supplied ZIP's root `.env` provenance outside this source audit. If it contained real credentials and left a trusted private channel, rotate them and inspect Git history; the file contents were not opened.
+
+**Current disposition: PARTIAL IMPLEMENTATION — INTEGRATION CERTIFICATION NOT PASSED.** No zero-gap or production-complete claim is made.
