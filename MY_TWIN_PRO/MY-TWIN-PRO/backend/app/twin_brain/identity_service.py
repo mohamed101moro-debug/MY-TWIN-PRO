@@ -29,8 +29,9 @@ async def get_identity_context(user_id: str, lang: str = "ar") -> Dict[str, Any]
             for value in (identity.get("traits") or [])[:15]
             if isinstance(value, str)
         ],
+        "personality_dna": identity.get("personality_dna") if isinstance(identity.get("personality_dna"), dict) else {},
         "bond_level": relationship.get("bond_level", 0),
-        "phase": str(relationship.get("stage") or "unknown")[:40],
+        "phase": str(relationship.get("stage") or "stranger")[:40],
         "description": str(identity.get("description") or "")[:500],
         "identity_source": identity.get("identity_source"),
         "presentation_source": identity.get("presentation_source"),
