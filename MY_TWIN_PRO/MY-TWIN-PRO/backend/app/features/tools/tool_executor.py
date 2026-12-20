@@ -78,7 +78,8 @@ class ToolExecutor:
         started = time.monotonic()
         try:
             value = tool_func(user_id, message)
-            result = await asyncio.wait_for(value, timeout=15.0) if inspect.isawaitable(value) else value
+            timeout_seconds = 30.0 if tool_name == "device_control" else 15.0
+            result = await asyncio.wait_for(value, timeout=timeout_seconds) if inspect.isawaitable(value) else value
             if result is None:
                 CapabilityRegistry.update_health(tool_name, (time.monotonic() - started) * 1000, False)
                 return None
@@ -90,7 +91,7 @@ class ToolExecutor:
             logger.info("Tool %s completed in %.0fms", tool_name, elapsed)
             return result
         except asyncio.TimeoutError:
-            CapabilityRegistry.update_health(tool_name, 15000, False)
+            CapabilityRegistry.update_health(tool_name, 30000 if tool_name == "device_control" else 15000, False)
             logger.warning("Tool %s timed out", tool_name)
             return None
         except Exception as exc:
