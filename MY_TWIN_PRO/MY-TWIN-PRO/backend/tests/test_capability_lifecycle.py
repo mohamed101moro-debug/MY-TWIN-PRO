@@ -68,3 +68,20 @@ def test_readiness_fails_closed_when_any_required_capability_is_missing(monkeypa
     assert response.status_code == 503
     assert '"capabilities_initialized":false' in payload
     assert '"ready":false' in payload
+
+
+def test_route_registry_requires_all_nine_capability_prefixes():
+    routes = [
+        types.SimpleNamespace(path=prefix + "/health")
+        for prefix in lifecycle.REQUIRED_ROUTE_PREFIXES.values()
+    ]
+    result = lifecycle.route_registry_readiness(routes)
+    assert result["ready"] is True
+    assert result["registered"] == 9
+
+    missing_smart_home = [
+        route for route in routes if not route.path.startswith("/api/smart-home")
+    ]
+    failed = lifecycle.route_registry_readiness(missing_smart_home)
+    assert failed["ready"] is False
+    assert failed["missing"] == ["smart_home"]
