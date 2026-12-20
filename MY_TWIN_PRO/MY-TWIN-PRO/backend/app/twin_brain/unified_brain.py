@@ -151,7 +151,8 @@ class UnifiedTwinBrain:
             logs = await unified_memory_engine.get_engine_outputs(user_id, "life_log", limit=3)
             for row in logs:
                 import json
-                payload = json.loads(row.get("content") or "{}")
+                raw = str(row.get("content") or "{}")
+                payload = json.loads(raw.split("]", 1)[1].strip() if raw.startswith("[ENGINE:") and "]" in raw else raw)
                 yesterday = max(yesterday, int(payload.get("steps", 0) or 0))
         except Exception:
             pass
