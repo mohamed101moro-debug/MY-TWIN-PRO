@@ -183,7 +183,13 @@ export const useCapabilityStore = create<CapabilityState>((set, get) => ({
     try { const res = await apiGet('/api/stats/dashboard'); set({ userStats: res }); } catch (e) {}
   },
   getRecommendations: async (userId) => {
-    try { const res = await apiGet(`/api/recommendations/daily?user_id=${userId}`); set({ recommendations: res.recommendations?.map((r: any) => r.message) || [] }); } catch (e) {}
+    try {
+      const res = await apiGet(`/api/recommendations/daily?user_id=${encodeURIComponent(userId)}`);
+      const items = res?.recommendations || res?.data?.recommendations || [];
+      set({ recommendations: Array.isArray(items) ? items.map((item: any) => typeof item === 'string' ? item : item?.message).filter(Boolean) : [] });
+    } catch (error) {
+      console.warn('[Capabilities] recommendations unavailable:', error instanceof Error ? error.message : 'unknown');
+    }
   },
   reset: () => set({ activeStudySession: null, activeBusinessProject: null, activeLifePlan: null, recentDreams: [], tasks: [], recommendations: [], proactiveMessage: '', userStats: null }),
 }));
