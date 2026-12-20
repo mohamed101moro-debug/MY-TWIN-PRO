@@ -418,6 +418,7 @@ export default function LivingWorld() {
       if (gating?.ads_in_chat) showInterstitial();
       track('message_sent', { emotion: newEmo, lang });
     } catch (e: any) {
+      if (e?.message === "CHAT_STREAM_CANCELLED") return;
       const isNet = String(e?.message || '').toLowerCase().includes('network');
       const errText = isNet
         ? (lang === 'ar' ? 'يحتاج هذا إلى اتصال. ما زلت هنا.' : 'Needs a connection.')
