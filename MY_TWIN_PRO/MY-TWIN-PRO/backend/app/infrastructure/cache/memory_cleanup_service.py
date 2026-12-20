@@ -120,6 +120,63 @@ async def run_memory_cleanup(dry: bool = False) -> Dict[str, Any]:
         return result
 
 
+async def cleanup_user_memory(user_id: str, dry: bool = False) -> Dict[str, Any]:
+    """Apply retention to exactly one owner for user-scoped maintenance calls."""
+    db = get_db()
+    result: Dict[str, Any] = {
+        "emergency": False,
+        "tables_cleaned": 0,
+        "total_deleted": 0,
+        "users_processed": 0,
+        "errors": [],
+        "dry_run": dry,
+    }
+    if not user_id:
+        result["errors"].append({"error": "missing_user_id"})
+        return result
+
+    try:
+        profile_result = db.table("profiles").select("id,tier").eq(
+            "id", user_id
+        ).limit(1).execute()
+        profile = (getattr(profile_result, "data", None) or [None])[0]
+        if not profile:
+            result["errors"].append({"error": "profile_not_found"})
+            return result
+
+        tier = str(profile.get("tier") or "free").lower()
+        days = RETENTION_DAYS.get(tier, RETENTION_DAYS["free"])
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        result["users_processed"] = 1
+
+        for table in TCMA_TABLES:
+            timestamp_column = RETENTION_TIMESTAMP_COLUMN.get(table, "created_at")
+            try:
+                if not dry:
+                    deleted_result = db.table(table).delete().eq(
+                        "user_id", user_id
+                    ).lt(timestamp_column, cutoff).execute()
+                    deleted = len(getattr(deleted_result, "data", None) or [])
+                    if deleted:
+                        result["tables_cleaned"] += 1
+                        result["total_deleted"] += deleted
+            except Exception as exc:
+                logger.warning(
+                    "User TCMA retention failed for %s (%s)",
+                    table,
+                    type(exc).__name__,
+                )
+                result["errors"].append({
+                    "table": table,
+                    "error": type(exc).__name__,
+                })
+        return result
+    except Exception as exc:
+        logger.error("User TCMA retention failed (%s)", type(exc).__name__)
+        result["errors"].append({"error": type(exc).__name__})
+        return result
+
+
 async def get_storage_stats() -> Dict[str, Any]:
     """Return aggregate row counts for the TCMA retention-managed tables."""
     db = get_db()
