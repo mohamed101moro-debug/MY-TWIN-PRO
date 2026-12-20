@@ -141,6 +141,67 @@ async def build_response(
     return _get_fallback_response(strategy, emotion_context, lang)
 
 
+async def build_response_stream(
+    user_id: str,
+    message: str,
+    identity_context: Dict[str, Any],
+    emotion_context: Dict[str, Any],
+    memory_context: Dict[str, Any],
+    strategy: Dict[str, Any],
+    lang: str = "ar",
+    tier: str = "free",
+):
+    """Yield real provider tokens using the exact canonical MyTwin prompt."""
+    try:
+        from app.twin_state.value_based_refusal import check_refusal
+        refusal = await check_refusal(message, lang)
+        if refusal.get("refuse"):
+            yield str(refusal["reply"])
+            return
+    except Exception as exc:
+        logger.warning("Refusal precheck unavailable (%s)", type(exc).__name__)
+
+    phil_lines = []
+    try:
+        from app.twin_state.epistemic_humility import assess_certainty
+        certainty = await assess_certainty(
+            message, len(memory_context.get("insights", []) or [])
+        )
+        if certainty["certainty"] < 0.6:
+            phil_lines.append(
+                f"تواضع معرفي: ثقتي هنا {certainty['certainty']:.0%} — "
+                "إن لم أكن متأكدًا سأقولها بصدق بدل الادعاء."
+            )
+    except Exception:
+        pass
+    try:
+        from app.twin_state.inner_tension import inner_tension
+        tension = await inner_tension.surface(user_id)
+        if tension:
+            phil_lines.append(tension)
+    except Exception:
+        pass
+
+    resolved_strategy = dict(strategy)
+    if phil_lines:
+        resolved_strategy["engine_context"] = (
+            (resolved_strategy.get("engine_context", "") + "\n" + "\n".join(phil_lines)).strip()
+        )
+    prompt = await _compose_prompt(
+        user_id, message, identity_context, emotion_context,
+        memory_context, resolved_strategy, lang
+    )
+
+    from app.infrastructure.ai.ai_gateway import ai_gateway
+    async for token in ai_gateway.stream(
+        prompt=prompt,
+        task=resolved_strategy.get("task", "general"),
+        user_id=user_id,
+        tier=tier,
+    ):
+        yield token
+
+
 async def _compose_prompt(
     user_id, message, identity, emotion, memory, strategy, lang
 ) -> str:
