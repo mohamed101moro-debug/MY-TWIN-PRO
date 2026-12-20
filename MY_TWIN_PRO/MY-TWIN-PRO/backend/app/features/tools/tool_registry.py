@@ -176,6 +176,8 @@ async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
 
     if not is_home_assistant_owner(user_id):
         raise PermissionError("home_assistant_owner_required")
+    if automation_learning.memory_client is None:
+        raise RuntimeError("smart_home_memory_unavailable")
     entity_id = str(payload.get("entity_id") or "")
     service = str(payload.get("service") or "")
     data = payload.get("data") or {}
