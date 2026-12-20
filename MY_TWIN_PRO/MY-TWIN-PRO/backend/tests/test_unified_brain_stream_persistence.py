@@ -19,7 +19,7 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
         return None
 
     async def relationship(*_args):
-        return {"bond_level": 10, "stage": "trusted"}
+        return {"bond_level": 10, "phase": "trusted"}
 
     async def analyze_emotion(**_kwargs):
         return {"primary_emotion": "neutral", "real_emotion": "neutral", "intensity": 0.3}
