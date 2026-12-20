@@ -87,7 +87,7 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
     if existing_history and existing_history.get("verification_status") == "verified":
         old_expiry = existing_history.get("expires_at")
         profile = _first(
-            db.table("profiles").select("tier,subscription_expires")
+            db.table("profiles").select("tier,subscription_expires,subscription_id")
             .eq("id", user_id).limit(1).execute()
         ) or {}
         profile_expiry = profile.get("subscription_expires")
@@ -100,6 +100,7 @@ async def verify_purchase(body: PurchaseRequest, user_id: str = Depends(get_curr
             new_dt = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
         needs_profile_sync = (
             profile.get("tier") != tier
+            or profile.get("subscription_id") != subscription_id
             or profile_dt is None
             or profile_dt < new_dt
         )
