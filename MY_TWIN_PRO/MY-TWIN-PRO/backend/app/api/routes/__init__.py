@@ -20,7 +20,7 @@ def _include_router_once(router: APIRouter) -> None:
     _registered_router_ids.add(router_id)
 
 
-from app.api.routes import auth, chat, memories, profile, goals, relationship, self_routes, twin_state_routes, awareness_routes, projects, stats, recommendations, vision_routes, stt_routes
+from app.api.routes import auth, chat, memories, profile, goals, relationship, self_routes, twin_state_routes, awareness_routes, projects, stats, recommendations, vision_routes, stt_routes, tts_routes
 from app.api.routes import study_routes, code_lab_routes, business_routes
 from app.api.routes import creator_routes, dream_routes, life_coach_routes
 from app.api.routes import image_lab_routes, smart_home_routes, task_manager_routes
@@ -57,7 +57,7 @@ for _name in _OPTIONAL_ROUTER_MODULES:
     except Exception as exc:
         logger.warning("Optional router %s skipped (%s)", _name, type(exc).__name__)
 
-for _name in ("ritual_routes", "tts_routes", "files"):
+for _name in ("ritual_routes", "files"):
     try:
         _module = importlib.import_module(f"app.api.routes.{_name}")
         _router = getattr(_module, "router", None)
