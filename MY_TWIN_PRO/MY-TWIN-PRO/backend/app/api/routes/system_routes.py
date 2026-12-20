@@ -22,11 +22,11 @@ async def consolidate(x_cron_secret: str = Header(None)):
 
 
 @router.get("/status")
-async def system_status():
+async def system_status(user_id: str = Depends(get_current_user_id)):
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc)
     engines = ["identity","memory","reflection","relationship","curiosity","world_model","self_model","proactive","dreaming","energy","cognitive_load","context_awareness","internal_state","ai_gateway"]
-    out = {"ok": True, "engines": engines, "engines_count": len(engines), "last_heartbeat_sec_ago": None}
+    out = {"ok": True, "engines": engines, "engines_count": len(engines), "last_heartbeat_sec_ago": None, "heartbeat_available": False}
     try:
         from app.infrastructure.database.supabase_client import get_db
         db = get_db(); ts = None

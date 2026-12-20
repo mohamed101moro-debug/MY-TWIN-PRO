@@ -3,7 +3,7 @@
 import logging, sys, os, time, uuid
 from pathlib import Path
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 BASE_DIR = Path(__file__).resolve().parent
@@ -87,6 +87,7 @@ app.add_middleware(GovernanceMiddleware)
 from app.api.dependencies.rate_limit import setup_rate_limiting
 setup_rate_limiting(app)
 from app.api.routes import api_router
+from app.api.routes.admin import verify_admin
 app.include_router(api_router)
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
@@ -106,25 +107,30 @@ async def root():
 
 @app.get("/health")
 async def health():
-    from app.core.soul_core import soul_kernel
-    st = soul_kernel.status()
-    return JSONResponse(content={"api": "healthy", "version": "23.0.0",
-        "kernel": st["kernel"], "engines": len(st["engines"]),
-        "disabled": [e for e, d in st["engines"].items() if d["disabled"]]})
+    # Keep public liveness minimal; detailed kernel state is admin-only.
+    return {"ok": True, "status": "healthy", "service": "my-twin-pro"}
 
 @app.get("/ready")
 async def ready():
-    """Deployment readiness: health alone is insufficient for Railway routing."""
+    """Readiness includes a real, non-sensitive Supabase service-role round trip."""
     checks = {
         "supabase_configured": bool(config.SUPABASE_URL and config.SUPABASE_SERVICE_KEY),
         "api_url_configured": bool(config.EXPO_PUBLIC_API_URL.startswith("https://")),
+        "supabase_reachable": False,
     }
+    if checks["supabase_configured"]:
+        try:
+            from app.infrastructure.database.supabase_client import get_db
+            get_db().table("profiles").select("id").limit(1).execute()
+            checks["supabase_reachable"] = True
+        except Exception as exc:
+            logger.error("Readiness Supabase probe failed (%s)", type(exc).__name__)
     ready_state = all(checks.values())
     return JSONResponse(
         status_code=200 if ready_state else 503,
         content={"ready": ready_state, "service": "my-twin", "checks": checks},
     )
-@app.get("/admin/kernel")
+@app.get("/admin/kernel", dependencies=[Depends(verify_admin)])
 async def kernel_status():
     from app.core.soul_core import soul_kernel
     return JSONResponse(content=soul_kernel.status())

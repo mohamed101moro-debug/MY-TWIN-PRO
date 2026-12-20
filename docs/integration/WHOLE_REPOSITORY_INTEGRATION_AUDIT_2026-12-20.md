@@ -185,3 +185,42 @@ Live migration ledger now contains 27 entries, including version `20261220003404
 - Production release gate remains open until the latest commit has a fully successful CI matrix including Android Gradle/Kotlin, is deployed successfully, and passes authenticated production smoke tests.
 
 **Disposition:** meaningful cross-layer integration and production privilege hardening have been implemented, but full integration certification is still **NOT PASSED**.
+
+
+## 9.4 Full public-schema data-plane lockdown — 2026-12-20
+
+A further catalog audit found that some tables with permissive self-row policies still granted direct client UPDATE, including `profiles`; the profile update policy did not restrict sensitive columns such as `tier`. The application repository contains no direct Supabase JS data, realtime, or storage access; the mobile app uses authenticated FastAPI endpoints, and backend database access uses the service-role client.
+
+Applied migrations:
+
+- `20261220004024_revoke_public_client_data_plane_privileges`
+- `20261220004053_revoke_public_client_data_plane_privileges`
+
+These migrations revoke client privileges across all existing `public` tables/views, sequences, and functions, including `PUBLIC`, `anon`, and `authenticated`. They also remove the default client grants for future `postgres`-owned app migrations. Existing RLS policies remain unchanged as defense-in-depth.
+
+Post-apply catalog verification:
+- 43 public table/view objects inspected; **0** objects grant anon/authenticated SELECT, INSERT, UPDATE, or DELETE.
+- **0** public sequences grant anon/authenticated USAGE/SELECT/UPDATE.
+- **0** public functions grant anon/authenticated EXECUTE, including PUBLIC-inherited execution.
+- Service role retains CRUD on all 43 public table objects and EXECUTE on all 13 public functions.
+- The `postgres` default ACL for public tables, sequences and functions no longer grants PUBLIC/anon/authenticated.
+- The permissive `profiles_self_update` policy remains present but is not reachable through PostgREST by client roles because the corresponding table privileges are revoked.
+- Live migration ledger and repository migration source must now reconcile at **29/29** after the three applied security migrations are committed locally.
+
+A further attempt to alter the platform-managed `supabase_admin` default ACL was rejected by PostgreSQL with permission denied and was not applied. Current objects are locked down; future objects created under that platform role may inherit its platform default client grants and should be checked after any Supabase-managed schema change.
+
+### 9.5 Production API boundary hardening
+
+- Public `/health` now returns only a minimal liveness response; detailed kernel state is no longer exposed there.
+- `/admin/kernel` now requires the existing admin-key dependency.
+- `/api/system/status` now requires an authenticated active user and filters heartbeat reads by that user ID. Raw database exception text is no longer returned.
+- `/ready` now performs a read-only Supabase service-role round trip against `profiles.id` and returns HTTP 503 when the database is unreachable; it does not return profile data.
+- Added tests for admin route protection, authenticated system status, per-user heartbeat scoping, and readiness fail-closed behavior.
+
+### 9.6 Latest evidence
+
+- Full CI matrix on commit `b1c3b2b6de412907c0d422a7293dc22e266e1a2a`: **success**, including Backend, Frontend, Expo Android Prebuild and `:app:compileDebugKotlin`.
+- Railway deployment `e1a6039a-4a1e-4713-86ef-59672683c6b6` for that commit: **SUCCESS**.
+- Production HTTP verifier results on that deployment: `GET /health` = 200; `GET /ready` = 200. Runtime logs show service-role client creation, Supabase REST 200 responses, all nine feature plugins initialized, Brain Scheduler and Proactive Awareness started, and no `Traceback` matches in the inspected window.
+- These runtime checks precede the new readiness/admin/system-status hardening and the last two database migrations. They must be reverified after the next deployment.
+- The latest CI/deployment after this addendum is still pending; no claim is made that the newest commit is production-certified.
