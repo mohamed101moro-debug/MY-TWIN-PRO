@@ -12,7 +12,7 @@ class TestTCMAIntegration:
     """التحقق من عمل الذاكرة معًا."""
 
     @pytest.mark.asyncio
-    async def test_full_memory_pipeline(self):
+    async def test_full_memory_pipeline(self, test_user_id):
         """اختبار تدفق الذاكرة: مشاعر -> استنتاج -> هوية -> رسم بياني"""
         user_id = test_user_id
 
