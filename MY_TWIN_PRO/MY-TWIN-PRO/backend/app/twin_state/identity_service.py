@@ -172,6 +172,7 @@ async def get_identity(user_id: str, twin_name: str = "MyTwin", lang: str = "ar"
         "twin_gender": state["twin_gender"],
         "personality": state["personality"],
         "traits": state["traits"],
+        "personality_dna": state["personality_dna"],
         "evolution_stage": state["evolution_stage"],
         "interaction_count": state["interaction_count"],
         "description": state.get(f"description_{language}", state["description_ar"]),
