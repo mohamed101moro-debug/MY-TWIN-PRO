@@ -20,7 +20,9 @@ class LegacyEngineAdapter:
         if event.name == "kernel_ping": return {"pong": self.id}
         try: return await self._fn(event, self.ctx)
         except Exception as e:
-            self._m.error_count += 1; return {"error": f"{self.id}: {e}"}
+            self._m.error_count += 1
+            logger.warning("Legacy engine %s failed (%s)", self.id, type(e).__name__)
+            return {"error": "engine_execution_failed", "engine": self.id}
     def heartbeat(self): self._m.uptime_s = time.time() - self._t0; return self._m
     def serialize(self): return None
     def restore(self, snap): pass
