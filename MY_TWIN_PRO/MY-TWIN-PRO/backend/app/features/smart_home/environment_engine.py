@@ -20,7 +20,7 @@ class EnvironmentEngine:
     async def build_world_model(self, user_id: str, lang: str = "ar") -> Dict[str, Any]:
         """بناء نموذج كامل للمنزل"""
         # الغرف والأجهزة
-        rooms = await self._discover_rooms()
+        rooms = await self._discover_rooms(user_id)
         
         # الطقس
         weather = await self._get_weather("Cairo", lang)
@@ -49,7 +49,7 @@ class EnvironmentEngine:
         """اكتشاف الغرف والأجهزة"""
         try:
             from app.features.smart_home.device_controllers import discover_devices
-            devices = await discover_devices()
+            devices = await discover_devices(user_id)
             rooms = {}
             for device in devices:
                 room = device.get("room", "unknown")
