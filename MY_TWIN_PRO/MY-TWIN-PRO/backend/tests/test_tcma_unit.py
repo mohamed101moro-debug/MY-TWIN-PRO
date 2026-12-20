@@ -42,3 +42,62 @@ async def test_store_reflection_returns_persisted_memory_id(monkeypatch):
     result = await store_reflection("test-user", "learning", "The user is learning Python", confidence=0.9)
     assert result == "reflection-memory-1"
     persist.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_process_message_for_reflections_persists_distress_signal(monkeypatch):
+    from app.memory.unified_memory import unified_memory_engine
+    from app.memory.reflection.reflection_engine import process_message_for_reflections
+
+    persist = AsyncMock(return_value="reflection-memory-2")
+    monkeypatch.setattr(unified_memory_engine, "store_engine_output", persist)
+
+    result = await process_message_for_reflections(
+        user_id="unit-user",
+        message="أنا تعبان من الشغل ومش عارف أنام",
+        language="ar",
+        detected_emotion="sadness",
+    )
+
+    assert result["stored"] is True
+    assert result["insight_id"] == "reflection-memory-2"
+    assert result["insight_type"] == "emotional_pattern"
+    persist.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_process_message_for_reflections_fails_closed_without_signal(monkeypatch):
+    from app.memory.unified_memory import unified_memory_engine
+    from app.memory.reflection.reflection_engine import process_message_for_reflections
+
+    persist = AsyncMock(return_value="should-not-be-written")
+    monkeypatch.setattr(unified_memory_engine, "store_engine_output", persist)
+
+    empty = await process_message_for_reflections("unit-user", "   ")
+    neutral = await process_message_for_reflections("unit-user", "رسالة عادية بلا إشارة")
+
+    assert empty["stored"] is False
+    assert empty["reason"] == "empty_message"
+    assert neutral["stored"] is False
+    assert neutral["reason"] == "no_reflection_signal"
+    persist.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_get_user_insights_reads_only_valid_confident_engine_outputs(monkeypatch):
+    from app.memory.unified_memory import unified_memory_engine
+    from app.memory.reflection.reflection_engine import get_user_insights
+
+    read = AsyncMock(return_value=[
+        {"content": '[ENGINE:reflection] {"type":"core_value","text":"الأسرة مهمة","confidence":0.8}'},
+        {"content": '[ENGINE:reflection] {"type":"low_confidence","text":"غير مؤكد","confidence":0.2}'},
+        {"content": "malformed payload"},
+    ])
+    monkeypatch.setattr(unified_memory_engine, "get_engine_outputs", read)
+
+    result = await get_user_insights("unit-user", min_confidence=0.5)
+
+    assert result["insights"] == [
+        {"text": "الأسرة مهمة", "type": "core_value", "confidence": 0.8}
+    ]
+    read.assert_awaited_once_with("unit-user", "reflection", limit=15)
