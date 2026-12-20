@@ -11,6 +11,7 @@ async def test_unconfigured_home_assistant_never_reports_device_discovery_or_suc
     monkeypatch.setattr(devices, "HOME_ASSISTANT_OWNER_USER_ID", "owner-a")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_URL", "")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_TOKEN", "")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", {"light.living_room"})
 
     assert await devices.discover_devices("owner-a") == []
     assert await devices.ha_check_connection("owner-a") is False
@@ -24,6 +25,7 @@ async def test_home_assistant_rejects_unknown_service_mismatched_entity_and_bad_
     monkeypatch.setattr(devices, "HOME_ASSISTANT_OWNER_USER_ID", "owner-a")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_URL", "https://home-assistant.example")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_TOKEN", "test-token")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", {"light.office", "climate.office"})
     request = AsyncMock(return_value=True)
     monkeypatch.setattr(devices, "_request", request)
 
@@ -39,6 +41,7 @@ async def test_non_owner_cannot_discover_read_or_control_configured_home(monkeyp
     monkeypatch.setattr(devices, "HOME_ASSISTANT_OWNER_USER_ID", "owner-a")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_URL", "https://home-assistant.example")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_TOKEN", "test-token")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", {"light.office"})
     request = AsyncMock(return_value=[{"entity_id": "light.office"}])
     monkeypatch.setattr(devices, "_request", request)
 
@@ -53,6 +56,7 @@ def test_connection_status_does_not_disclose_configuration_to_other_users(monkey
     monkeypatch.setattr(devices, "HOME_ASSISTANT_OWNER_USER_ID", "owner-a")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_URL", "https://home-assistant.example")
     monkeypatch.setattr(devices, "HOME_ASSISTANT_TOKEN", "test-token")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", {"light.office"})
 
     owner = devices.connection_status("owner-a")
     other = devices.connection_status("owner-b")
@@ -61,3 +65,18 @@ def test_connection_status_does_not_disclose_configuration_to_other_users(monkey
     assert owner["configured"] is True
     assert other["authorized_owner"] is False
     assert other["configured"] is False
+
+
+def test_home_assistant_requires_non_empty_explicit_entity_allowlist(monkeypatch):
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_OWNER_USER_ID", "owner-a")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_URL", "https://home-assistant.example")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_TOKEN", "test-token")
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", set())
+
+    assert devices._configured() is False
+    assert devices._entity_allowed("light.office") is False
+
+    monkeypatch.setattr(devices, "HOME_ASSISTANT_ALLOWED_ENTITY_IDS", {"light.office"})
+    assert devices._configured() is True
+    assert devices._entity_allowed("light.office") is True
+    assert devices._entity_allowed("light.bedroom") is False
