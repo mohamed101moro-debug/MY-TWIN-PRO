@@ -128,7 +128,7 @@ async def get_current_user(
                 "role": getattr(user, 'role', 'authenticated'),
             }
     except Exception as e:
-        logger.error(f"Supabase auth failed: {e}")
+        logger.warning("Supabase token validation failed (%s)", type(e).__name__)
 
     raise HTTPException(status_code=401, detail="Invalid or expired token")
 
