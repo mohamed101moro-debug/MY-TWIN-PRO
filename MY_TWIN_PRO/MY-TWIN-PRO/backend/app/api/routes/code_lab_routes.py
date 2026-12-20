@@ -40,6 +40,7 @@ class DecisionRequest(BaseModel):
     lang: str = "ar"
 
 class HealthRequest(BaseModel):
+    user_id: str
     project_id: str
     lang: str = "ar"
 
@@ -106,7 +107,7 @@ async def startup_mode(req: IdeaRequest):
 async def project_health(req: HealthRequest):
     try:
         from app.features.code_lab.code_lab_orchestrator import code_lab
-        return await code_lab.get_project_health(req.project_id, req.lang)
+        return await code_lab.get_project_health(req.user_id, req.project_id, req.lang)
     except Exception as e:
         raise HTTPException(500, str(e))
 
