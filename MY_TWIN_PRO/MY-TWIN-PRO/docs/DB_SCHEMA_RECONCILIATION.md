@@ -35,3 +35,19 @@ Their effects are present in the live database, but their original SQL bodies we
 - Atomic lifecycle RPC behavior under real concurrent requests needs the dedicated staging production-gate test; do not use a real user's production identity for destructive/concurrency experiments.
 - Google Play billing remains disabled until the verified service-account credential is configured.
 - Android native Gradle/Kotlin compilation and physical-device UI tests remain release gates.
+
+
+## Current production access model — 2026-12-20
+
+The historical owner-policy notes above predate the current server-only data-plane hardening and must not be interpreted as the live policy state.
+
+Live Supabase verification:
+- 43/43 public base tables have RLS enabled.
+- 0 public-schema policies remain.
+- 0 direct table grants remain for anon/authenticated/PUBLIC.
+- 301 service_role table grants remain for the FastAPI backend.
+- 0 anon/authenticated/PUBLIC EXECUTE grants remain on public functions.
+- The 11 public SECURITY DEFINER functions checked are executable by service_role only.
+- The backend must derive the owner from the verified JWT and explicitly filter every table read/write. RLS is defense-in-depth; service_role bypasses it.
+
+Do not restore direct client table access without reintroducing complete owner-scoped RLS policies and a dedicated review.
