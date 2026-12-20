@@ -144,7 +144,14 @@ export default function SmartHomeCapability() {
       setPendingDeviceApproval(null);
       await loadHomeContext();
     } catch (error: any) {
-      setLastResponse(error?.message || (rtl.isRTL ? 'فشل التنفيذ أو التحقق من الجهاز.' : 'Device execution or state verification failed.'));
+      const message = String(error?.message || '');
+      if (message.includes('executed_audit_pending') || message.includes('approval_audit_pending_no_retry')) {
+        setLastResponse(rtl.isRTL
+          ? 'قد يكون الأمر وصل للجهاز، لكن تعذر تأكيد سجل التنفيذ. لا تعاود الإرسال قبل فحص حالة الجهاز.'
+          : 'The command may have reached the device, but audit confirmation failed. Do not retry until you inspect the device state.');
+      } else {
+        setLastResponse(error?.message || (rtl.isRTL ? 'فشل التنفيذ أو التحقق من الجهاز.' : 'Device execution or state verification failed.'));
+      }
       setPendingDeviceApproval(null);
     } finally {
       setDeviceActionBusy(false);
