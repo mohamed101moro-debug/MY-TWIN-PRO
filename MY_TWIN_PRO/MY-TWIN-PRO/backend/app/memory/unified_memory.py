@@ -197,20 +197,25 @@ class UnifiedMemoryEngine:
     @staticmethod
     def _owner_from_entity_id(entity_id: str, payload: Optional[Dict[str, Any]] = None) -> str:
         """Resolve the owner from an explicit payload or the canonical UUID key prefix."""
-        if isinstance(payload, dict) and isinstance(payload.get("user_id"), str):
-            owner_id = payload["user_id"]
-        elif isinstance(entity_id, str) and len(entity_id) >= 36:
-            candidate = entity_id[:36]
-            suffix = entity_id[36:]
-            if suffix and not suffix.startswith("_"):
-                raise ValueError("entity_owner_missing")
-            owner_id = candidate
-        else:
-            owner_id = entity_id
+        explicit_owner = payload.get("user_id") if isinstance(payload, dict) else None
+        key_owner = None
+        if isinstance(entity_id, str) and len(entity_id) >= 36:
+            candidate, suffix = entity_id[:36], entity_id[36:]
+            try:
+                key_owner = str(uuid.UUID(candidate))
+                if suffix and not suffix.startswith("_"):
+                    raise ValueError("entity_owner_missing")
+            except (TypeError, ValueError, AttributeError):
+                key_owner = None
         try:
-            return str(uuid.UUID(owner_id))
+            owner_id = str(uuid.UUID(explicit_owner)) if explicit_owner else (
+                key_owner or str(uuid.UUID(entity_id))
+            )
         except (TypeError, ValueError, AttributeError) as exc:
             raise ValueError("entity_owner_missing") from exc
+        if key_owner and owner_id != key_owner:
+            raise PermissionError("entity_owner_mismatch")
+        return owner_id
 
     @staticmethod
     def _assert_active_entity_owner(db, user_id: str) -> None:
@@ -259,12 +264,14 @@ class UnifiedMemoryEngine:
             raise RuntimeError("memory_entity_write_failed")
         return str(rows[0].get("id") or "")
 
-    async def get_entity(self, entity_type: str, entity_id: str) -> Optional[Dict[str, Any]]:
+    async def get_entity(self, entity_type: str, entity_id: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Read the newest structured entity snapshot, always scoped to its owner."""
         if not DB_AVAILABLE:
             raise RuntimeError("memory_store_unavailable")
         category = self._entity_category(entity_type)
         owner_id = self._owner_from_entity_id(entity_id)
+        if user_id is not None and self._owner_from_entity_id(user_id) != owner_id:
+            raise PermissionError("entity_owner_mismatch")
         db = get_db()
         self._assert_active_entity_owner(db, owner_id)
         result = db.table(TABLE_NAME).select(
