@@ -103,6 +103,13 @@ async def lifespan(app: FastAPI):
     logger.info("👋 Shutting down...")
 app = FastAPI(title="MyTwin API", version="23.0.0",
     docs_url="/docs" if config.DEBUG else None, redoc_url=None, lifespan=lifespan)
+
+# Export application-owned spans to Railway OTLP when tracing is enabled.
+try:
+    from app.core.observability import configure_telemetry
+    configure_telemetry(app)
+except Exception as telemetry_error:
+    logger.error("Telemetry bootstrap unavailable (%s)", type(telemetry_error).__name__)
 allowed = config.ALLOWED_ORIGINS
 app.add_middleware(CORSMiddleware, allow_origins=allowed,
     allow_credentials=("*" not in allowed), allow_methods=["*"], allow_headers=["*"])
