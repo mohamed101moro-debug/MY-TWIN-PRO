@@ -56,7 +56,6 @@ function useFullState() {
     getRelationshipInsights: relationship.getRelationshipInsights,
     getRelationshipHealth: relationship.getRelationshipHealth,
     getMemories: relationship.getMemories,
-    getWeeklyReport: relationship.getWeeklyReport,
     ...capability,
     awarenessScore: awareness.awarenessScore,
     dailyNotificationsSent: awareness.dailyNotificationsSent,
