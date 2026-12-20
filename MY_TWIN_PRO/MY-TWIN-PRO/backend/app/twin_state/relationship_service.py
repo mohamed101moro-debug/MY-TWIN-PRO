@@ -56,21 +56,46 @@ QUICK_INTENT = {
     },
 }
 
+def _stage_for_bond(value: float) -> str:
+    score = max(0.0, min(100.0, float(value)))
+    for stage, limits in STAGES.items():
+        if limits["min"] <= score < limits["max"]:
+            return stage
+    return "soul_twin" if score >= 95 else "stranger"
+
+
 async def load(user_id: str) -> Dict[str, Any]:
-    if TCMA_RELATIONSHIP_AVAILABLE:
-        try:
-            context = await get_relationship_context_for_response(user_id, "")
-            rel = context.get("relationship", {})
+    """Read the latest owner-scoped relationship snapshot; no invented friend default."""
+    if not DB_AVAILABLE:
+        raise RuntimeError("relationship_state_unavailable")
+    try:
+        result = get_db().table("relationship_memory").select(
+            "trust,openness,attachment,comfort,relationship_stage,created_at"
+        ).eq("user_id", user_id).order("created_at", desc=True).limit(1).execute()
+        rows = getattr(result, "data", None) or []
+        if not rows:
             return {
-                "trust": rel.get("trust", 50), "openness": rel.get("openness", 50),
-                "attachment": rel.get("attachment", 30), "comfort": rel.get("comfort", 50),
-                "stage": "friend", "bond_level": rel.get("bond_level", rel.get("trust", 50)),
+                "trust": 0.0, "openness": 0.0, "attachment": 0.0,
+                "comfort": 0.0, "stage": "stranger", "bond_level": 0.0,
                 "interaction_count": 0,
             }
-        except Exception as e:
-            logger.warning(f"TCMA relationship failed: {e}")
-    return {"trust": 50, "openness": 50, "attachment": 30, "comfort": 50,
-            "stage": "friend", "bond_level": 50, "trend": "stable", "interaction_count": 0}
+        row = rows[0]
+        trust = max(0.0, min(100.0, float(row.get("trust", 0) or 0)))
+        stage = row.get("relationship_stage")
+        if stage not in STAGES:
+            stage = _stage_for_bond(trust)
+        return {
+            "trust": trust,
+            "openness": max(0.0, min(100.0, float(row.get("openness", 0) or 0))),
+            "attachment": max(0.0, min(100.0, float(row.get("attachment", 0) or 0))),
+            "comfort": max(0.0, min(100.0, float(row.get("comfort", 0) or 0))),
+            "stage": stage,
+            "bond_level": trust,
+            "interaction_count": 0,
+        }
+    except Exception as exc:
+        logger.error("Relationship state read failed (%s)", type(exc).__name__)
+        raise RuntimeError("relationship_state_unavailable") from exc
 
 async def update(user_id: str, emotion: Optional[Dict] = None, message: Optional[str] = None,
                  journey_phase: Optional[str] = None, attachment_style: Optional[str] = None) -> Optional[Dict[str, str]]:
@@ -80,16 +105,24 @@ async def update(user_id: str, emotion: Optional[Dict] = None, message: Optional
         intensity = emotion.get("intensity", 0.5)
         effects = {"joy": 2, "sadness": 3, "fear": 2, "anger": -1}
         state["trust"] = max(0, min(100, state.get("trust", 50) + effects.get(primary, 0) * intensity))
-    interaction_count = state.get("interaction_count", 0) + 1
-    state["interaction_count"] = interaction_count
-    state["bond_level"] = min(100, (state.get("trust", 50) + min(interaction_count * 0.1, 30)))
+    state["interaction_count"] = state.get("interaction_count", 0) + 1
+    state["bond_level"] = max(0.0, min(100.0, float(state.get("trust", 0))))
+    state["stage"] = _stage_for_bond(state["bond_level"])
     if TCMA_RELATIONSHIP_AVAILABLE:
-        try:
-            dims = {"trust": state.get("trust", 50), "openness": state.get("openness", 50),
-                    "attachment": state.get("attachment", 30), "comfort": state.get("comfort", 50)}
-            await store_relationship_snapshot(user_id, dims, state.get("stage", "friend"))
-        except: pass
-    return None
+        dims = {
+            "trust": state.get("trust", 0),
+            "openness": state.get("openness", 0),
+            "attachment": state.get("attachment", 0),
+            "comfort": state.get("comfort", 0),
+        }
+        snapshot_id = await store_relationship_snapshot(user_id, dims, state["stage"])
+        if not snapshot_id:
+            raise RuntimeError("relationship_snapshot_write_failed")
+    return {
+        "trust": state["trust"],
+        "bond_level": state["bond_level"],
+        "stage": state["stage"],
+    }
 
 def detect_intent(message: str, lang: str = "ar") -> Tuple[str, float]:
     if not message: return "general", 0.0
