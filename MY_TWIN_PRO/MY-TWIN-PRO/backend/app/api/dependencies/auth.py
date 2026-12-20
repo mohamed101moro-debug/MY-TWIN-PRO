@@ -56,8 +56,10 @@ async def get_current_user_id(
         if user_resp and user_resp.user and user_resp.user.id:
             await _require_active_profile(user_resp.user.id)
             return user_resp.user.id
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Supabase auth failed: {e}")
+        logger.error("Supabase auth failed (%s)", type(e).__name__)
 
     raise HTTPException(status_code=401, detail="Invalid or expired token")
 
@@ -127,8 +129,10 @@ async def get_current_user(
                 "tier": await get_user_tier(user.id),
                 "role": getattr(user, 'role', 'authenticated'),
             }
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Supabase auth failed: {e}")
+        logger.error("Supabase auth failed (%s)", type(e).__name__)
 
     raise HTTPException(status_code=401, detail="Invalid or expired token")
 
