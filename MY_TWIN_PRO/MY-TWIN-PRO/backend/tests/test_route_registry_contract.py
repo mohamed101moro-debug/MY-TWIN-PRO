@@ -40,6 +40,12 @@ def test_core_mobile_api_contract_is_registered():
         ("POST", "/api/files"),
         ("GET", "/api/files"),
         ("GET", "/api/twin/state"),
+        ("GET", "/api/goals"),
+        ("GET", "/api/relationship/health"),
+        ("GET", "/api/relationship/state"),
+        ("GET", "/api/relationship/attachment"),
+        ("GET", "/api/relationship/journey"),
+        ("GET", "/api/self/narrative"),
     }
     missing = sorted(required - registered)
     assert not missing, f"Required mobile API routes are missing: {missing}"
