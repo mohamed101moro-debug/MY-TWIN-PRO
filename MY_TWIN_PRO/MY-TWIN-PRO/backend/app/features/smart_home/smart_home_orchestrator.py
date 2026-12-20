@@ -74,7 +74,7 @@ class SmartHomeOrchestrator(BasePlugin):
         decisions = await self.decision.decide(environment, context, command, lang)
         predictions = await self.predictive.predict(environment, lang)
         personality = self.personality.get_environment_for_emotion(context["emotion"])
-        self.automation.log_action(user_id, command, "device_control_proposal")
+        await self.automation.log_proposal(user_id, {"command": command, "environment": environment})
         await self.memory.save_state(user_id, environment)
         await self._save_to_history(user_id, command, environment)
 
