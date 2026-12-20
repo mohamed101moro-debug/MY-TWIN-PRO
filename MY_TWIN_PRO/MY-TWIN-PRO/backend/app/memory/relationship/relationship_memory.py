@@ -65,7 +65,7 @@ async def get_relationship_insights(user_id: str) -> Dict[str, Any]:
         return {
             "trend": "improving" if trust_change > 0 else "declining",
             "trust_level": first["trust"], "openness_level": first["openness"],
-            "stage": first.get("relationship_stage", "stranger"),
+            "stage": first.get("stage", "stranger"),
             "insights": insights,
             "cultural_note": "العائلة قد تكون مفتاح الثقة" if "العائلة" in str(sensitive) else "",
         }
