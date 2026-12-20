@@ -94,6 +94,23 @@ export default function SmartHomeCapability() {
       return;
     }
     try {
+      const approvalsResponse: any = await apiGet('/api/agent/approvals');
+      if (sequence !== loadSequence.current) return;
+      const approvalsData = approvalsResponse?.data ?? approvalsResponse;
+      const pending = Array.isArray(approvalsData?.approvals)
+        ? approvalsData.approvals.find((item: any) => item?.tool_name === 'device_control')
+        : null;
+      setPendingDeviceApproval(pending ? {
+        id: String(pending.id),
+        summary: String(pending.summary || 'Device action awaiting approval'),
+        entity_id: '',
+        service: '',
+      } : null);
+    } catch {
+      // Device discovery remains independent if the approval inbox is unavailable.
+    }
+    if (sequence !== loadSequence.current) return;
+    try {
       const response: any = await apiGet('/api/smart-home/devices');
       if (sequence !== loadSequence.current) return;
       const data = response?.data ?? response;
@@ -177,8 +194,16 @@ export default function SmartHomeCapability() {
           : 'The command may have reached the device, but audit confirmation failed. Do not retry until you inspect the device state.');
       } else {
         setLastResponse(error?.message || (rtl.isRTL ? 'فشل التنفيذ أو التحقق من الجهاز.' : 'Device execution or state verification failed.'));
+        try {
+          const statusResponse: any = await apiGet(
+            '/api/agent/approvals/' + encodeURIComponent(pendingDeviceApproval.id),
+          );
+          const statusData = statusResponse?.data ?? statusResponse;
+          if (statusData?.status !== 'pending') setPendingDeviceApproval(null);
+        } catch {
+          // Keep the approval visible; the user must inspect status before retrying.
+        }
       }
-      setPendingDeviceApproval(null);
     } finally {
       setDeviceActionBusy(false);
     }
@@ -187,13 +212,15 @@ export default function SmartHomeCapability() {
   const denyDeviceAction = async () => {
     if (!pendingDeviceApproval || deviceActionBusy) return;
     setDeviceActionBusy(true);
+    let denied = false;
     try {
       await apiPost('/api/agent/approvals/' + encodeURIComponent(pendingDeviceApproval.id) + '/deny', {}, 15000);
+      denied = true;
       setLastResponse(rtl.isRTL ? 'تم رفض طلب التحكم. لم يتم تنفيذ الأمر.' : 'Action denied. No device command was executed.');
     } catch (error: any) {
-      setLastResponse(error?.message || 'Could not deny approval.');
+      setLastResponse(error?.message || 'Could not deny approval. Refresh the approval status before retrying.');
     } finally {
-      setPendingDeviceApproval(null);
+      if (denied) setPendingDeviceApproval(null);
       setDeviceActionBusy(false);
     }
   };
@@ -382,12 +409,18 @@ export default function SmartHomeCapability() {
               <Text style={[styles.sessionTitle, { color: colors.text }]}>
                 {rtl.isRTL ? 'موافقتك مطلوبة' : 'Your approval is required'}
               </Text>
-              <Text style={[styles.responseText, { color: colors.text }]}>
-                {rtl.isRTL ? 'الجهاز: ' : 'Device: '}{pendingDeviceApproval.entity_id}
-              </Text>
-              <Text style={[styles.responseText, { color: colors.text }]}>
-                {rtl.isRTL ? 'الأمر: ' : 'Action: '}{pendingDeviceApproval.service}
-              </Text>
+              {pendingDeviceApproval.entity_id ? (
+                <>
+                  <Text style={[styles.responseText, { color: colors.text }]}>
+                    {rtl.isRTL ? 'الجهاز: ' : 'Device: '}{pendingDeviceApproval.entity_id}
+                  </Text>
+                  <Text style={[styles.responseText, { color: colors.text }]}>
+                    {rtl.isRTL ? 'الأمر: ' : 'Action: '}{pendingDeviceApproval.service}
+                  </Text>
+                </>
+              ) : (
+                <Text style={[styles.responseText, { color: colors.text }]}>{pendingDeviceApproval.summary}</Text>
+              )}
               <View style={styles.deviceActions}>
                 <TouchableOpacity style={[styles.deviceActionBtn, { backgroundColor: colors.success }]} onPress={approveDeviceAction} disabled={deviceActionBusy}>
                   <Text style={styles.approveText}>{rtl.isRTL ? 'موافقة وتنفيذ' : 'Approve & execute'}</Text>
