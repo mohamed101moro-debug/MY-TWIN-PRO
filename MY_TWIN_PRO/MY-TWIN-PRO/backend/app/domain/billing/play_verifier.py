@@ -36,7 +36,8 @@ def _get_client():
         return None
 
 
-async def verify_subscription_details(product_id: str, purchase_token: str) -> Optional[Dict[str, Any]]:
+async def get_subscription_state(product_id: str, purchase_token: str) -> Optional[Dict[str, Any]]:
+    """Return authoritative Play state, including expired subscriptions for RTDN."""
     package = os.getenv("ANDROID_PACKAGE_NAME", "com.soulsync.mytwin")
     client = _get_client()
     if not client:
@@ -48,24 +49,35 @@ async def verify_subscription_details(product_id: str, purchase_token: str) -> O
             .execute
         )
         expiry_ms = int(response.get("expiryTimeMillis", 0) or 0)
+        if expiry_ms <= 0:
+            return None
         now_ms = int(time.time() * 1000)
         payment_state = response.get("paymentState")
-        if expiry_ms <= now_ms or payment_state == 0:
-            return None
-        expires_at = datetime.fromtimestamp(expiry_ms / 1000, tz=timezone.utc).isoformat()
+        expires_at = datetime.fromtimestamp(
+            expiry_ms / 1000, tz=timezone.utc
+        ).isoformat()
         return {
-            "valid": True,
+            "valid": expiry_ms > now_ms and payment_state != 0,
             "expires_at": expires_at,
             "expiry_time_ms": expiry_ms,
             "order_id": response.get("orderId"),
             "auto_renewing": bool(response.get("autoRenewing", False)),
             "acknowledgement_state": response.get("acknowledgementState"),
             "payment_state": payment_state,
+            "cancel_reason": response.get("cancelReason"),
+            "user_cancellation_time_millis": response.get("userCancellationTimeMillis"),
         }
     except Exception as exc:
-        logger.warning("Play subscription verification failed (%s)", type(exc).__name__)
+        logger.warning("Play subscription state lookup failed (%s)", type(exc).__name__)
         return None
 
+
+async def verify_subscription_details(product_id: str, purchase_token: str) -> Optional[Dict[str, Any]]:
+    """Return only currently entitled subscriptions for purchase/restore."""
+    state = await get_subscription_state(product_id, purchase_token)
+    if not state or not state.get("valid"):
+        return None
+    return state
 
 async def verify_subscription(product_id: str, purchase_token: str) -> bool:
     return await verify_subscription_details(product_id, purchase_token) is not None
