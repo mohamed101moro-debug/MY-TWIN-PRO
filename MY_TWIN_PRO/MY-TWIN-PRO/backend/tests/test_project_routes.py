@@ -67,7 +67,7 @@ async def test_project_read_is_scoped_to_authenticated_owner(monkeypatch):
     from app.infrastructure.database import supabase_client
 
     database = FakeDatabase([{"id": "project-1", "user_id": "authenticated-owner"}])
-    monkeypatch.setattr(supabase_client, "get_supabase_client", lambda: database)
+    monkeypatch.setattr(supabase_client, "get_db", lambda: database)
 
     result = await projects.get_project("project-1", user_id="authenticated-owner")
 
@@ -82,7 +82,7 @@ async def test_project_read_does_not_expose_another_users_project(monkeypatch):
     from fastapi import HTTPException
 
     database = FakeDatabase([])
-    monkeypatch.setattr(supabase_client, "get_supabase_client", lambda: database)
+    monkeypatch.setattr(supabase_client, "get_db", lambda: database)
 
     with pytest.raises(HTTPException) as error:
         await projects.get_project("foreign-project", user_id="authenticated-owner")
