@@ -1,7 +1,7 @@
 """
 Unified Memory Engine v2.1 – استخدام service_role بشكل صحيح
 """
-import logging, asyncio
+import logging, asyncio, uuid
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone, timedelta
 from collections import Counter
@@ -158,6 +158,242 @@ class UnifiedMemoryEngine:
             logger.warning("Engine memory read failed for %s (%s)", engine_name, type(exc).__name__)
             if strict: raise RuntimeError("engine_memory_read_failed") from exc
             return []
+    @staticmethod
+    def _entity_owner_id(entity_id, data=None):
+        """Resolve a canonical owner id; never infer ownership from arbitrary text."""
+        if isinstance(data, dict) and data.get("user_id"):
+            return str(data["user_id"])
+        candidate = str(entity_id or "").split("_", 1)[0]
+        try:
+            return str(uuid.UUID(candidate))
+        except (TypeError, ValueError, AttributeError):
+            return None
+
+    @staticmethod
+    def _entity_row_id(user_id: str, entity_type: str, entity_id: str) -> str:
+        key = f"soulsync:entity:{user_id}:{entity_type}:{entity_id}"
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
+
+    @staticmethod
+    def _decode_entity_row(row):
+        import json
+        raw = row.get("cultural_context")
+        if not isinstance(raw, str):
+            return None
+        try:
+            value = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(value, dict) or value.get("_record_kind") != "entity":
+            return None
+        return value
+
+    async def store_entity(self, entity_type: str, entity_id: str, data: Dict[str, Any]):
+        """Persist a typed entity snapshot in the canonical TCMA memory table."""
+        if not DB_AVAILABLE or not isinstance(data, dict):
+            return None
+        entity_type = str(entity_type or "").strip()[:48]
+        entity_id = str(entity_id or "").strip()[:240]
+        user_id = self._entity_owner_id(entity_id, data)
+        if not entity_type or not entity_id or not user_id:
+            return None
+        if data.get("user_id") and str(data["user_id"]) != user_id:
+            return None
+        try:
+            import json
+            row_id = self._entity_row_id(user_id, entity_type, entity_id)
+            snapshot = dict(data)
+            snapshot["user_id"] = user_id
+            snapshot["_entity_id"] = entity_id
+            snapshot["_entity_type"] = entity_type
+            snapshot["_record_kind"] = "entity"
+            now = datetime.now(timezone.utc).isoformat()
+            payload = {
+                "id": row_id,
+                "user_id": user_id,
+                "expressed_text": f"[ENTITY:{entity_type}] {str(data.get('title') or data.get('name') or entity_id)[:300]}",
+                "expressed_emotion": str(data.get("emotion") or "neutral")[:40],
+                "real_emotion": str(data.get("emotion") or "neutral")[:40],
+                "intensity": 0.5,
+                "confidence": 0.8,
+                "importance": max(1, min(int(data.get("importance", 50) or 50), 100)),
+                "cultural_context": json.dumps(snapshot, ensure_ascii=False, default=str),
+                "arabic_category": f"entity:{entity_type}"[:64],
+                "created_at": now,
+            }
+            result = get_db().table(TABLE_NAME).upsert(payload, on_conflict="id").execute()
+            return row_id if getattr(result, "data", None) else None
+        except Exception as exc:
+            logger.warning("Entity memory write failed for %s (%s)", entity_type, type(exc).__name__)
+            return None
+
+    async def get_entity(self, entity_type: str, entity_id: str):
+        if not DB_AVAILABLE:
+            return None
+        entity_type = str(entity_type or "").strip()[:48]
+        entity_id = str(entity_id or "").strip()[:240]
+        user_id = self._entity_owner_id(entity_id)
+        if not entity_type or not entity_id or not user_id:
+            return None
+        try:
+            row_id = self._entity_row_id(user_id, entity_type, entity_id)
+            result = (
+                get_db().table(TABLE_NAME)
+                .select("id,user_id,arabic_category,cultural_context")
+                .eq("id", row_id)
+                .eq("user_id", user_id)
+                .eq("arabic_category", f"entity:{entity_type}"[:64])
+                .limit(1)
+                .execute()
+            )
+            rows = getattr(result, "data", None) or []
+            decoded = self._decode_entity_row(rows[0]) if rows else None
+            if not decoded or decoded.get("_entity_id") != entity_id:
+                return None
+            return {k: v for k, v in decoded.items() if not k.startswith("_")}
+        except Exception as exc:
+            logger.warning("Entity memory read failed for %s (%s)", entity_type, type(exc).__name__)
+            return None
+
+    async def get_entity_list(self, entity_type: str, user_id: str):
+        if not DB_AVAILABLE or not user_id:
+            return []
+        entity_type = str(entity_type or "").strip()[:48]
+        if not entity_type:
+            return []
+        try:
+            result = (
+                get_db().table(TABLE_NAME)
+                .select("id,user_id,arabic_category,cultural_context,created_at")
+                .eq("user_id", str(user_id))
+                .eq("arabic_category", f"entity:{entity_type}"[:64])
+                .order("created_at", desc=True)
+                .limit(300)
+                .execute()
+            )
+            values = []
+            for row in (getattr(result, "data", None) or []):
+                decoded = self._decode_entity_row(row)
+                if not decoded or decoded.get("user_id") != str(user_id):
+                    continue
+                if decoded.get("_entity_type") != entity_type:
+                    continue
+                if decoded.get("_list_entry") is True:
+                    values.append(decoded.get("entry"))
+                else:
+                    values.append({k: v for k, v in decoded.items() if not k.startswith("_")})
+            return values
+        except Exception as exc:
+            logger.warning("Entity list read failed for %s (%s)", entity_type, type(exc).__name__)
+            return []
+
+    async def append_to_list(self, list_name: str, user_id: str, entry: Any):
+        if not user_id or not list_name:
+            return None
+        list_entry_id = str(uuid.uuid4())
+        payload = {
+            "user_id": str(user_id),
+            "_list_entry": True,
+            "entry": entry,
+            "appended_at": datetime.now(timezone.utc).isoformat(),
+        }
+        return await self.store_entity(str(list_name), list_entry_id, payload)
+
+    async def store_interaction(self, user_id: str, category: str, topic: str, analysis: Dict, plan: Dict):
+        interaction_id = str(uuid.uuid4())
+        return await self.store_entity(
+            f"interaction:{str(category or 'general')[:32]}",
+            interaction_id,
+            {
+                "user_id": str(user_id),
+                "topic": str(topic or "")[:500],
+                "analysis": analysis if isinstance(analysis, dict) else {},
+                "plan": plan if isinstance(plan, dict) else {},
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+    async def get_recent_interactions(self, user_id: str, limit: int = 50):
+        rows = await self.get_entity_list("interaction:life_coach", user_id)
+        return rows[:max(1, min(int(limit), 100))]
+
+    async def get_active_goals(self, user_id: str):
+        if not DB_AVAILABLE or not user_id:
+            return []
+        try:
+            result = (
+                get_db().table("user_goals")
+                .select("*")
+                .eq("user_id", str(user_id))
+                .neq("status", "completed")
+                .order("updated_at", desc=True)
+                .limit(100)
+                .execute()
+            )
+            return getattr(result, "data", None) or []
+        except Exception as exc:
+            logger.warning("Active goal read failed (%s)", type(exc).__name__)
+            return []
+
+    async def get_emotional_state(self, user_id: str) -> str:
+        patterns = await self.get_patterns(user_id, days=7)
+        return str(patterns.get("dominant_emotion") or "neutral")
+
+    async def get_identity_traits(self, user_id: str):
+        if not DB_AVAILABLE or not user_id:
+            return []
+        try:
+            result = (
+                get_db().table("identity_model")
+                .select("traits")
+                .eq("user_id", str(user_id))
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+            rows = getattr(result, "data", None) or []
+            traits = rows[0].get("traits") if rows else []
+            return traits if isinstance(traits, list) else []
+        except Exception as exc:
+            logger.warning("Identity trait read failed (%s)", type(exc).__name__)
+            return []
+
+    async def get_user_context(self, user_id: str):
+        context = {"energy": 50, "bond_level": 50}
+        if not DB_AVAILABLE or not user_id:
+            return context
+        try:
+            db = get_db()
+            profile = db.table("profiles").select("twin_energy").eq("id", str(user_id)).limit(1).execute()
+            profiles = getattr(profile, "data", None) or []
+            if profiles:
+                context["energy"] = profiles[0].get("twin_energy", 50)
+        except Exception:
+            pass
+        try:
+            db = get_db()
+            relationship = (
+                db.table("relationship_memory")
+                .select("bond_level,trust,openness,stage")
+                .eq("user_id", str(user_id))
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+            rows = getattr(relationship, "data", None) or []
+            if rows:
+                context.update({
+                    "bond_level": rows[0].get("bond_level", 50),
+                    "trust": rows[0].get("trust", 50),
+                    "openness": rows[0].get("openness", 50),
+                    "relationship_stage": rows[0].get("stage", "stranger"),
+                })
+        except Exception:
+            pass
+        context["dominant_emotion"] = await self.get_emotional_state(user_id)
+        context["identity_traits"] = await self.get_identity_traits(user_id)
+        return context
+
     async def get_capability_memories(self, user_id, capability, limit=10):
         """Return only memories explicitly tagged for this capability and owner.
 
@@ -223,5 +459,3 @@ class UnifiedMemoryEngine:
         return max(freq, key=freq.get) if freq else ""
 unified_memory_engine = UnifiedMemoryEngine()
 logger.info("✅ Unified Memory Engine v2.1 ready")
-
-# TCMA feature adapter implementation pending CI-backed verification.
