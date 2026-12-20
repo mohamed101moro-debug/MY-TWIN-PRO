@@ -5,7 +5,6 @@
 """
 import pytest
 import asyncio
-import uuid
 
 pytestmark = pytest.mark.integration
 
@@ -15,7 +14,7 @@ class TestTCMAIntegration:
     @pytest.mark.asyncio
     async def test_full_memory_pipeline(self):
         """اختبار تدفق الذاكرة: مشاعر -> استنتاج -> هوية -> رسم بياني"""
-        user_id = f"test_user_{uuid.uuid4().hex[:8]}"
+        user_id = test_user_id
 
         # 1. اختبار الذاكرة العاطفية (السياق العربي)
         from app.memory.emotional.emotional_memory import analyze_arabic_context, store_emotional_memory
@@ -58,9 +57,9 @@ class TestTCMAIntegration:
         print("✅ جميع طبقات TCMA تعمل معًا بنجاح")
 
 @pytest.mark.asyncio
-async def test_multi_feature_context():
+async def test_multi_feature_context(test_user_id):
     """اختبار Cross-Feature Analyzer"""
-    user_id = f"test_cross_{uuid.uuid4().hex[:8]}"
+    user_id = test_user_id
     
     from app.core.cross_feature_analyzer import analyzer
     result = await analyzer.analyze(user_id)
