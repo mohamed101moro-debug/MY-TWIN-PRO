@@ -144,3 +144,13 @@ async def test_personality_dna_reads_and_writes_canonical_twin_state(monkeypatch
     assert dna["empathy"] == 0.2
     assert db.tables["twin_internal_states"][0]["personality_dna"]["curiosity"] == 0.99
     assert "personality_dna" not in db.tables  # no parallel TCMA engine-output store
+
+
+@pytest.mark.asyncio
+async def test_identity_fails_closed_when_canonical_profile_store_is_unavailable(monkeypatch):
+    def unavailable():
+        raise RuntimeError("database credentials or connection unavailable")
+    monkeypatch.setattr(identity_service, "get_db", unavailable)
+
+    with pytest.raises(RuntimeError, match="twin_profile_unavailable"):
+        await identity_service.get_identity(str(uuid4()))
