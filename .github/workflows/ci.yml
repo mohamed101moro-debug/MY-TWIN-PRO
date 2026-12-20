@@ -33,7 +33,6 @@ jobs:
       - run: npx tsc --noEmit --pretty false
       - run: npm test -- --runInBand --passWithNoTests
 
-
   android-native:
     name: Android native module compile
     runs-on: ubuntu-latest
@@ -63,14 +62,17 @@ jobs:
         run: cd android && ./gradlew :app:compileDebugKotlin --no-daemon
 
   backend:
-    name: Backend compile, tests, and architecture gates
+    name: Backend compile, TCMA integration tests, and architecture gates
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: MY_TWIN_PRO/MY-TWIN-PRO
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -78,12 +80,31 @@ jobs:
           cache-dependency-path: MY_TWIN_PRO/MY-TWIN-PRO/backend/requirements-dev.txt
       - run: pip install -q -r backend/requirements-dev.txt
       - run: python -m compileall -q backend/app backend/main.py
-      - name: Full backend test suite
+      - name: Initialize disposable local Supabase configuration
+        run: npx --yes supabase@latest init --force
+      - name: Start disposable local Supabase stack
+        run: npx --yes supabase@latest start
+      - name: Apply all repository migrations to disposable database
+        run: npx --yes supabase@latest db reset --local
+      - name: Export isolated local Supabase test credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(npx --yes supabase@latest status -o env)"
+          test -n "${API_URL:-}"
+          test -n "${SERVICE_ROLE_KEY:-}"
+          {
+            printf 'MYTWIN_TEST_SUPABASE_URL=%s\\n' "$API_URL"
+            printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\\n' "$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Full backend suite including live TCMA integration
         env:
           PYTHONPATH: backend
-          MYTWIN_TEST_SUPABASE_URL: ${{ secrets.MYTWIN_TEST_SUPABASE_URL }}
-          MYTWIN_TEST_SUPABASE_SERVICE_KEY: ${{ secrets.MYTWIN_TEST_SUPABASE_SERVICE_KEY }}
-        run: pytest -q backend/tests
+        run: pytest -q backend/tests -ra
+      - name: Stop disposable local Supabase stack
+        if: always()
+        continue-on-error: true
+        run: npx --yes supabase@latest stop --no-backup
       - name: Architecture gates
         shell: bash
         run: |
