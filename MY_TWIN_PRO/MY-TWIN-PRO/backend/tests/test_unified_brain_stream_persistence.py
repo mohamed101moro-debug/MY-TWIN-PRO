@@ -10,7 +10,8 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
     chunks = []
 
     async def identity(*_args):
-        return {"identity": {"name": "MyTwin"}, "presentation": {"name": "MyTwin"}}
+        return {"identity": {"name": "MyTwin"}, "presentation": {"name": "MyTwin"},
+                "bond_level": 10, "phase": "trusted", "personality_dna": {"empathy": 0.5}}
 
     async def dna(*_args):
         return {"curiosity": 0.5, "empathy": 0.5}
@@ -54,7 +55,6 @@ async def test_unified_brain_stream_callback_and_persistence_run_once(monkeypatc
     monkeypatch.setattr(brain_module, "get_identity_context", identity)
     monkeypatch.setattr(brain_module, "get_personality_dna", dna)
     monkeypatch.setattr(brain_module, "save_personality_dna", save_dna)
-    monkeypatch.setattr(brain_module, "load_relationship", relationship)
     from app.twin_state import relationship_service
     monkeypatch.setattr(relationship_service, "update", update_relationship)
     monkeypatch.setattr(brain_module.unified_emotion_engine, "analyze", analyze_emotion)
