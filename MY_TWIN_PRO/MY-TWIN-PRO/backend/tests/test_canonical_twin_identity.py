@@ -12,6 +12,7 @@ class Query:
         self.filters = {}
         self.payload = None
         self.operation = "select"
+        self.single = False
 
     def select(self, *_args, **_kwargs):
         return self
@@ -21,6 +22,10 @@ class Query:
         return self
 
     def limit(self, _value):
+        return self
+
+    def maybe_single(self):
+        self.single = True
         return self
 
     def upsert(self, payload, on_conflict=None):
@@ -40,6 +45,8 @@ class Query:
             rows.append(dict(self.payload))
             return SimpleNamespace(data=[dict(self.payload)])
         found = [row for row in rows if all(row.get(k) == v for k, v in self.filters.items())]
+        if self.single:
+            return SimpleNamespace(data=dict(found[0]) if found else None)
         return SimpleNamespace(data=[dict(row) for row in found])
 
 
@@ -117,3 +124,22 @@ async def test_identity_context_uses_canonical_identity_service(monkeypatch):
     assert context["bond_level"] == 71
     assert context["phase"] == "trusted_companion"
     assert context["identity_source"] == "twin_internal_states.continuity_snapshot.identity"
+
+
+@pytest.mark.asyncio
+async def test_personality_dna_reads_and_writes_canonical_twin_state(monkeypatch):
+    user_id = str(uuid4())
+    db = Database(user_id)
+    monkeypatch.setattr(identity_service, "get_db", lambda: db)
+
+    from app.twin_state import internal_state
+    monkeypatch.setattr(internal_state, "get_db", lambda: db)
+    await internal_state.twin_internal_state.update_personality_dna(
+        user_id, {"curiosity": 0.99, "empathy": 0.2}
+    )
+
+    dna = await internal_state.twin_internal_state.get_personality_dna(user_id)
+    assert dna["curiosity"] == 0.99
+    assert dna["empathy"] == 0.2
+    assert db.tables["twin_internal_states"][0]["personality_dna"]["curiosity"] == 0.99
+    assert "personality_dna" not in db.tables  # no parallel TCMA engine-output store
