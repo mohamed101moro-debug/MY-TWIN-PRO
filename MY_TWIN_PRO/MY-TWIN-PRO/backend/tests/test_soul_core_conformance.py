@@ -81,7 +81,8 @@ async def test_error_isolation(kernel):
         result = await kernel.dispatch(SoulEvent("echo", {"x": 1}))
         assert kernel.state.value == "active"
         assert result.get("echo") == 1
-        assert result.get("error") == "boom"
+        assert result.get("error") == "engine_execution_failed"
+        assert result.get("error") != "boom"  # raw exception details stay inside the process
     finally:
         await kernel.shutdown()
 

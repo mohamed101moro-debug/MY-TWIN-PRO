@@ -28,8 +28,8 @@ async def daily(user_id: str = Query(...)) -> Dict[str, Any]:
             {"type": "general", "message": "يوم جديد! تحدث مع توأمك 💜", "action": "chat"}
         ]}
     except Exception as e:
-        logger.error(f"Daily recommendations failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Daily recommendations failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="RECOMMENDATIONS_UNAVAILABLE")
 
 # ============================================================
 # توصيات حسب الفئة

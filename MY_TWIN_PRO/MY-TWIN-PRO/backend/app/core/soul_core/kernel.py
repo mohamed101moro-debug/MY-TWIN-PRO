@@ -38,7 +38,7 @@ class SoulKernel:
                 self._states[eid] = EngineState.RUNNING
             except Exception as e:
                 self._states[eid] = EngineState.FAILED
-                logger.error(f"[kernel] boot failed {eid}: {e}")
+                logger.error("[kernel] boot failed %s (%s)", eid, type(e).__name__)
         self._queue = asyncio.Queue()
         self._tasks = [asyncio.create_task(self._dispatcher()), asyncio.create_task(self._health())]
         self.state = KernelState.ACTIVE
@@ -96,7 +96,7 @@ class SoulKernel:
             for eid in targets:
                 eng = self._engines[eid]
                 try: results[eid] = await eng.handle(event)
-                except Exception as e: results[eid] = {"error": str(e)}
+                except Exception as e: results[eid] = {"error": "engine_execution_failed", "engine": eid}
             merged: Dict[str, Any] = {}
             for r in results.values():
                 if isinstance(r, dict): merged.update(r)

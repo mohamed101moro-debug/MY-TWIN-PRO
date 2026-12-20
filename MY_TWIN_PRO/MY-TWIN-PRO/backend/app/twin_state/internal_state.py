@@ -58,19 +58,28 @@ class TwinInternalState:
                 data.setdefault("continuity_revision", 0)
                 data.setdefault("continuity_schema_version", "s5.5")
                 data.setdefault("last_life_intention", None)
+                data.setdefault("personality_dna", dict(DEFAULT_DNA))
                 return data
         except Exception as e:
-            logger.debug(f"get_state select: {e}")
+            logger.debug("get_state select failed (%s)", type(e).__name__)
         return {"user_id": user_id, "mood": "unknown", "energy_level": 0.5,
                 "curiosity": 0.5, "bond_depth": 0.0, "last_thought": "",
                 "pending_questions": [], "cognitive_load": 0.0,
                 "last_thought_at": None, "last_experience_at": None,
                 "continuity_revision": 0, "continuity_schema_version": "s5.5",
-                "last_life_intention": None,
+                "last_life_intention": None, "personality_dna": dict(DEFAULT_DNA),
                 "updated_at": datetime.now(timezone.utc).isoformat()}
     async def _save_state(self, user_id: str, state: Dict[str, Any]) -> bool:
         """حفظ الحالة — تحذير صريح إن فشل (لا ابتلاع صامت)."""
         try:
+            raw_dna = state.get("personality_dna")
+            raw_dna = raw_dna if isinstance(raw_dna, dict) else {}
+            personality_dna = {}
+            for key, default in DEFAULT_DNA.items():
+                try:
+                    personality_dna[key] = max(0.0, min(1.0, float(raw_dna.get(key, default))))
+                except (TypeError, ValueError):
+                    personality_dna[key] = default
             payload = {
                 "user_id": user_id,
                 "mood": state.get("mood", "unknown"),
@@ -85,12 +94,13 @@ class TwinInternalState:
                 "continuity_revision": max(0, int(state.get("continuity_revision", 0) or 0)),
                 "continuity_schema_version": "s5.5",
                 "last_life_intention": state.get("last_life_intention"),
+                "personality_dna": personality_dna,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
             get_db().table("twin_internal_states").upsert(payload, on_conflict="user_id").execute()
             return True
         except Exception as e:
-            logger.warning(f"⚠️ _save_state FAILED for {user_id}: {e}")
+            logger.warning("_save_state failed (%s)", type(e).__name__)
             return False
     async def update_field(self, user_id: str, key: str, value: Any):
         st = await self.get_state(user_id); st[key] = value; await self._save_state(user_id, st)
@@ -171,13 +181,32 @@ class TwinInternalState:
         # intentionally no non-atomic fallback.
         return await self._atomic_commit_life_intention(user_id, canonical)
     async def get_personality_dna(self, user_id: str) -> Dict[str, float]:
-        for m in (await self._outputs(user_id, "personality_dna", 1)):
-            p = _parse(m.get("content", ""))
-            if p: return {**DEFAULT_DNA, **p}
-        return dict(DEFAULT_DNA)
+        state = await self.get_state(user_id)
+        raw = state.get("personality_dna")
+        raw = raw if isinstance(raw, dict) else {}
+        result = dict(DEFAULT_DNA)
+        for key, default in DEFAULT_DNA.items():
+            try:
+                result[key] = max(0.0, min(1.0, float(raw.get(key, default))))
+            except (TypeError, ValueError):
+                result[key] = default
+        return result
+
     async def update_personality_dna(self, user_id: str, dna: Dict[str, float]):
-        from app.memory.unified_memory import unified_memory_engine as m
-        await m.store_engine_output(user_id, "personality_dna", dna)
+        if not isinstance(dna, dict):
+            raise ValueError("personality_dna_must_be_object")
+        state = await self.get_state(user_id)
+        merged = await self.get_personality_dna(user_id)
+        for key, value in dna.items():
+            if key not in DEFAULT_DNA:
+                continue
+            try:
+                merged[key] = max(0.0, min(1.0, float(value)))
+            except (TypeError, ValueError):
+                raise ValueError("invalid_personality_dna_value")
+        state["personality_dna"] = merged
+        if not await self._save_state(user_id, state):
+            raise RuntimeError("personality_dna_persistence_failed")
     async def add_life_book_entry(self, user_id: str, text: str, metadata: Optional[Dict] = None):
         from app.memory.unified_memory import unified_memory_engine as m
         await m.store_engine_output(user_id, "life_book",

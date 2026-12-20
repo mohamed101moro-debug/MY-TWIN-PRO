@@ -17,61 +17,45 @@ from app.core.config import config
 async def lifespan(app: FastAPI):
     preventive_scheduler_instance = None
     preventive_scheduler_task = None
+    app.state.capability_status = {}
     logger.info("🌟 Initializing systems...")
     try:
         from app.infrastructure.ai.ai_gateway import ai_gateway; logger.info("   ✅ AI Gateway")
-    except Exception as e: logger.error(f"   ❌ AI Gateway: {e}")
+    except Exception as e: logger.error("AI Gateway initialization failed (%s)", type(e).__name__)
     try:
         from app.infrastructure.database.supabase_client import get_db; get_db(); logger.info("   ✅ Supabase")
-    except Exception as e: logger.error(f"   ❌ Supabase: {e}")
+    except Exception as e: logger.error("Supabase initialization failed (%s)", type(e).__name__)
     try:
         from app.twin_state.existence_loop import existence_loop
         await existence_loop.start(); logger.info("   ✅ Existence Loop")
-    except Exception as e: logger.error(f"   ❌ Existence Loop: {e}")
+    except Exception as e: logger.error("Existence Loop initialization failed (%s)", type(e).__name__)
     try:
         from app.core.soul_core import soul_kernel
         await soul_kernel.boot(); logger.info("   ✅ Soul Kernel")
-    except Exception as e: logger.error(f"   ❌ Soul Kernel: {e}")
+    except Exception as e: logger.error("Soul Kernel initialization failed (%s)", type(e).__name__)
     try:
-        import importlib
         from app.infrastructure.ai.ai_gateway import ai_gateway
         from app.memory.unified_memory import unified_memory_engine
-        PLUGINS=[]
-        for mod,attr in [("app.features.study.athena_orchestrator","athena"),
-                         ("app.features.business.growth_hive_orchestrator","growth_hive"),
-                         ("app.features.code_lab.code_lab_orchestrator","code_lab"),
-                         ("app.features.creator.creator_orchestrator","creator"),
-                         ("app.features.life_coach.life_coach_orchestrator","life_coach"),
-                         ("app.features.dreams.dream_orchestrator","dream_orchestrator"),
-                         ("app.features.smart_home.smart_home_orchestrator","smart_home"),
-                         ("app.features.task_manager.pass_orchestrator","pass_assistant"),
-                         ("app.features.image_lab.image_orchestrator","image_lab")]:
-            try:
-                obj=getattr(importlib.import_module(mod),attr)
-                if hasattr(obj,"initialize"):
-                    ok=await obj.initialize(ai_gateway,unified_memory_engine)
-                else:
-                    if hasattr(obj,"set_ai_route"): obj.set_ai_route(ai_gateway.route)
-                    if hasattr(obj,"set_memory_client"): obj.set_memory_client(unified_memory_engine)
-                    ok=True
-                PLUGINS.append(f"{attr}:{'ok' if ok else 'fail'}")
-            except Exception:
-                PLUGINS.append(f"{attr}:skip")
-        logger.info(f"   🧩 Plugins: {PLUGINS}")
+        from app.core.capability_lifecycle import initialize_required_capabilities
+        app.state.capability_status = await initialize_required_capabilities(
+            ai_gateway, unified_memory_engine
+        )
     except Exception as e:
-        logger.error(f"   ❌ Plugins init: {e}")
+        logger.error("Required capability lifecycle failed (%s)", type(e).__name__)
+        app.state.capability_status = {}
+
     try:
         from app.twin_state.brain_scheduler import brain_scheduler
         await brain_scheduler.start(); logger.info("   🧠 Brain Scheduler started")
     except Exception as e:
-        logger.error(f"   ❌ Brain Scheduler: {e}")
+        logger.error("Brain Scheduler initialization failed (%s)", type(e).__name__)
     try:
         from app.features.unified_proactive_engine import unified_proactive
         await unified_proactive.initialize()
         from app.features.proactive_awareness import proactive_awareness
         await proactive_awareness.start(); logger.info("   🔔 Proactive Awareness started")
     except Exception as e:
-        logger.error(f"   ❌ Proactive: {e}")
+        logger.error("Proactive subsystem initialization failed (%s)", type(e).__name__)
     try:
         from app.twin_state.preventive_scheduler import preventive_scheduler
         preventive_scheduler_instance = preventive_scheduler
@@ -82,7 +66,7 @@ async def lifespan(app: FastAPI):
         app.state.preventive_scheduler_task = preventive_scheduler_task
         logger.info("   🔔 Consent-gated Preventive Scheduler started")
     except Exception as e:
-        logger.error(f"   ❌ Preventive Scheduler: {e}")
+        logger.error("Preventive Scheduler initialization failed (%s)", type(e).__name__)
     logger.info(f"🌟 MyTwin API v23.0.0 | profile={os.getenv('MYTWIN_RELEASE_PROFILE','production')}")
     yield
     if preventive_scheduler_instance is not None:
@@ -119,7 +103,7 @@ async def log_requests(request: Request, call_next):
     return response
 @app.exception_handler(Exception)
 async def unhandled(request: Request, exc: Exception):
-    rid = uuid.uuid4().hex[:12]; logger.error(f"[{rid}] unhandled: {exc}")
+    rid = uuid.uuid4().hex[:12]; logger.error("[%s] unhandled request failure (%s) path=%s", rid, type(exc).__name__, request.url.path)
     return JSONResponse(status_code=500, content={"error": {"code": "INTERNAL",
         "message": "لحظة صعوبة عابرة. أنا ما زلت هنا.", "request_id": rid}})
 @app.get("/")
@@ -135,7 +119,9 @@ async def health():
 
 @app.get("/ready")
 async def ready():
-    """Readiness includes a real, non-sensitive Supabase service-role round trip."""
+    """Readiness requires database, public API configuration, and all product capabilities."""
+    from app.core.capability_lifecycle import capability_readiness, route_registry_readiness
+
     checks = {
         "supabase_configured": bool(config.SUPABASE_URL and config.SUPABASE_SERVICE_KEY),
         "api_url_configured": bool(config.EXPO_PUBLIC_API_URL.startswith("https://")),
@@ -148,10 +134,22 @@ async def ready():
             checks["supabase_reachable"] = True
         except Exception as exc:
             logger.error("Readiness Supabase probe failed (%s)", type(exc).__name__)
+
+    capabilities = capability_readiness(getattr(app.state, "capability_status", {}))
+    route_registry = route_registry_readiness(app.routes)
+    checks["capabilities_initialized"] = capabilities["ready"]
+    checks["capability_routes_registered"] = route_registry["ready"]
     ready_state = all(checks.values())
     return JSONResponse(
         status_code=200 if ready_state else 503,
-        content={"ready": ready_state, "service": "my-twin", "checks": checks},
+        content={
+            "ready": ready_state,
+            "service": "my-twin",
+            "checks": checks,
+            "capabilities": capabilities,
+            "route_registry": route_registry,
+            "rate_limit_storage": __import__("app.api.dependencies.rate_limit", fromlist=["RATE_LIMIT_STORAGE_MODE"]).RATE_LIMIT_STORAGE_MODE,
+        },
     )
 @app.get("/admin/kernel", dependencies=[Depends(verify_admin)])
 async def kernel_status():
@@ -188,8 +186,9 @@ def _interpret_device(di):
 async def semantic_interpretation_middleware(request, call_next):
     path = request.url.path.rstrip("/")
     is_chat = path.endswith("/chat")
+    is_chat_request = is_chat or path.endswith("/chat/stream")
     di = {}
-    if is_chat:
+    if is_chat_request:
         try:
             req_body = await request.body()
             di = (_json.loads(req_body) or {}).get("device_info") or {}

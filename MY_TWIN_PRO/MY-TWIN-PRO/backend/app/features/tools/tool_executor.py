@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import inspect
 import logging
+import json
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -77,19 +78,26 @@ class ToolExecutor:
         started = time.monotonic()
         try:
             value = tool_func(user_id, message)
-            result = await asyncio.wait_for(value, timeout=15.0) if inspect.isawaitable(value) else value
+            timeout_seconds = 30.0 if tool_name == "device_control" else 15.0
+            result = await asyncio.wait_for(value, timeout=timeout_seconds) if inspect.isawaitable(value) else value
             if result is None:
                 CapabilityRegistry.update_health(tool_name, (time.monotonic() - started) * 1000, False)
                 return None
             if cacheable:
                 _cache_set(cache_key, result)
-            await self._save_to_history(user_id, tool_name, str(result)[:500])
+            try:
+                await asyncio.wait_for(
+                    self._save_to_history(user_id, tool_name, str(result)[:500]),
+                    timeout=2.0,
+                )
+            except Exception as exc:
+                logger.warning("Tool history persistence skipped (%s)", type(exc).__name__)
             elapsed = (time.monotonic() - started) * 1000
             CapabilityRegistry.update_health(tool_name, elapsed, True)
             logger.info("Tool %s completed in %.0fms", tool_name, elapsed)
             return result
         except asyncio.TimeoutError:
-            CapabilityRegistry.update_health(tool_name, 15000, False)
+            CapabilityRegistry.update_health(tool_name, 30000 if tool_name == "device_control" else 15000, False)
             logger.warning("Tool %s timed out", tool_name)
             return None
         except Exception as exc:
@@ -115,20 +123,20 @@ class ToolExecutor:
         return results
 
     async def _save_to_history(self, user_id: str, tool_name: str, result: str) -> None:
+        """Keep tool execution summaries in TCMA, never in the user's project list."""
         try:
-            from datetime import datetime, timezone
-            from app.infrastructure.database.supabase_client import get_db
-            db = get_db()
-            if db:
-                db.table("projects").insert({
-                    "title": f"أداة: {tool_name}",
-                    "type": "tool",
-                    "data": {"tool": tool_name, "result": result[:500]},
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                    "user_id": user_id,
-                }).execute()
+            from app.memory.unified_memory import unified_memory_engine
+            payload = {
+                "tool": tool_name[:80],
+                "result": result[:500],
+                "source": "execution_gateway",
+            }
+            await unified_memory_engine.store_engine_output(
+                user_id, "tool_execution", json.dumps(payload, ensure_ascii=False)
+            )
         except Exception as exc:
-            logger.debug("Tool history write skipped (%s)", type(exc).__name__)
+            logger.warning("Tool execution memory write skipped (%s)", type(exc).__name__)
 
 
+# Shared adapter instance used by API routes and the approval resume path.
 tool_executor = ToolExecutor()

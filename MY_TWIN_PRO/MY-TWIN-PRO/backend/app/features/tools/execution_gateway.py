@@ -1,5 +1,8 @@
 """Mandatory policy and approval gate before tool side effects."""
 import logging
+import hashlib
+import hmac
+import json
 from typing import Any, Awaitable, Callable, Dict
 
 from app.features.tools.execution_policy import execution_policy
@@ -68,10 +71,25 @@ class ExecutionGateway:
         if not claimed:
             return {"status": "already_claimed_or_resolved"}
 
-        payload = claimed.get("payload") or {}
-        tool_name = claimed.get("tool_name", "")
+        payload = claimed.get("payload")
+        tool_name = str(claimed.get("tool_name") or "")
+        if not isinstance(payload, dict) or not tool_name:
+            await approval_service.fail(approval_id, user_id, "approval_payload_invalid")
+            return {"status": "denied", "reason": "approval_payload_invalid"}
+
+        normalized_payload = {
+            "message": str(payload.get("message", ""))[:12000],
+            "tier": str(payload.get("tier", "free")),
+        }
+        encoded_payload = json.dumps(normalized_payload, ensure_ascii=False, sort_keys=True)
+        actual_hash = hashlib.sha256(encoded_payload.encode("utf-8")).hexdigest()
+        expected_hash = claimed.get("payload_hash")
+        if not isinstance(expected_hash, str) or not hmac.compare_digest(expected_hash, actual_hash):
+            await approval_service.fail(approval_id, user_id, "approval_payload_integrity_failed")
+            return {"status": "denied", "reason": "approval_payload_integrity_failed"}
+
         tier = str(tier or "free")
-        message = str(payload.get("message", ""))
+        message = normalized_payload["message"]
 
         from app.features.tools.tool_registry import ToolRegistry
         metadata = ToolRegistry.get_metadata(tool_name)

@@ -1,9 +1,12 @@
+import logging
 from fastapi import APIRouter, HTTPException, Query, Depends
 from app.api.dependencies.user_scope import enforce_user_scope
 from app.api.dependencies.capabilities import require_daily_feature
 from app.api.dependencies.capabilities import require_feature_flag
 from pydantic import BaseModel
 from typing import Dict, Any, Optional
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/dreams", tags=["dreams"], dependencies=[Depends(enforce_user_scope), Depends(require_feature_flag("dreams_enabled"))])
 
@@ -75,8 +78,9 @@ async def history(user_id: str, limit: int = 10):
             ][:limit]
             return {"status": "success", "dreams": dream_insights, "total": len(dream_insights)}
         return {"status": "success", "dreams": [], "total": 0}
-    except Exception as e:
-        return {"status": "fallback", "dreams": [], "error": str(e)}
+    except Exception:
+        logger.exception("Dream history retrieval failed")
+        return {"status": "fallback", "dreams": [], "error_code": "dream_history_unavailable"}
 
 # ═══════════════════════════════════════════════════════
 # ✅ مسارات جديدة — تكامل مع Capability Memory + Digital Soul

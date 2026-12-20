@@ -90,3 +90,13 @@ The Projects screen is registered in the Expo Router stack and is opened from th
 - The single remaining Supabase security warning observed during this review is leaked-password protection disabled. Enable it in Supabase Dashboard → Authentication → Settings → Password Security.
 
 **Overall Phase 2 status: PARTIALLY CLOSED.** CI and Android Kotlin are green; Projects UI/API CRUD wiring and local ownership tests are present; Home Assistant is selected. Billing/RTDN and authenticated production smoke tests remain open pending external credentials and a dedicated test identity.
+
+## Implementation status update — 2026-12-20
+
+Home Assistant is now the only v1 adapter in code:
+- GET /api/smart-home/devices is owner-bound and performs live discovery only when configured.
+- POST /api/smart-home/device-action submits a structured action to the Execution Gateway; it returns an approval request and does not execute immediately.
+- The registered device_control tool is marked high risk, requires approval, validates the entity/service/data allowlists, checks the configured owner, calls Home Assistant, then verifies the resulting state before reporting success.
+- Device proposals and confirmed actions are stored in TCMA namespaces; proposals are never counted as completed actions.
+
+**Current v1 deployment boundary:** this implementation uses one configured owner identity via HOME_ASSISTANT_OWNER_USER_ID, plus HOME_ASSISTANT_URL, HOME_ASSISTANT_TOKEN, and optional HOME_ASSISTANT_ALLOWED_ENTITY_IDS. It is not yet a multi-tenant per-user connection vault. Do not enable it until those Railway variables are configured and a real device test passes. The token must remain a Railway secret and must never be sent to the mobile client.

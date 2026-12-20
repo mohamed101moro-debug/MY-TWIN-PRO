@@ -4,7 +4,7 @@
 S5 consolidates the conversational backbone and establishes the first production-oriented Presence Client boundary without creating a second cognitive engine.
 
 ### Closed in S5
-- `/api/chat` is the sole production conversational endpoint.
+- `/api/chat` and `/api/chat/stream` are two transports over the same canonical `UnifiedTwinBrain.process` pipeline; neither is a second brain.
 - The obsolete `/api/v2/chat` unified-chat route was removed rather than left disabled.
 - Frontend lifecycle observation is evidence-only (`LIFE_EVIDENCE`).
 - Lifecycle classification is deterministic and backend-authoritative.
@@ -19,11 +19,10 @@ S5 consolidates the conversational backbone and establishes the first production
 Device / UI
   -> PresenceClient / chat request
   -> /api/chat
-  -> SoulKernel InteractionPipeline (when active)
-  -> UnifiedTwinBrain
+  -> UnifiedTwinBrain.process (buffered or token callback)
   -> Memory / Identity / Relationship / Cognitive Context
   -> TwinInternalState
-  -> response + cognitive_state
+  -> one TCMA persistence pass + response/cognitive_state
   -> StateBus
   -> Presence rendering
 ```
@@ -44,6 +43,16 @@ Sensors + device lifecycle
 ```
 
 The frontend does not classify `rest`, `reduce_presence`, or `stay_present` anymore.
+
+## Canonical authority after Phase 4 hardening
+- Auth principal: Supabase Auth `auth.users.id`.
+- User-selected Twin presentation: `profiles.twin_name`, `twin_gender`, `twin_style`.
+- Evolving MyTwin identity: `twin_internal_states.personality_dna` and `continuity_snapshot.identity`.
+- Entity passport/constitution provenance remains in `twin_entity_identity`; the user identity model is not merged into MyTwin self-identity.
+- Conversational and structured capability memory use the TCMA `emotional_memory` store. Structured entities use a reserved namespace and are excluded from semantic chat retrieval.
+- Twin Eye context reads the canonical MyTwin identity, relationship and TCMA context; it does not own a parallel memory store.
+- `SoulKernel` is a post-interaction/background event orchestrator. The duplicate `InteractionPipelineEngine` chat path and unused backend `app.core.soul_kernel` module were removed.
+- Streaming uses provider token streams (Groq/OpenRouter/Gemini), a safety look-behind, and the same brain persistence pass. It does not convert a completed response into fake chunks.
 
 ## Explicit non-goals
 S5 does not claim subjective consciousness. It does not add autonomous action, dream generation, or a new emotion engine. Those require later policy/initiative stages.

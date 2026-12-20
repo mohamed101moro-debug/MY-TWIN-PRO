@@ -16,8 +16,8 @@ async def get_relationship_state(user_id: str = Depends(get_current_user_id)) ->
         context = await get_relationship_context_for_response(user_id, "")
         return {"status": "success", "data": context}
     except Exception as e:
-        logger.error(f"Relationship state failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Relationship state failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="RELATIONSHIP_STATE_UNAVAILABLE")
 
 @router.get("/attachment")
 async def get_attachment_style(user_id: str = Depends(get_current_user_id)) -> Dict[str, Any]:
@@ -26,8 +26,8 @@ async def get_attachment_style(user_id: str = Depends(get_current_user_id)) -> D
         style = await detect_attachment_style(user_id)
         return {"status": "success", "data": style}
     except Exception as e:
-        logger.error(f"Attachment style failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Attachment style failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="ATTACHMENT_STYLE_UNAVAILABLE")
 
 @router.get("/health")
 async def get_relationship_health(user_id: str = Depends(get_current_user_id)) -> Dict[str, Any]:
@@ -36,7 +36,8 @@ async def get_relationship_health(user_id: str = Depends(get_current_user_id)) -
         health = await meta_engine.analyze_relationship_health(user_id)
         return {"status": "success", "data": health}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Relationship health failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="RELATIONSHIP_HEALTH_UNAVAILABLE")
 
 @router.get("/people")
 async def get_important_people(user_id: str = Depends(get_current_user_id)) -> Dict[str, Any]:
@@ -45,7 +46,8 @@ async def get_important_people(user_id: str = Depends(get_current_user_id)) -> D
         network = await get_person_network(user_id, min_importance=20)
         return {"status": "success", "total": len(network), "people": network[:10]}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Relationship people failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="RELATIONSHIP_PEOPLE_UNAVAILABLE")
 
 @router.get("/journey")
 async def get_journey_phase(user_id: str = Depends(get_current_user_id)) -> Dict[str, Any]:
@@ -56,4 +58,5 @@ async def get_journey_phase(user_id: str = Depends(get_current_user_id)) -> Dict
         daily_msg = get_daily_message(phase)
         return {"status": "success", "phase": phase, "behavior": behavior, "daily_message": daily_msg}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Relationship journey failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="RELATIONSHIP_JOURNEY_UNAVAILABLE")

@@ -130,9 +130,12 @@ class CodeLabOrchestrator(BasePlugin):
         await self._save_project_to_history(user_id, f"Startup: {idea[:50]}", result, "code_lab")
         return result
 
-    async def get_project_health(self, project_id: str, lang: str = "ar") -> Dict:
+    async def get_project_health(self, user_id: str, project_id: str, lang: str = "ar") -> Dict:
         await self._inject_dependencies()
-        context = await self.project.get_project_context(project_id)
+        context = await self.project.get_project_context(user_id, project_id)
+        if context.get("error") == "project_not_found":
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="project_not_found")
         health = await self.health.calculate(context, lang)
         return {"project": context, "health": health}
 

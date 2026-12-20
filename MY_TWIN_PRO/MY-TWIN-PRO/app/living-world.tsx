@@ -392,7 +392,11 @@ export default function LivingWorld() {
     setIsThinking(true);
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
     try {
-      const response: any = await brain.sendMessage(enrich(text));
+      let streamedReply = '';
+      const response: any = await brain.sendMessage(enrich(text), (chunk: string) => {
+        streamedReply += chunk;
+        setMessages(prev => prev.map(m => m.id === tid ? { ...m, text: streamedReply } : m));
+      });
       setOnline(true); setDiag('');
       const silence = Number(response?.silence_ms || 0);
       if (silence > 0) await new Promise(r => setTimeout(r, Math.min(silence, 3500)));
@@ -402,7 +406,7 @@ export default function LivingWorld() {
       if (response?.memory_surfaced) { EventBus.emit('MEMORY_SURFACED', {}); light('memory', 2000); }
       if (response?.goals_updated) light('goals', 2000);
       light('emotion', 1800);
-      const replyText = String(response?.reply || response?.text || '...');
+      const replyText = String(response?.reply || streamedReply || response?.text || '...');
       setMessages(prev => prev.map(m => m.id === tid ? { ...m, text: replyText } : m));
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
       // Voice output is requested from the voice adapter. Do not infer a
@@ -414,6 +418,7 @@ export default function LivingWorld() {
       if (gating?.ads_in_chat) showInterstitial();
       track('message_sent', { emotion: newEmo, lang });
     } catch (e: any) {
+      if (e?.message === "CHAT_STREAM_CANCELLED") return;
       const isNet = String(e?.message || '').toLowerCase().includes('network');
       const errText = isNet
         ? (lang === 'ar' ? 'يحتاج هذا إلى اتصال. ما زلت هنا.' : 'Needs a connection.')

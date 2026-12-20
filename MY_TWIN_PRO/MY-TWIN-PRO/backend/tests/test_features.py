@@ -19,6 +19,12 @@ class FakeMemory:
     async def store_entity(self, *_args, **_kwargs):
         return "test-memory-id"
 
+    async def store_engine_output(self, *_args, **_kwargs):
+        return "test-engine-output-id"
+
+    async def get_engine_outputs(self, *_args, **_kwargs):
+        return []
+
 
 @pytest.mark.asyncio
 async def test_study_session_uses_initialized_plugin_dependencies(monkeypatch):
@@ -68,12 +74,14 @@ async def test_life_coach_exposes_current_goal_assessment_contract():
 
 
 @pytest.mark.asyncio
-async def test_smart_home_command_uses_sync_action_log_and_async_state_storage(monkeypatch):
+async def test_smart_home_command_uses_tcma_proposal_and_async_state_storage(monkeypatch):
     from app.features.smart_home.smart_home_orchestrator import SmartHomeOrchestrator
     import app.memory.emotional.emotional_memory as emotional_memory
 
     plugin = SmartHomeOrchestrator()
-    assert await plugin.initialize(FakeGateway(), FakeMemory()) is True
+    fake_memory = FakeMemory()
+    assert await plugin.initialize(FakeGateway(), fake_memory) is True
+    assert plugin.automation.memory_client is fake_memory
     environment = {
         "rooms": {"living_room": {"devices": [], "lighting": "off", "occupancy": False}},
         "outdoor": {"weather": {}, "hour": 12},
@@ -82,18 +90,23 @@ async def test_smart_home_command_uses_sync_action_log_and_async_state_storage(m
     monkeypatch.setattr(plugin.environment, "build_world_model", AsyncMock(return_value=environment))
     monkeypatch.setattr(plugin.decision, "decide", AsyncMock(return_value={"decisions": [], "should_act": False, "should_ask": False}))
     monkeypatch.setattr(plugin.predictive, "predict", AsyncMock(return_value={}))
-    action_log = Mock()
-    monkeypatch.setattr(plugin.automation, "log_action", action_log)
+    proposal_log = AsyncMock()
+    monkeypatch.setattr(plugin.automation, "log_proposal", proposal_log)
     save_state = AsyncMock()
     monkeypatch.setattr(plugin.memory, "save_state", save_state)
     monkeypatch.setattr(plugin, "_save_to_history", AsyncMock())
     monkeypatch.setattr(emotional_memory, "get_emotional_state_for_response", AsyncMock(return_value={"current_emotion": "neutral"}))
+    import app.twin_brain.identity_service as identity_service
+    monkeypatch.setattr(identity_service, "get_identity_context", AsyncMock(return_value={
+        "twin_name": "MyTwin", "personality": "supportive", "traits": [],
+        "evolution_stage": 1, "bond_level": 0, "phase": "stranger",
+    }))
 
     try:
         result = await plugin.process_command("test-user", "شغل النور", "ar")
         assert result["command"] == "شغل النور"
         assert result["executed"] is False
-        action_log.assert_called_once_with("test-user", "شغل النور", "device_control_proposal")
+        proposal_log.assert_awaited_once_with("test-user", {"command": "شغل النور", "environment": environment})
         save_state.assert_awaited_once_with("test-user", environment)
     finally:
         await plugin.shutdown()

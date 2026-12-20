@@ -1,4 +1,4 @@
-import { apiPost, apiGet } from '../../lib/httpClient';
+import { apiPost, apiGet, apiStream } from '../../lib/httpClient';
 
 export interface PerceptionData {
   typingSpeed: number;
@@ -36,11 +36,32 @@ class UnifiedBrainBridge {
   setUserId(id: string): void { this.userId = id; }
   setLang(lang: string): void { this.lang = lang; }
 
-  async process(message: string, perception: PerceptionData, tier: string = 'free', deviceInfo: any = {}, requestedCapability?: string): Promise<UnifiedResponse> {
-    return await apiPost('/api/chat', {
+  async process(
+    message: string,
+    perception: PerceptionData,
+    tier: string = 'free',
+    deviceInfo: any = {},
+    requestedCapability?: string,
+    onChunk?: (text: string) => void,
+    signal?: AbortSignal,
+  ): Promise<UnifiedResponse> {
+    const payload = {
       message, lang: this.lang,
       perception, tier, device_info: deviceInfo, requested_capability: requestedCapability,
-    });
+    };
+    if (onChunk) {
+      const result = await apiStream(
+        '/api/chat/stream',
+        payload,
+        onChunk,
+        () => undefined,
+        () => undefined,
+        120000,
+        signal,
+      );
+      return result as UnifiedResponse;
+    }
+    return await apiPost('/api/chat', payload) as UnifiedResponse;
   }
 
   // ✅ الطرق الجديدة المفقودة

@@ -1,5 +1,7 @@
 """Unified tool registry with explicit risk, capability, and approval metadata."""
 import logging
+import asyncio
+import json
 from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -155,6 +157,114 @@ async def tool_dream_interpret(user_id: str, query: str = "") -> str:
         return "تعذر تحليل الحلم حاليًا."
 
 
+async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
+    """Execute one allowlisted Home Assistant action after Execution Gateway approval."""
+    try:
+        payload = json.loads(query)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("device_action_payload_invalid") from exc
+    if not isinstance(payload, dict) or set(payload) - {"entity_id", "service", "data"}:
+        raise ValueError("device_action_payload_invalid")
+
+    from app.features.smart_home.device_controllers import (
+        is_home_assistant_owner,
+        ha_get_state,
+        ha_call_service,
+    )
+    from app.features.smart_home.automation_learning import automation_learning
+
+    if not is_home_assistant_owner(user_id):
+        raise PermissionError("home_assistant_owner_required")
+    if automation_learning.memory_client is None:
+        raise RuntimeError("smart_home_memory_unavailable")
+    entity_id = str(payload.get("entity_id") or "")
+    service = str(payload.get("service") or "")
+    data = payload.get("data", {})
+    if not isinstance(data, dict):
+        raise ValueError("device_action_data_invalid")
+
+    before = await ha_get_state(user_id, entity_id)
+    if not isinstance(before, dict):
+        raise RuntimeError("device_state_unavailable")
+
+    accepted = await ha_call_service(user_id, service, entity_id, data)
+    if not accepted:
+        raise RuntimeError("home_assistant_service_rejected")
+
+    before_state = str(before.get("state") or "unknown")
+    expected = None
+    if service == "climate.turn_on":
+        expected = {"heat", "cool", "auto", "dry", "fan_only"}
+    elif service == "climate.turn_off":
+        expected = "off"
+    elif service.endswith(".turn_on"):
+        expected = "on"
+    elif service.endswith(".turn_off"):
+        expected = "off"
+    elif service.endswith(".toggle"):
+        expected = "off" if before_state == "on" else "on"
+    elif service == "lock.lock":
+        expected = "locked"
+    elif service == "lock.unlock":
+        expected = "unlocked"
+    elif service == "cover.open_cover":
+        expected = {"open", "opening"}
+    elif service == "cover.close_cover":
+        expected = {"closed", "closing"}
+    elif service == "cover.stop_cover":
+        expected = {"open", "closed"}
+    elif service == "media_player.media_play":
+        expected = "playing"
+    elif service == "media_player.media_pause":
+        expected = {"paused", "idle"}
+    elif service == "climate.set_hvac_mode":
+        expected = str(data.get("hvac_mode"))
+
+    for attempt in range(3):
+        await asyncio.sleep(0.4)
+        current = await ha_get_state(user_id, entity_id)
+        if not isinstance(current, dict):
+            continue
+        state_value = str(current.get("state") or "unknown")
+        attrs = current.get("attributes") or {}
+        verified = expected is not None and (
+            state_value in expected if isinstance(expected, set) else state_value == expected
+        )
+        if service == "climate.set_temperature":
+            try:
+                verified = abs(float(attrs.get("temperature")) - float(data["temperature"])) <= 0.5
+            except (KeyError, TypeError, ValueError):
+                verified = False
+        elif service == "fan.set_percentage":
+            try:
+                verified = abs(float(attrs.get("percentage")) - float(data["percentage"])) <= 5
+            except (KeyError, TypeError, ValueError):
+                verified = False
+        elif service == "cover.set_cover_position":
+            try:
+                verified = abs(float(attrs.get("current_position")) - float(data["position"])) <= 5
+            except (KeyError, TypeError, ValueError):
+                verified = False
+        elif service == "media_player.volume_set":
+            try:
+                verified = abs(float(attrs.get("volume_level")) - float(data["volume_level"])) <= 0.05
+            except (KeyError, TypeError, ValueError):
+                verified = False
+        if verified:
+            try:
+                await asyncio.wait_for(automation_learning.log_action(user_id, service, entity_id), timeout=2.0)
+            except Exception as exc:
+                logger.warning("Smart-home action memory write skipped (%s)", type(exc).__name__)
+            return {
+                "status": "verified",
+                "entity_id": entity_id,
+                "service": service,
+                "state": state_value,
+            }
+
+    raise RuntimeError("device_state_not_verified")
+
+
 async def tool_proactive_recommendation(user_id: str, query: str = "") -> str:
     try:
         from app.core.unified_recommendation_engine import engine
@@ -174,5 +284,6 @@ ToolRegistry.register("code", tool_code_generation, 6, 3, "code_lab", "تولي�
 ToolRegistry.register("life_coach", tool_life_coach, 5, 2, "life_coach", "تدريب حياة", risk_level="medium", requires_approval=False, capabilities=["coaching.session"], side_effects=True, allowed_tiers=["plus", "premium", "pro", "yearly"])
 ToolRegistry.register("dream", tool_dream_interpret, 4, 2, "dreams", "تفسير حلم", risk_level="medium", requires_approval=False, capabilities=["dream.analysis"], side_effects=True, allowed_tiers=["plus", "premium", "pro", "yearly"])
 ToolRegistry.register("recommendation", tool_proactive_recommendation, 10, 1, "proactive", "توصية يومية", risk_level="low", requires_approval=False, capabilities=["recommendations.read"], side_effects=False)
+ToolRegistry.register("device_control", tool_device_control, 10, 1, "smart_home", "تنفيذ أمر على جهاز منزلي", risk_level="high", requires_approval=True, capabilities=["device.control"], side_effects=True)
 
 logger.info("Tool Registry initialized: %s tools", len(ToolRegistry._tools))

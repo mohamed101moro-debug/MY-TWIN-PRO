@@ -45,13 +45,21 @@ class ProjectBrain:
             except: pass
         return {"indexed": file_path}
 
-    async def get_project_context(self, project_id: str) -> Dict:
+    async def get_project_context(self, user_id: str, project_id: str) -> Dict:
+        if not user_id or not project_id:
+            return {"error": "project_not_found"}
         if self.memory_client:
             try:
-                data = await self.memory_client.get_entity("code_project", project_id)
-                if data: return data
-            except: pass
-        return {"project_id": project_id, "error": "Not found"}
+                data = await self.memory_client.get_entity(
+                    "code_project", project_id, user_id=user_id
+                )
+                if data and data.get("user_id") == user_id:
+                    return data
+            except PermissionError:
+                return {"error": "project_not_found"}
+            except Exception as exc:
+                logger.warning("Project context read failed (%s)", type(exc).__name__)
+        return {"error": "project_not_found"}
 
 
 project_brain = ProjectBrain()

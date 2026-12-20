@@ -146,8 +146,8 @@ async def generate_tts(request: TTSRequest):
         )
 
     except Exception as e:
-        logger.error(f"Edge TTS generation failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"TTS generation failed: {str(e)}")
+        logger.error("Edge TTS generation failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=503, detail="TTS_UNAVAILABLE")
 
     finally:
         # تنظيف الملف المؤقت

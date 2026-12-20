@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { unifiedBrainBridge, UnifiedResponse, PerceptionData } from '../core/UnifiedBrainBridge';
 import { perceptionEngine } from '../../engine/perception/PerceptionEngine';
 import { unifiedPerceptionEngine } from '../../engine/perception/UnifiedPerceptionEngine';
@@ -13,9 +13,17 @@ import { capabilityResolver } from '../coordinators/CapabilityResolver';
 export function useTwinBrain(initialUserId: string = '', initialLang: string = 'ar') {
   const [isThinking, setIsThinking] = useState(false);
   const bridgeRef = useRef(unifiedBrainBridge);
+  const activeStreamRef = useRef<AbortController | null>(null);
+  const activeRequestRef = useRef<object | null>(null);
+  useEffect(() => () => { activeStreamRef.current?.abort(); }, []);
   const tier = useTwinStore(s => s.tier) || 'free';
   bridgeRef.current.setUserId(initialUserId); bridgeRef.current.setLang(initialLang);
-  const sendMessage = useCallback(async (message: string): Promise<UnifiedResponse> => {
+  const sendMessage = useCallback(async (message: string, onChunk?: (text: string) => void): Promise<UnifiedResponse> => {
+    activeStreamRef.current?.abort();
+    const requestToken = {};
+    const controller = onChunk ? new AbortController() : null;
+    activeRequestRef.current = requestToken;
+    activeStreamRef.current = controller;
     setIsThinking(true);
     EventBus.emit('AI_START_THINKING', { intent: message, confidence: 0.8 });
     stateBus.patch({ thinking: true, focus: 0.8 });
@@ -46,7 +54,7 @@ export function useTwinBrain(initialUserId: string = '', initialLang: string = '
       const requestedCapability = intent.confidence >= 0.6 && intent.capability !== 'general'
         ? backendCapability[intent.capability]
         : undefined;
-      const response = await bridgeRef.current.process(message, perceptionData, tier, device_info, requestedCapability);
+      const response = await bridgeRef.current.process(message, perceptionData, tier, device_info, requestedCapability, onChunk, controller?.signal);
       // The backend is authoritative: never open a protected panel after a denied capability request.
       if (requestedCapability && response && !response.capability_denied) {
         capabilityResolver.activate(intent.capability);
@@ -62,9 +70,13 @@ export function useTwinBrain(initialUserId: string = '', initialLang: string = '
       }
       return response;
     } finally {
-      setIsThinking(false);
-      stateBus.patch({ thinking: false });
-      EventBus.emit('AI_FINISH_THINKING', {});
+      if (activeRequestRef.current === requestToken) {
+        activeRequestRef.current = null;
+        activeStreamRef.current = null;
+        setIsThinking(false);
+        stateBus.patch({ thinking: false });
+        EventBus.emit('AI_FINISH_THINKING', {});
+      }
     }
   }, [tier]);
   return { isThinking, sendMessage };

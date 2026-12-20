@@ -1,4 +1,4 @@
-import { apiPost, apiGet } from '../../lib/httpClient';
+import { apiPost, apiGet, apiStream } from '../../lib/httpClient';
 
 export interface ChatResponse {
   reply: string;
@@ -48,16 +48,23 @@ export async function streamMessage(
   onError: (err: string) => void,
   lang?: string
 ): Promise<void> {
+  let errorReported = false;
   try {
-    const response = await apiPost('/api/chat', { message, lang });
-    const reply = typeof response?.reply === 'string' ? response.reply : '';
-    if (!reply) throw new Error('CHAT_RESPONSE_MISSING_REPLY');
-    // The production API currently exposes a single-response chat contract.
-    // Preserve the callback interface without calling a nonexistent stream route.
-    onChunk(reply);
-    onDone();
-  } catch (e: any) {
-    onError(e.message || 'Stream error');
+    const result = await apiStream(
+      '/api/chat/stream',
+      { message, lang },
+      onChunk,
+      onDone,
+      (error) => {
+        errorReported = true;
+        onError(error);
+      },
+    );
+    if (!result || typeof result.reply !== 'string' || !result.reply) {
+      throw new Error('CHAT_STREAM_FINAL_MISSING_REPLY');
+    }
+  } catch (error: any) {
+    if (!errorReported) onError(error?.message || 'CHAT_STREAM_FAILED');
   }
 }
 

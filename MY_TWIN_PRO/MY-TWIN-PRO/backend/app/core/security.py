@@ -56,10 +56,10 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
         logger.warning("انتهت صلاحية الرمز JWT")
         return None
     except InvalidTokenError as e:
-        logger.error(f"رمز JWT غير صالح: {e}")
+        logger.warning("JWT token rejected (%s)", type(e).__name__)
         return None
     except PyJWTError as e:
-        logger.error(f"فشل فك تشفير JWT: {e}")
+        logger.warning("JWT decode failed (%s)", type(e).__name__)
         return None
 
 def extract_user_id(payload: Dict[str, Any]) -> Optional[str]:

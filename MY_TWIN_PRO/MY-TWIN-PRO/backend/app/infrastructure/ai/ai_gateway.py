@@ -1,6 +1,7 @@
 """Single provider gateway shared by MyTwin and Twin Eye clients."""
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import time
@@ -282,6 +283,132 @@ class AIGateway:
             return local_respond(resolved_task), "local"
         except Exception:
             return "الخدمة غير متاحة مؤقتًا. حاول مرة أخرى.", "fallback"
+
+
+    async def _stream_oai(self, provider: str, model: str, prompt: str, key: str):
+        """Yield provider tokens from Groq/OpenRouter using the OpenAI stream protocol."""
+        from openai import AsyncOpenAI
+        base_url = "https://api.groq.com/openai/v1" if provider == "groq" else "https://openrouter.ai/api/v1"
+        async with AsyncOpenAI(base_url=base_url, api_key=key, timeout=45.0) as client:
+            stream = await client.chat.completions.create(
+                model=model,
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=600,
+                temperature=0.7,
+                stream=True,
+            )
+            async for event in stream:
+                if not event.choices:
+                    continue
+                delta = event.choices[0].delta
+                text = getattr(delta, "content", None)
+                if isinstance(text, str) and text:
+                    yield text
+
+    async def _stream_gemini(self, model: str, prompt: str, key: str):
+        """Yield incremental Gemini text parts from the official SSE REST endpoint."""
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model}:streamGenerateContent?alt=sse&key={key}"
+        )
+        body = {"contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"maxOutputTokens": 600, "temperature": 0.7}}
+        timeout = aiohttp.ClientTimeout(total=60, connect=10, sock_read=30)
+        buffer = ""
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(url, json=body) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"gemini_stream_http_{response.status}")
+                async for chunk in response.content.iter_any():
+                    buffer += chunk.decode("utf-8", errors="ignore")
+                    while "\n" in buffer:
+                        line, buffer = buffer.split("\n", 1)
+                        line = line.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if not raw or raw == "[DONE]":
+                            continue
+                        try:
+                            payload = json.loads(raw)
+                        except json.JSONDecodeError:
+                            continue
+                        for candidate in payload.get("candidates", []):
+                            for part in (candidate.get("content") or {}).get("parts", []):
+                                text = part.get("text")
+                                if isinstance(text, str) and text:
+                                    yield text
+                if buffer.strip().startswith("data:"):
+                    try:
+                        payload = json.loads(buffer.strip()[5:].strip())
+                        for candidate in payload.get("candidates", []):
+                            for part in (candidate.get("content") or {}).get("parts", []):
+                                text = part.get("text")
+                                if isinstance(text, str) and text:
+                                    yield text
+                    except (json.JSONDecodeError, TypeError):
+                        pass
+
+    async def stream(
+        self,
+        prompt: str,
+        task: str = "general",
+        user_id: Optional[str] = None,
+        tier: str = "free",
+        selected_model: Optional[str] = None,
+    ):
+        """Stream real model tokens. Never substitute a completed response as fake chunks."""
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("prompt_required")
+        resolved_task = task if task in TASK_ROUTING else "general"
+        routing = list(self._task_entries(resolved_task))
+        if selected_model:
+            routing = [entry for entry in routing if self._entry_id(entry) == selected_model]
+            if not routing:
+                raise ValueError("selected_model_not_allowed_for_task")
+        elif tier in ("free", "plus"):
+            routing.sort(key=lambda entry: 0 if entry["provider"] in LEAN_FIRST else 1)
+
+        for entry in routing:
+            provider, model = entry["provider"], entry["model"]
+            if provider not in {"groq", "openrouter", "gemini"}:
+                continue
+            key = self.key_manager.get_key(provider)
+            if not key:
+                continue
+            emitted = False
+            started = time.monotonic()
+            try:
+                if provider in {"groq", "openrouter"}:
+                    stream = self._stream_oai(provider, model, prompt, key)
+                else:
+                    stream = self._stream_gemini(model, prompt, key)
+                async for token in stream:
+                    if not token:
+                        continue
+                    emitted = True
+                    yield token
+                if not emitted:
+                    self.key_manager.mark_failure(provider, key)
+                    if selected_model:
+                        raise RuntimeError("selected_model_empty_stream")
+                    continue
+                self.key_manager.mark_success(provider, key)
+                try:
+                    from app.infrastructure.ai.cost_tracker import cost_tracker
+                    cost_tracker.record_api_call(provider, model, key)
+                except Exception:
+                    pass
+                logger.info("AI streaming completed via %s in %.0fms", provider, (time.monotonic() - started) * 1000)
+                return
+            except Exception as exc:
+                self.key_manager.mark_failure(provider, key)
+                logger.warning("AI streaming provider %s failed (%s)", provider, type(exc).__name__)
+                if emitted:
+                    raise RuntimeError("stream_interrupted") from exc
+                if selected_model:
+                    raise RuntimeError("selected_model_stream_failed") from exc
+        raise RuntimeError("streaming_provider_unavailable")
 
     async def route_many(
         self,

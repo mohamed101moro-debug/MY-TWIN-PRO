@@ -17,6 +17,28 @@ async def list_pending_approvals(user_id: str = Depends(get_current_user_id)):
         raise HTTPException(status_code=503, detail="approval_store_unavailable") from exc
 
 
+@router.get("/{approval_id}")
+async def get_approval_status(
+    approval_id: str,
+    user_id: str = Depends(get_current_user_id),
+):
+    try:
+        record = await approval_service.get(approval_id, user_id)
+    except ApprovalStoreUnavailable as exc:
+        raise HTTPException(status_code=503, detail="approval_store_unavailable") from exc
+    if not record:
+        raise HTTPException(status_code=404, detail="approval_not_found")
+    # Never expose the stored execution payload, payload hash, or idempotency key.
+    return {
+        key: record.get(key)
+        for key in (
+            "id", "tool_name", "risk_level", "summary", "status",
+            "created_at", "expires_at", "resolved_at", "executed_at",
+            "result_summary", "error_code",
+        )
+    }
+
+
 @router.post("/{approval_id}/approve")
 async def approve_action(
     approval_id: str,
