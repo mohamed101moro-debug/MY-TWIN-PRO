@@ -36,7 +36,7 @@ class UnifiedBrainBridge {
 
   async process(message: string, perception: PerceptionData, tier: string = 'free', deviceInfo: any = {}): Promise<UnifiedResponse> {
     return await apiPost('/api/chat', {
-      user_id: this.userId, message, lang: this.lang,
+      message, lang: this.lang,
       perception, tier, device_info: deviceInfo,
     });
   }
@@ -45,14 +45,14 @@ class UnifiedBrainBridge {
   async storeMemory(type: string, content: string, importance: number = 50, emotion: string = 'neutral', relatedTo: string[] = []): Promise<void> {
     try {
       await apiPost('/api/memories/store', {
-        user_id: this.userId, type, content, importance, emotion, related_to: relatedTo,
+        type, content, importance, emotion, related_to: relatedTo,
       });
     } catch (e) {}
   }
 
   async getCapabilityMemory(capabilityType: string, limit: number = 10): Promise<any[]> {
     try {
-      const response = await apiGet(`/api/memories/capability?user_id=${this.userId}&capability=${capabilityType}&limit=${limit}`);
+      const response = await apiGet(`/api/memories/capability?capability=${encodeURIComponent(capabilityType)}&limit=${limit}`);
       return response?.memories || [];
     } catch (e) { return []; }
   }
@@ -65,7 +65,7 @@ class UnifiedBrainBridge {
 
   async getOnThisDay(limit: number = 5): Promise<any[]> {
     try {
-      const response = await apiGet(`/api/memories/on_this_day?user_id=${this.userId}&limit=${limit}`);
+      const response = await apiGet(`/api/memories/on_this_day?limit=${limit}`);
       return response?.memories || [];
     } catch (e) { return []; }
   }
@@ -79,28 +79,28 @@ class UnifiedBrainBridge {
 
   async getMostUsedCapability(): Promise<string> {
     try {
-      const response = await apiGet(`/api/memories/most_used_capability?user_id=${this.userId}`);
+      const response = await apiGet(`/api/memories/most_used_capability`);
       return response?.capability || '';
     } catch (e) { return ''; }
   }
 
   async getMemoryCount(): Promise<number> {
     try {
-      const response = await apiGet(`/api/memories/count?user_id=${this.userId}`);
+      const response = await apiGet(`/api/memories/count`);
       return response?.count || 0;
     } catch (e) { return 0; }
   }
 
   async getCoreMemories(limit: number = 12): Promise<any[]> {
     try {
-      const response = await apiGet(`/api/memories/core?user_id=${this.userId}&limit=${limit}`);
+      const response = await apiGet(`/api/memories/core?limit=${limit}`);
       return response?.memories || [];
     } catch (e) { return []; }
   }
 
   async getRecentEmotions(limit: number = 5): Promise<string[]> {
     try {
-      const response = await apiGet(`/api/memories/recent_emotions?user_id=${this.userId}&limit=${limit}`);
+      const response = await apiGet(`/api/memories/recent_emotions?limit=${limit}`);
       return response?.emotions || [];
     } catch (e) { return []; }
   }
