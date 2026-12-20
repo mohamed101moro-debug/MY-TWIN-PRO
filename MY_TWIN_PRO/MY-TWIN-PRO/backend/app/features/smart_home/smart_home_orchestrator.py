@@ -95,10 +95,20 @@ class SmartHomeOrchestrator(BasePlugin):
         environment = await self.environment.build_world_model(user_id)
         patterns = await self.automation.learn_patterns(user_id)
         predictions = await self.predictive.predict(environment)
+        from app.features.smart_home.device_controllers import connection_status, ha_check_connection, discover_devices
+        device_connection = connection_status(user_id)
+        if device_connection["configured"]:
+            device_connection["connected"] = await ha_check_connection(user_id)
+            devices = await discover_devices(user_id) if device_connection["connected"] else []
+            device_connection["device_count"] = len(devices)
+        else:
+            device_connection["device_count"] = 0
         return {
             "environment": environment,
             "patterns": patterns,
             "predictions": predictions,
+            "device_connection": device_connection,
+            "execution_mode": "approval_gated" if device_connection.get("connected") else "proposal_only",
         }
 
     def register_routes(self, app: Any) -> bool:
