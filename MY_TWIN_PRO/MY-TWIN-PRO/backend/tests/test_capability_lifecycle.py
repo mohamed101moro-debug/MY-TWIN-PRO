@@ -85,3 +85,23 @@ def test_route_registry_requires_all_nine_capability_prefixes():
     failed = lifecycle.route_registry_readiness(missing_smart_home)
     assert failed["ready"] is False
     assert failed["missing"] == ["smart_home"]
+
+
+@pytest.mark.asyncio
+async def test_plugin_without_full_ai_and_memory_wiring_is_not_ready(monkeypatch):
+    class PartialPlugin:
+        def set_ai_route(self, _route):
+            pass
+
+    monkeypatch.setattr(lifecycle, "REQUIRED_CAPABILITIES", {
+        "image_lab": ("fake.image_lab", "plugin"),
+    })
+    monkeypatch.setattr(
+        lifecycle.importlib,
+        "import_module",
+        lambda _name: types.SimpleNamespace(plugin=PartialPlugin()),
+    )
+
+    result = await lifecycle.initialize_required_capabilities(object(), object())
+    assert result["image_lab"]["ready"] is False
+    assert lifecycle.capability_readiness(result)["ready"] is False
