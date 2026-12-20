@@ -17,7 +17,6 @@ interface RelationshipState {
   getRelationshipInsights: (userId: string) => Promise<void>;
   getRelationshipHealth: (userId: string) => Promise<void>;
   getMemories: (userId: string, limit?: number) => Promise<void>;
-  getWeeklyReport: (userId: string) => Promise<void>;
   updateFromUnifiedResponse: (data: any) => void;
   reset: () => void;
 }
@@ -69,10 +68,6 @@ export const useRelationshipStore = create<RelationshipState>()(
           console.warn('[Relationship] memories unavailable:', error instanceof Error ? error.message : 'unknown');
         }
       },
-      getWeeklyReport: async (userId) => {
-        try { await apiGet(`/api/reports/weekly?user_id=${userId}`); } catch (e) {}
-      },
-
       // ✅ استقبال تحديثات العلاقة من الـ Backend
       updateFromUnifiedResponse: (data: any) => {
         if (!data) return;
