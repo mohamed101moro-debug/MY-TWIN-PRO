@@ -46,7 +46,7 @@ async def test_project_create_uses_authenticated_owner_not_client_identity(monke
     from app.infrastructure.database import supabase_client
 
     database = FakeDatabase()
-    monkeypatch.setattr(supabase_client, "get_supabase_client", lambda: database)
+    monkeypatch.setattr(supabase_client, "get_db", lambda: database)
     request = projects.ProjectCreate(
         type="study",
         title="My project",
