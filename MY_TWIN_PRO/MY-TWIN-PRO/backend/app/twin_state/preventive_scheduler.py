@@ -31,8 +31,8 @@ class PreventiveScheduler:
         # في الإنتاج، نجلب المستخدمين النشطين من Supabase
         # هنا نموذج مبسط
         try:
-            from app.infrastructure.database.supabase_client import get_supabase_client
-            client = get_supabase_client()
+            from app.infrastructure.database.supabase_client import get_db
+            client = get_db()
             if client:
                 # جلب المستخدمين النشطين آخر 7 أيام
                 response = client.table('profiles').select('id').limit(50).execute()
