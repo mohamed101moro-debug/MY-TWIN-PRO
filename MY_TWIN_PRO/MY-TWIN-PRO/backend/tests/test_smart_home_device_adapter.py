@@ -109,3 +109,33 @@ async def test_device_control_rejects_unverified_device_state(monkeypatch):
             "owner-a",
             '{"entity_id":"switch.pump","service":"switch.turn_on","data":{}}',
         )
+
+
+@pytest.mark.asyncio
+async def test_smart_home_learning_uses_only_confirmed_tcma_actions():
+    from app.features.smart_home.automation_learning import AutomationLearning
+    import json
+
+    class Memory:
+        def __init__(self):
+            self.rows = {}
+        async def store_engine_output(self, user_id, namespace, content):
+            self.rows.setdefault((user_id, namespace), []).append({"content": content})
+        async def get_engine_outputs(self, user_id, namespace, limit=100):
+            return self.rows.get((user_id, namespace), [])[-limit:]
+
+    memory = Memory()
+    learner = AutomationLearning()
+    learner.memory_client = memory
+
+    await learner.log_proposal("owner-a", {"command": "turn on office light"})
+    assert await learner.learn_patterns("owner-a") == []
+
+    for _ in range(3):
+        await learner.log_action(
+            "owner-a", "light.turn_on", "light.office", "2026-12-20T07:00:00+02:00"
+        )
+    patterns = await learner.learn_patterns("owner-a")
+    assert len(patterns) == 1
+    assert patterns[0]["action"] == "light.turn_on"
+    assert patterns[0]["executable"] is False
