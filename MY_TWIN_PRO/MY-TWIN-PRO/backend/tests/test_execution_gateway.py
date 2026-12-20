@@ -153,6 +153,7 @@ async def test_approved_action_is_claimed_once_and_audited(monkeypatch):
         "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
         "tool_name": tool_name,
         "payload": {"message": "unlock", "tier": "premium"},
+        "payload_hash": approval_payload_hash("unlock", "premium"),
     }
     monkeypatch.setattr(approval_service, "get", AsyncMock(return_value=record))
     monkeypatch.setattr(approval_service, "claim", AsyncMock(return_value=record))
