@@ -325,7 +325,7 @@ export default function SmartHomeCapability() {
             </View>
           ))}
           {pendingDeviceApproval && (
-            <View style={[styles.approvalCard, { borderColor: colors.warning || colors.success, backgroundColor: colors.inputBg }]}>
+            <View style={[styles.approvalCard, { borderColor: colors.success, backgroundColor: colors.inputBg }]}>
               <Text style={[styles.sessionTitle, { color: colors.text }]}>
                 {rtl.isRTL ? 'موافقتك مطلوبة' : 'Your approval is required'}
               </Text>
