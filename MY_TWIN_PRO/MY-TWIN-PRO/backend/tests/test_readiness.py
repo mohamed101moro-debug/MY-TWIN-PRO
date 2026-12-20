@@ -47,6 +47,9 @@ def test_ready_requires_a_successful_supabase_round_trip(monkeypatch):
     assert payload["checks"]["supabase_configured"] is True
     assert payload["checks"]["api_url_configured"] is True
     assert payload["checks"]["supabase_reachable"] is True
+    assert payload["checks"]["capabilities_initialized"] is True
+    assert payload["checks"]["capability_routes_registered"] is True
+    assert payload["route_registry"]["registered"] == 9
 
 
 def test_ready_fails_closed_when_supabase_is_unreachable(monkeypatch):
