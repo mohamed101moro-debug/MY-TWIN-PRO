@@ -149,3 +149,19 @@ async def test_entity_write_rejects_missing_or_inactive_owner(tcma):
     db.tables["profiles"] = []
     with pytest.raises(PermissionError, match="entity_owner_not_active"):
         await memory.store_entity("visual_prefs", owner_id, {"preferred_style": "noir"})
+
+
+@pytest.mark.asyncio
+async def test_uuid_entity_key_can_be_scoped_by_explicit_owner(tcma):
+    memory, _db, owner_id, _other_id = tcma
+    dream_id = str(uuid4())
+    await memory.store_entity("dream_emotions", dream_id, {
+        "user_id": owner_id,
+        "emotion": "curiosity",
+    })
+
+    result = await memory.get_entity(
+        "dream_emotions", dream_id, user_id=owner_id
+    )
+    assert result["emotion"] == "curiosity"
+    assert result["user_id"] == owner_id
