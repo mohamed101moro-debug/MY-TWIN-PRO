@@ -67,7 +67,7 @@ class TwinInternalState:
                 "pending_questions": [], "cognitive_load": 0.0,
                 "last_thought_at": None, "last_experience_at": None,
                 "continuity_revision": 0, "continuity_schema_version": "s5.5",
-                "last_life_intention": None,
+                "last_life_intention": None, "personality_dna": dict(DEFAULT_DNA),
                 "updated_at": datetime.now(timezone.utc).isoformat()}
     async def _save_state(self, user_id: str, state: Dict[str, Any]) -> bool:
         """حفظ الحالة — تحذير صريح إن فشل (لا ابتلاع صامت)."""
