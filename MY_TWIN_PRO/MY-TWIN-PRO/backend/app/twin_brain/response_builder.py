@@ -136,7 +136,7 @@ async def build_response(
             logger.info(f"تم توليد الرد عبر {provider}")
             return reply
     except Exception as e:
-        logger.warning(f"AI Gateway failed: {e}")
+        logger.warning("AI Gateway failed (%s)", type(e).__name__)
     
     return _get_fallback_response(strategy, emotion_context, lang)
 
