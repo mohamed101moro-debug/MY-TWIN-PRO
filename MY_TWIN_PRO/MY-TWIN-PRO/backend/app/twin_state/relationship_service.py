@@ -70,7 +70,7 @@ async def load(user_id: str) -> Dict[str, Any]:
         raise RuntimeError("relationship_state_unavailable")
     try:
         result = get_db().table("relationship_memory").select(
-            "trust,openness,attachment,comfort,relationship_stage,created_at"
+            "trust,openness,attachment,comfort,bond_level,stage,interaction_count,created_at"
         ).eq("user_id", user_id).order("created_at", desc=True).limit(1).execute()
         rows = getattr(result, "data", None) or []
         if not rows:
@@ -81,7 +81,7 @@ async def load(user_id: str) -> Dict[str, Any]:
             }
         row = rows[0]
         trust = max(0.0, min(100.0, float(row.get("trust", 0) or 0)))
-        stage = row.get("relationship_stage")
+        stage = row.get("stage")
         if stage not in STAGES:
             stage = _stage_for_bond(trust)
         return {
@@ -91,7 +91,7 @@ async def load(user_id: str) -> Dict[str, Any]:
             "comfort": max(0.0, min(100.0, float(row.get("comfort", 0) or 0))),
             "stage": stage,
             "bond_level": trust,
-            "interaction_count": 0,
+            "interaction_count": max(0, int(row.get("interaction_count", 0) or 0)),
         }
     except Exception as exc:
         logger.error("Relationship state read failed (%s)", type(exc).__name__)
@@ -114,6 +114,8 @@ async def update(user_id: str, emotion: Optional[Dict] = None, message: Optional
             "openness": state.get("openness", 0),
             "attachment": state.get("attachment", 0),
             "comfort": state.get("comfort", 0),
+            "bond_level": state["bond_level"],
+            "interaction_count": state["interaction_count"],
         }
         snapshot_id = await store_relationship_snapshot(user_id, dims, state["stage"])
         if not snapshot_id:
