@@ -2,6 +2,7 @@
 import logging
 import inspect
 import re
+import json
 from typing import Dict, Any, Optional, Callable
 from datetime import datetime, timezone
 logger = logging.getLogger("unified_brain")
@@ -50,7 +51,17 @@ class UnifiedTwinBrain:
         except Exception: effective = real_emotion
         intent = self._determine_intent(effective)
         behavior = self._decide_behavior(intent)
-        life_observation, steps_today = await self._life_observation(user_id, message, device_info or {})
+        device_info = device_info if isinstance(device_info, dict) else {}
+        life_observation, steps_today = await self._life_observation(user_id, message, device_info)
+        battery = device_info.get("battery_level")
+        device_observation = {
+            "semantic_interpretation": str(device_info.get("semantic_interpretation") or "")[:240],
+            "contextual_prompt": str(device_info.get("contextual_prompt") or "")[:360],
+            "activity": str(device_info.get("activity") or "")[:80],
+            "is_night": bool(device_info.get("is_night")),
+            "user_walking": bool(device_info.get("user_walking")),
+            "battery_level": max(0, min(100, int(battery))) if isinstance(battery, (int, float)) else None,
+        }
         if steps_today:
             try:
                 await unified_memory_engine.store_engine_output(user_id, "life_log", {
@@ -65,7 +76,9 @@ class UnifiedTwinBrain:
                     "emotion": effective,
                     "task": "emotional" if effective in {"sadness", "fear", "anger", "love"} else "general",
                     "engine_context": f"[STATE] Emotion: {effective} | Bond: {bond} | Tier: {tier} "
-                                      + (extra_context or "") + f"\n[LIFE_OBSERVATION] {life_observation}"}
+                                      + (extra_context or "")
+                                      + "\n[DEVICE_OBSERVATION] " + json.dumps(device_observation, ensure_ascii=False)
+                                      + f"\n[LIFE_OBSERVATION] {life_observation}"}
         emotion_context = {"current_emotion": current_emotion, "real_emotion": effective, "intensity": intensity}
         memory_context = {"recent_conversations": [
             {"role": "user", "content": m.get("content", ""), "importance": m.get("importance", 50)}
@@ -156,9 +169,9 @@ class UnifiedTwinBrain:
 
     async def _life_observation(self, user_id: str, message: str, device_info: Dict[str, Any]):
         body_words = ["رجل", "قدم", "ظهر", "كتف", "رأس", "صداع", "تعب", "إرهاق", "نوم", "مشي", "خطوات", "رياضة"]
-        contextual = str(device_info.get("contextual_prompt") or "")
+        contextual = str(device_info.get("contextual_prompt") or "")[:500]
         match = re.search(r"(\d[\d,]*)\s*خطوة", contextual)
-        steps_today = int(match.group(1).replace(",", "")) if match else 0
+        steps_today = min(1_000_000, int(match.group(1).replace(",", ""))) if match else 0
         yesterday = 0
         try:
             logs = await unified_memory_engine.get_engine_outputs(user_id, "life_log", limit=3)
