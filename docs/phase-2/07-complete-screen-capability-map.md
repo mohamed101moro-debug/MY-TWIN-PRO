@@ -91,27 +91,27 @@ The active TCMA engine is \`backend/app/memory/unified_memory.py\`; its canonica
 
 ## 6. Integration status / test evidence
 
-- Backend CI on the earlier readiness-hardening commit: 212 passed, 12 skipped.
-- Frontend CI: 8 suites / 29 tests passed.
-- Android native compile for that CI run was still running at the last captured check; no pass is claimed here.
-- Authenticated project HTTP tests create signed Supabase-style JWTs but use an isolated in-memory DB adapter. They prove route-level identity and owner filtering, not a live Supabase HTTP session.
-- A separate live Supabase transaction test inserted, read, owner-filtered, updated, and deleted a temporary project inside a transaction that was rolled back; no test rows remained. This is database-level CRUD, not JWT HTTP E2E.
-- This branch adds regression tests for capability lifecycle, TCMA entity CRUD/owner isolation, Code Lab project IDOR, and canonical identity persistence. Their status is pending the latest CI run.
-- Every capability still needs success, validation failure, empty state, DB/provider outage, retry, and repeated-submit/idempotency E2E coverage. The map does not claim these flows have passed.
+- Latest observed CI run for the current branch head: backend compilation and all architecture gates passed; backend suite reported 270 passed and 13 skipped. The 13 skips include the 12 isolated-DB integration cases and the new live HTTP test because its three secrets were not configured.
+- Frontend typecheck and tests passed on the same CI run. Android native compilation was still in progress at the last captured check; no pass is claimed until its job concludes.
+- Authenticated project HTTP tests with signed test JWTs and an in-memory adapter prove route-level identity and owner filtering, not live Supabase HTTP.
+- A separate live Supabase SQL transaction test inserted, read, owner-filtered, updated, and deleted a temporary project inside a rolled-back transaction; no test rows remained. This is database-level CRUD, not JWT HTTP E2E.
+- Added `test_live_authenticated_project_http.py`: it targets the existing deployed API/database, uses two dedicated signed JWTs, checks owner CRUD and cross-user GET/PUT/DELETE denial, and cleans up its unique project row. It is opt-in and was skipped because the live JWT secrets were not configured.
+- Smart Home adapter/approval UI and true SSE streaming have automated contract tests. Real Home Assistant hardware and full provider-to-device E2E remain external gates.
+- Every capability still needs success, validation failure, empty state, DB/provider outage, retry, and repeated-submit/idempotency E2E coverage. The map does not claim these flows have all passed.
 
 ## 7. Open integration tickets
 
-| ID | Finding / action | Closure evidence |
+| ID | Current state | Closure evidence still required |
 |---|---|---|
-| P2-MAP-01 | Trace every secondary action inside each capability panel and every local event/store transition | Complete UI-action → hook/store → service → route → DB row mapping with tests |
-| P2-E2E-01 | Execute live authenticated HTTP CRUD against the connected Supabase project | Two temporary Auth users; JWT A/B; owner CRUD success; cross-owner 404/403; cleanup verified |
-| P2-E2E-02 | Add E2E for all nine panels and screen-level error/empty/offline/retry states | Automated request/response + persisted-row assertions per capability |
-| P2-RUNTIME-01 | Verify required router registration against runtime \`app.routes\` / OpenAPI | CI contract test and deployed route inventory |
-| P2-IDENTITY-01 | Verify no remaining references to retired \`twin_states\` and remove stale identity caches | Static search + identity integration tests |
-| P2-STREAM-01 | Replace callback-emulated \`streamMessage\` with true provider-token streaming through the canonical chat pipeline | Chunk timing, disconnect/cancel, final envelope, memory persistence and moderation tests |
-| P2-SMART-01 | Implement a Home Assistant adapter behind Execution Gateway; require user approval and actual device acknowledgment | Authenticated real device test; no simulated success |
-| P2-SEC-01 | Audit every route with a caller-controlled object ID (not just \`user_id\`) | Cross-user IDOR tests for every object identifier |
-| P2-SEC-02 | Review RPC grants, Storage bucket policies, signed URLs, upload content/size limits, and secrets | Catalog evidence + adversarial tests |
+| P2-MAP-01 | First-pass screen/capability map is documented; secondary local events and all secondary actions are not fully traced | Complete every action → hook/store → service → route → table/field trace |
+| P2-E2E-01 | Live HTTP JWT test harness added; not run because dedicated JWT secrets are absent | Configure two dedicated test-user JWT secrets and run against current Railway API + Supabase; confirm cleanup |
+| P2-E2E-02 | Partial route/contract tests exist; all nine panel workflows are not yet E2E-complete | Success, validation failure, empty state, DB/provider outage, retry, repeated-submit/idempotency and persisted-row assertions per panel |
+| P2-RUNTIME-01 | CI readiness tests now require all nine capabilities and route prefixes; production deployment inventory not yet checked on this branch | Deploy after approval, then compare live `app.routes` / OpenAPI and `/ready` |
+| P2-IDENTITY-01 | Twin Eye reads canonical MyTwin identity and TCMA; no duplicate Twin Eye memory store | Final repository-wide static search for retired `twin_states` references and stale identity caches |
+| P2-STREAM-01 | True SSE route and incremental token callback use canonical UnifiedTwinBrain; contract tests pass | Production provider smoke test including disconnect/cancel, moderation and persistence |
+| P2-SMART-01 | Home Assistant adapter is implemented behind Execution Gateway with owner, entity allowlist, approval and state verification; no physical device is configured in Railway | Configure four Railway variables and pass a real device discovery/approve/verify/deny/outage/expiry smoke test |
+| P2-SEC-01 | Project, task, files, Smart Home and approval ownership tests cover selected object IDs; exhaustive route sweep remains open | Cross-user IDOR tests for every caller-controlled object identifier |
+| P2-SEC-02 | Live DB access model is documented; RLS is enabled but client grants/policies require deliberate server-only review | Complete RPC grants, Storage bucket/signed URL, upload validation, rate-limit/concurrency and secret audit |
 
 
 ## 8. Phase 4 implementation delta on this branch
