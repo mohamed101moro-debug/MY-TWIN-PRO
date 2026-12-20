@@ -55,7 +55,36 @@ class EpisodicNarrativeEngine(BaseEngine):
         if not recent: return {"narrative": None}
         emotions = [r.get("emotion", "neutral") for r in recent]
         tone = "عاطفيًا" if any(e in ("sadness", "joy", "fear") for e in emotions) else "هادئًا"
+
+        # Read only the life_log engine namespace. Sensor-originated free text is
+        # never injected into the narrative; only a bounded numeric step count is used.
+        life_steps = None
+        try:
+            entries = await self.ctx.engine_memory_retrieve(uid, "life_log", limit=3)
+            for entry in entries if isinstance(entries, list) else []:
+                raw = str(entry.get("content") or "")
+                marker = "[ENGINE:life_log]"
+                if not raw.startswith(marker):
+                    continue
+                try:
+                    import json
+                    payload = json.loads(raw[len(marker):].strip())
+                except (TypeError, ValueError):
+                    continue
+                steps = payload.get("steps") if isinstance(payload, dict) else None
+                if (
+                    payload.get("date") == _now().date().isoformat()
+                    and isinstance(steps, int) and not isinstance(steps, bool)
+                    and 0 <= steps <= 100000
+                ):
+                    life_steps = steps
+                    break
+        except Exception as exc:
+            logger.debug("Life-log context unavailable (%s)", type(exc).__name__)
+
         narrative = f"كان يومنا {tone}؛ تبادلنا {len(recent)} لحظة، أبرزها: {recent[-1].get('message', '')[:80]}"
+        if life_steps is not None:
+            narrative += f" وسجل النشاط يشير إلى {life_steps} خطوة اليوم."
         try:
             from app.twin_state.internal_state import twin_internal_state
             await twin_internal_state.add_life_book_entry(uid, f"سرد يومي: {narrative}")
