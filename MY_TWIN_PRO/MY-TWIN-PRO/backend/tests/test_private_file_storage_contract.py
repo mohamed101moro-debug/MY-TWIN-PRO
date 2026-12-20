@@ -51,3 +51,52 @@ def test_migration_defines_private_bucket_owner_scope_and_metadata_only():
     assert "split_part(object_path, '/', 1) = user_id::text" in migration
     assert "revoke all on public.user_files from anon, authenticated" in migration
     assert "bytea" not in migration.lower()
+
+
+def test_file_download_and_delete_resolve_metadata_by_owner_before_storage(monkeypatch):
+    from types import SimpleNamespace
+    from app.infrastructure.storage.file_storage import FileStorage
+
+    filters = []
+    storage_calls = []
+
+    class Query:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, key, value):
+            filters.append((key, value))
+            return self
+
+        def limit(self, _value):
+            return self
+
+        def execute(self):
+            return SimpleNamespace(data=[])
+
+    class Storage:
+        def from_(self, bucket):
+            storage_calls.append(bucket)
+            raise AssertionError("storage must not be touched for a non-owner")
+
+    class Database:
+        storage = Storage()
+
+        def table(self, name):
+            assert name == "user_files"
+            return Query()
+
+    monkeypatch.setattr(FileStorage, "_db", staticmethod(lambda: Database()))
+    service = FileStorage()
+
+    with pytest.raises(FileStorageError) as download_error:
+        service.signed_download_url("owner-a", "file-owned-by-b")
+    assert download_error.value.status_code == 404
+
+    with pytest.raises(FileStorageError) as delete_error:
+        service.delete("owner-a", "file-owned-by-b")
+    assert delete_error.value.status_code == 404
+
+    assert filters.count(("id", "file-owned-by-b")) == 2
+    assert filters.count(("user_id", "owner-a")) == 2
+    assert storage_calls == []
