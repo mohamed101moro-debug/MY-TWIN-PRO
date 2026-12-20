@@ -269,9 +269,9 @@ class UnifiedMemoryEngine:
         if not DB_AVAILABLE:
             raise RuntimeError("memory_store_unavailable")
         category = self._entity_category(entity_type)
-        owner_id = self._owner_from_entity_id(entity_id)
-        if user_id is not None and self._owner_from_entity_id(user_id) != owner_id:
-            raise PermissionError("entity_owner_mismatch")
+        owner_id = self._owner_from_entity_id(
+            entity_id, {"user_id": user_id} if user_id is not None else None
+        )
         db = get_db()
         self._assert_active_entity_owner(db, owner_id)
         result = db.table(TABLE_NAME).select(
