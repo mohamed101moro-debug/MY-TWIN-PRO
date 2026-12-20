@@ -101,10 +101,13 @@ async def update(user_id: str, emotion: Optional[Dict] = None, message: Optional
                  journey_phase: Optional[str] = None, attachment_style: Optional[str] = None) -> Optional[Dict[str, str]]:
     state = await load(user_id)
     if emotion:
-        primary = emotion.get("primary", "neutral")
-        intensity = emotion.get("intensity", 0.5)
+        primary = str(emotion.get("primary", "neutral")).lower()
+        try:
+            intensity = max(0.0, min(1.0, float(emotion.get("intensity", 0.5))))
+        except (TypeError, ValueError):
+            intensity = 0.5
         effects = {"joy": 2, "sadness": 3, "fear": 2, "anger": -1}
-        state["trust"] = max(0, min(100, state.get("trust", 50) + effects.get(primary, 0) * intensity))
+        state["trust"] = max(0.0, min(100.0, float(state.get("trust", 0)) + effects.get(primary, 0) * intensity))
     state["interaction_count"] = state.get("interaction_count", 0) + 1
     state["bond_level"] = max(0.0, min(100.0, float(state.get("trust", 0))))
     state["stage"] = _stage_for_bond(state["bond_level"])
