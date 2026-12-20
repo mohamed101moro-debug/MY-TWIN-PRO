@@ -125,7 +125,7 @@ def test_signed_in_owner_can_complete_project_crud(authenticated_project_api):
     headers = bearer(owner_id)
 
     created = client.post(
-        "/projects",
+        "/api/projects",
         headers=headers,
         json={
             "type": "study",
@@ -143,19 +143,19 @@ def test_signed_in_owner_can_complete_project_crud(authenticated_project_api):
     assert project["user_id"] == owner_id
     assert project["user_id"] != "attacker-controlled-id"
 
-    listed = client.get("/projects", headers=headers)
+    listed = client.get("/api/projects", headers=headers)
     assert listed.status_code == 200
     assert [row["id"] for row in listed.json()["projects"]] == [project_id]
 
     updated = client.put(
-        f"/projects/{project_id}",
+        f"/api/projects/{project_id}",
         headers=headers,
         json={"title": "Updated by owner", "data": {"stage": 2}},
     )
     assert updated.status_code == 200
     assert updated.json()["project"]["title"] == "Updated by owner"
 
-    deleted = client.delete(f"/projects/{project_id}", headers=headers)
+    deleted = client.delete(f"/api/projects/{project_id}", headers=headers)
     assert deleted.status_code == 200
     assert deleted.json()["status"] == "deleted"
     assert not db.tables["projects"]
@@ -164,26 +164,26 @@ def test_signed_in_owner_can_complete_project_crud(authenticated_project_api):
 def test_signed_in_user_cannot_read_update_or_delete_another_users_project(authenticated_project_api):
     client, bearer, owner_id, other_id, _db = authenticated_project_api
     created = client.post(
-        "/projects",
+        "/api/projects",
         headers=bearer(owner_id),
         json={"type": "work", "title": "Private owner data"},
     )
     project_id = created.json()["project"]["id"]
     foreign_headers = bearer(other_id)
 
-    assert client.get(f"/projects/{project_id}", headers=foreign_headers).status_code == 404
+    assert client.get(f"/api/projects/{project_id}", headers=foreign_headers).status_code == 404
     assert client.put(
-        f"/projects/{project_id}", headers=foreign_headers, json={"title": "Hijacked"}
+        f"/api/projects/{project_id}", headers=foreign_headers, json={"title": "Hijacked"}
     ).status_code == 404
-    assert client.delete(f"/projects/{project_id}", headers=foreign_headers).status_code == 404
+    assert client.delete(f"/api/projects/{project_id}", headers=foreign_headers).status_code == 404
 
-    still_owned = client.get(f"/projects/{project_id}", headers=bearer(owner_id))
+    still_owned = client.get(f"/api/projects/{project_id}", headers=bearer(owner_id))
     assert still_owned.status_code == 200
     assert still_owned.json()["project"]["title"] == "Private owner data"
 
 
 def test_missing_invalid_and_expired_bearer_tokens_are_rejected(authenticated_project_api):
     client, bearer, owner_id, _other_id, _db = authenticated_project_api
-    assert client.get("/projects").status_code == 401
-    assert client.get("/projects", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401
-    assert client.get("/projects", headers=bearer(owner_id, expiry=-60)).status_code == 401
+    assert client.get("/api/projects").status_code == 401
+    assert client.get("/api/projects", headers={"Authorization": "Bearer not-a-jwt"}).status_code == 401
+    assert client.get("/api/projects", headers=bearer(owner_id, expiry=-60)).status_code == 401
