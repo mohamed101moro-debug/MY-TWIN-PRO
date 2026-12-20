@@ -11,6 +11,54 @@ CREATE TABLE IF NOT EXISTS public.profiles (
         CHECK (status IN ('active', 'pending_deletion', 'banned', 'suspended'))
 );
 
+CREATE TABLE IF NOT EXISTS public.action_approvals (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    status text NOT NULL DEFAULT 'pending',
+    resolved_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.twin_task_runs (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title text NOT NULL,
+    status text NOT NULL DEFAULT 'pending',
+    idempotency_key text NOT NULL,
+    request_fingerprint text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz,
+    completed_at timestamptz,
+    error_code text,
+    CONSTRAINT ci_twin_task_runs_user_idempotency_key UNIQUE (user_id, idempotency_key),
+    CONSTRAINT ci_twin_task_runs_id_user_key UNIQUE (id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.twin_task_steps (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id uuid NOT NULL,
+    user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    step_key text NOT NULL,
+    tool_name text NOT NULL,
+    message text NOT NULL,
+    depends_on text[] NOT NULL DEFAULT '{}',
+    status text NOT NULL DEFAULT 'pending',
+    attempts integer NOT NULL DEFAULT 0,
+    approval_id uuid REFERENCES public.action_approvals(id) ON DELETE SET NULL,
+    output jsonb,
+    error_code text,
+    lease_token uuid,
+    lease_until timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    started_at timestamptz,
+    finished_at timestamptz,
+    CONSTRAINT ci_twin_task_steps_run_key UNIQUE (run_id, step_key),
+    CONSTRAINT ci_twin_task_steps_run_owner_fkey
+        FOREIGN KEY (run_id, user_id)
+        REFERENCES public.twin_task_runs(id, user_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS public.emotional_memory (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id text NOT NULL,
@@ -146,7 +194,8 @@ DECLARE
     t text;
 BEGIN
     FOREACH t IN ARRAY ARRAY[
-        'profiles', 'emotional_memory', 'identity_model', 'relationship_memory',
+        'profiles', 'action_approvals', 'twin_task_runs', 'twin_task_steps',
+        'emotional_memory', 'identity_model', 'relationship_memory',
         'memory_graph_nodes', 'memory_graph_edges', 'person_nodes',
         'person_emotion_links', 'raw_conversation_archive', 'user_knowledge_state'
     ] LOOP
