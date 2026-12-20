@@ -2,7 +2,6 @@
 import { apiPost, apiGet, setToken, setRefreshToken, removeToken, getStoredToken } from '../../lib/httpClient';
 import { googleLogin } from '../../lib/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTwinCoreStore, useCreditsStore, useCapabilityStore, useConversationStore, useRelationshipStore, useAwarenessStore } from '../../store/useTwinStore';
 
 const KEYS = { USER: 'mytwin-user', LAST_SESSION: 'mytwin-last-session' };
 
@@ -18,7 +17,6 @@ function resetAccountState(): void {
   useTwinCoreStore.getState().reset();
   useCreditsStore.getState().setTier('free');
   useCreditsStore.getState().resetDaily();
-  useCapabilityStore.getState().reset();
   useConversationStore.getState().clearHistory();
   useRelationshipStore.getState().reset();
   useAwarenessStore.getState().reset();

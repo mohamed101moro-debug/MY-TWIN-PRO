@@ -29,7 +29,6 @@ const mockResetAwareness = jest.fn();
 jest.mock('../../store/useTwinStore', () => ({
   useTwinCoreStore: { getState: () => ({ userId: 'user-a', mockReset, setAuth: jest.fn(), mockSetTier }) },
   useCreditsStore: { getState: () => ({ mockSetTier, mockResetDaily }) },
-  useCapabilityStore: { getState: () => ({ mockReset }) },
   useConversationStore: { getState: () => ({ mockClearHistory }) },
   useRelationshipStore: { getState: () => ({ mockReset: mockResetRelationship }) },
   useAwarenessStore: { getState: () => ({ mockReset: mockResetAwareness }) },
