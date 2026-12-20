@@ -95,7 +95,7 @@ This branch:
 - Provider token streams: Groq/OpenRouter via OpenAI-compatible streaming; Gemini via its SSE REST endpoint.
 - If no streaming-capable provider is available, the endpoint returns a stream error. It does not emit a completed response as artificial chunks.
 - Once any token has been emitted, provider failure does not switch to a second provider; the stream terminates with an explicit interruption code to avoid duplicate/contradictory output.
-- A 64-character safety look-behind is checked before token text is released.
+- A 32-character safety look-behind is checked before token text is released.
 - The client parser preserves partial SSE lines across network chunks, handles final envelopes/errors, refreshes one expired auth token, and uses a 120-second timeout.
 - useTwinBrain accepts an onChunk callback; the Living World chat bubble is updated as tokens arrive.
 - On client disconnect, the stream task is cancelled.
