@@ -96,3 +96,35 @@ async def test_memory_cleanup_dry_run_never_deletes(monkeypatch):
 
     assert result["dry_run"] is True
     assert db.deletes == []
+
+
+@pytest.mark.asyncio
+async def test_memory_repo_search_returns_memory_engine_results(monkeypatch):
+    from app.infrastructure.database.memory_repo import memory_repo
+    from app.memory.unified_memory import unified_memory_engine
+
+    expected = [{"id": "memory-1", "content": "synthetic memory"}]
+    retrieve = __import__("unittest.mock", fromlist=["AsyncMock"]).AsyncMock(
+        return_value={"memories": expected, "count": 1}
+    )
+    monkeypatch.setattr(unified_memory_engine, "retrieve", retrieve)
+
+    result = await memory_repo.search_memories("user-a", "synthetic", top_k=3)
+
+    assert result == expected
+    retrieve.assert_awaited_once_with("user-a", "synthetic", limit=3)
+
+
+@pytest.mark.asyncio
+async def test_memory_repo_cleanup_never_invokes_global_sweep(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.infrastructure.cache import memory_cleanup_service
+    from app.infrastructure.database.memory_repo import memory_repo
+
+    cleanup = AsyncMock(return_value={"total_deleted": 2})
+    monkeypatch.setattr(memory_cleanup_service, "cleanup_user_memory", cleanup)
+
+    result = await memory_repo.delete_old_memories("user-a", keep=20)
+
+    assert result == 2
+    cleanup.assert_awaited_once_with("user-a", dry=False)
