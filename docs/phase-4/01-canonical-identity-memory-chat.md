@@ -26,6 +26,15 @@ This branch changes the authority:
 - Stop merging identity_model user traits into MyTwin's own trait list.
 - Remove the duplicate unused backend app.core.soul_kernel module.
 
+## Relationship-state authority
+
+Relationship dimensions and the six-stage bond progression are a separate domain state, not a second semantic memory:
+- Canonical snapshot table: public.relationship_memory.
+- Reads are owner-scoped and use the latest snapshot.
+- A user with no relationship snapshot starts at stranger / bond 0; the system no longer invents a friend/bond-50 default.
+- Each completed canonical brain interaction updates trust and computes the stage (stranger, familiar, friend, close_friend, trusted_companion, soul_twin), then appends one relationship snapshot.
+- Relationship read/write failures are logged and do not silently fabricate an identity or a higher bond.
+
 ## 2. Memory authority
 
 The canonical semantic and capability memory interface is UnifiedMemoryEngine / TCMA. Its backing store is public.emotional_memory.
