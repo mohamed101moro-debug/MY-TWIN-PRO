@@ -83,7 +83,8 @@ class UnifiedTwinBrain:
                                       + (extra_context or "")
                                       + "\n[DEVICE_OBSERVATION] " + json.dumps(device_observation, ensure_ascii=False)
                                       + f"\n[LIFE_OBSERVATION] {life_observation}"}
-        emotion_context = {"current_emotion": current_emotion, "real_emotion": effective, "intensity": intensity}
+        emotion_context = {"current_emotion": current_emotion, "real_emotion": effective, "intensity": intensity,
+                           "bond_level": bond, "relationship_phase": phase}
         memory_context = {"recent_conversations": [
             {"role": "user", "content": m.get("content", ""), "importance": m.get("importance", 50)}
             for m in relevant
