@@ -80,7 +80,7 @@ async def detect_attachment_style(
         
         result = (
             db.table(TABLE_NAME)
-            .select("sensitive_topics,trust,openness,attachment,comfort,relationship_stage")
+            .select("sensitive_topics,trust,openness,attachment,comfort,stage")
             .eq("user_id", user_id)
             .gte("created_at", cutoff)
             .order("created_at", desc=True)
