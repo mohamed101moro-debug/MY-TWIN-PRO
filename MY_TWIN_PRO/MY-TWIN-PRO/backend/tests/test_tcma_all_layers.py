@@ -137,6 +137,38 @@ class TestMemoryRetriever:
         assert "context_text" in context
 
 
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_person_and_graph_nodes_are_owner_scoped(self, test_user_id):
+        from app.infrastructure.database.supabase_client import get_db
+        from app.memory.relationship.person_node import get_or_create_person, link_emotion_to_person
+        from app.memory.graph.memory_graph import ensure_node
+
+        other_user_id = str(uuid.uuid4())
+        db = get_db()
+        db.table("profiles").insert({"id": other_user_id, "status": "active"}).execute()
+        try:
+            person = await get_or_create_person(
+                user_id=other_user_id,
+                name="synthetic-foreign-person",
+                relationship_type="friend",
+            )
+            assert person.get("id")
+
+            # A different owner cannot attach emotion to or mutate that person.
+            assert await link_emotion_to_person(
+                test_user_id, person["id"], "joy"
+            ) is False
+
+            # Identical external memory identifiers must resolve to separate
+            # owner-scoped graph nodes.
+            node_a = await ensure_node("same-memory-id", "test", test_user_id)
+            node_b = await ensure_node("same-memory-id", "test", other_user_id)
+            assert node_a and node_b and node_a != node_b
+        finally:
+            db.table("profiles").delete().eq("id", other_user_id).execute()
+
 class TestRelationshipMemory:
     """Relationship snapshots must match the live schema."""
 
