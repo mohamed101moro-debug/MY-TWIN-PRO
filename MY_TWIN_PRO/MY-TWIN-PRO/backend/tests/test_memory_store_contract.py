@@ -50,7 +50,7 @@ async def test_store_persists_frontend_memory_category(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_store_returns_none_when_database_does_not_confirm_insert(monkeypatch):
+async def test_store_returns_empty_id_when_database_does_not_confirm_insert(monkeypatch):
     database = FakeDatabase([])
     monkeypatch.setattr(unified_memory, "DB_AVAILABLE", True)
     monkeypatch.setattr(unified_memory, "get_db", lambda: database)
