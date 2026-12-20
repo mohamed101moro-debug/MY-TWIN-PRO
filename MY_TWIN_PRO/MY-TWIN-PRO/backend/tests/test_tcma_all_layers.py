@@ -85,11 +85,17 @@ class TestIdentityModel:
             self_view="طموح ومجتهد",
             traits=["طموح", "صبور"],
             family_role="الابن الأكبر",
-            core_values=["العائلة", "التعليم"]
+            social_role="المسؤول",
+            religious_identity="روحاني",
+            cultural_conflicts=["العمل والعائلة"],
+            core_values=["العائلة", "التعليم"],
+            source_message="أنا شخص طموح"
         )
         identity = await get_identity(test_user_id)
         assert identity is not None
         assert identity.get("self_view") == "طموح ومجتهد"
+        assert identity.get("social_role") == "المسؤول"
+        assert identity.get("cultural_conflicts") == ["العمل والعائلة"]
 
 class TestMemoryGraph:
     """الطبقة 11: الرسم البياني للذاكرة"""
@@ -129,3 +135,21 @@ class TestMemoryRetriever:
         context = await retrieve_full_context(test_user_id, "اختبار")
         assert isinstance(context, dict)
         assert "context_text" in context
+
+
+class TestRelationshipMemory:
+    """Relationship snapshots must match the live schema."""
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_store_relationship_snapshot(self, test_user_id):
+        from app.memory.relationship.relationship_memory import store_relationship_snapshot
+
+        snapshot_id = await store_relationship_snapshot(
+            user_id=test_user_id,
+            dimensions={"trust": 72, "openness": 65, "attachment": 50, "comfort": 70},
+            stage="growing",
+            close_circle=[{"name": "synthetic-person", "relationship_type": "friend"}],
+            sensitive_topics=["synthetic-test-topic"],
+        )
+        assert snapshot_id
