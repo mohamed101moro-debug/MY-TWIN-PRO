@@ -275,11 +275,11 @@ export default function LivingWorld() {
     setActiveWing(key); light(key, 1500);
     try {
       if (key === 'memory') {
-        const d: any = await apiGet(`/api/memories?user_id=${userId}`);
+        const d: any = await apiGet('/api/memories');
         const arr = Array.isArray(d) ? d : (d?.memories || []);
         setWingData(arr.slice(0, 8).map((m: any) => ({ k: m.layer || m.type || 'ذكرى', v: String(m.content || m.text || '').slice(0, 60) })));
       } else if (key === 'goals') {
-        const d: any = await apiGet(`/api/goals?user_id=${userId}`);
+        const d: any = await apiGet('/api/goals');
         const arr = Array.isArray(d) ? d : (d?.goals || []);
         setWingData(arr.slice(0, 8).map((g: any) => ({ k: g.status || 'هدف', v: String(g.title || g.text || '').slice(0, 60) })));
       } else if (key === 'dreams') {
