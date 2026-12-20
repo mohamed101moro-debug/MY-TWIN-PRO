@@ -14,6 +14,15 @@ logger = logging.getLogger("mytwin.telemetry")
 _configured = False
 
 
+def _service_name() -> str:
+    """Prefer an explicit OTel name, then Railway's canonical service name."""
+    return (
+        os.getenv("OTEL_SERVICE_NAME")
+        or os.getenv("RAILWAY_SERVICE_NAME")
+        or "mytwin-api"
+    )
+
+
 def configure_telemetry(app: Any) -> bool:
     """Install OTLP tracing, FastAPI server spans and HTTPX client spans once."""
     global _configured
@@ -37,7 +46,7 @@ def configure_telemetry(app: Any) -> bool:
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-        service_name = os.getenv("OTEL_SERVICE_NAME", "mytwin-api")
+        service_name = _service_name()
         resource = Resource.create({"service.name": service_name})
         provider = TracerProvider(resource=resource)
         exporter = OTLPSpanExporter()
