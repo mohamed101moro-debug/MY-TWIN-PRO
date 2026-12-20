@@ -139,3 +139,18 @@ async def test_smart_home_learning_uses_only_confirmed_tcma_actions():
     assert len(patterns) == 1
     assert patterns[0]["action"] == "light.turn_on"
     assert patterns[0]["executable"] is False
+
+
+@pytest.mark.asyncio
+async def test_device_control_rejects_non_object_data_before_home_assistant_access(monkeypatch):
+    monkeypatch.setattr(ha, "is_home_assistant_owner", lambda _user: True)
+    state = AsyncMock()
+    monkeypatch.setattr(ha, "ha_get_state", state)
+
+    with pytest.raises(ValueError, match="device_action_data_invalid"):
+        await tool_registry.tool_device_control(
+            "owner-a",
+            '{"entity_id":"light.office","service":"light.turn_on","data":[]}',
+        )
+
+    state.assert_not_awaited()
