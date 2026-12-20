@@ -151,6 +151,7 @@ async def _build_state(user_id: str, twin_name: str = "MyTwin") -> Dict[str, Any
         "twin_gender": str(profile.get("twin_gender") or "female")[:24],
         "personality": str(profile.get("twin_style") or "supportive")[:80],
         "personality_dna": dna,
+        "identity_source": state["identity_source"],
         "continuity_revision": revision,
     }
     traits_str = "، ".join(state["traits"][:6])
