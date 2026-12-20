@@ -64,7 +64,7 @@ async def create_project(
     user_id: str = Depends(get_current_user_id),
 ):
     try:
-        payload = request.dict()
+        payload = request.model_dump()
         payload["user_id"] = user_id
         response = _database().table("projects").insert(payload).select("*").execute()
         rows = response.data or []
@@ -103,7 +103,7 @@ async def update_project(
     request: ProjectUpdate,
     user_id: str = Depends(get_current_user_id),
 ):
-    updates = request.dict(exclude_unset=True)
+    updates = request.model_dump(exclude_unset=True)
     if not updates:
         raise HTTPException(status_code=422, detail="PROJECT_UPDATE_EMPTY")
     updates["updated_at"] = datetime.now(timezone.utc).isoformat()
