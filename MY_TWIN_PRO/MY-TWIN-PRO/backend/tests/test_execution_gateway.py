@@ -1,6 +1,8 @@
 """Execution policy, approval, and PASS ownership regression tests."""
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
+import hashlib
+import json
 
 import pytest
 
@@ -9,6 +11,12 @@ from app.features.tools.execution_gateway import ExecutionGateway
 from app.features.tools.execution_policy import execution_policy
 from app.features.tools.tool_registry import ToolRegistry
 from app.features.tools.capability_registry import CapabilityRegistry
+
+
+def approval_payload_hash(message, tier):
+    payload = {"message": message[:12000], "tier": tier}
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def register_high_risk_tool(name="test_device_unlock"):
@@ -118,6 +126,7 @@ async def test_approval_resume_rechecks_current_tier(monkeypatch):
         "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
         "tool_name": tool_name,
         "payload": {"message": "unlock", "tier": "premium"},
+        "payload_hash": approval_payload_hash("unlock", "premium"),
     }
     monkeypatch.setattr(approval_service, "get", AsyncMock(return_value=record))
     monkeypatch.setattr(approval_service, "claim", AsyncMock(return_value=record))
@@ -253,5 +262,34 @@ async def test_execution_gateway_enforces_mytwin_constitution_before_policy():
             "reason": "constitution_boundary_violation",
         }
         executor.assert_not_awaited()
+    finally:
+        cleanup_tool(tool_name)
+
+
+@pytest.mark.asyncio
+async def test_approval_resume_rejects_tampered_payload(monkeypatch):
+    tool_name = register_high_risk_tool("test_device_payload_tamper")
+    gateway = ExecutionGateway()
+    record = {
+        "id": "approval-tampered",
+        "status": "approved",
+        "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
+        "tool_name": tool_name,
+        "payload": {"message": "unlock the back door", "tier": "premium"},
+        "payload_hash": approval_payload_hash("unlock the front door", "premium"),
+    }
+    monkeypatch.setattr(approval_service, "get", AsyncMock(return_value=record))
+    monkeypatch.setattr(approval_service, "claim", AsyncMock(return_value=record))
+    fail = AsyncMock(return_value=True)
+    monkeypatch.setattr(approval_service, "fail", fail)
+    executor = AsyncMock(return_value="must not execute")
+    try:
+        result = await gateway.resume("approval-tampered", "user-a", "premium", executor)
+        assert result == {
+            "status": "denied",
+            "reason": "approval_payload_integrity_failed",
+        }
+        executor.assert_not_awaited()
+        fail.assert_awaited_once()
     finally:
         cleanup_tool(tool_name)
