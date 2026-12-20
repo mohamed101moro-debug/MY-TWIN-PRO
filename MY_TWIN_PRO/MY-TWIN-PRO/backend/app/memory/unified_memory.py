@@ -201,8 +201,21 @@ class UnifiedMemoryEngine:
             return None
         try:
             import json
-            row_id = self._entity_row_id(user_id, entity_type, entity_id)
+            append_types = {
+                "reflection_insights", "environment_state", "project",
+                "image_history", "dream_history", "session_history",
+            }
+            # Collection-like records commonly use user_id as the logical
+            # collection key; each save must append, not overwrite prior history.
+            append_snapshot = entity_id == user_id and entity_type in append_types
+            row_id = (
+                str(uuid.uuid4())
+                if append_snapshot
+                else self._entity_row_id(user_id, entity_type, entity_id)
+            )
             snapshot = dict(data)
+            if append_snapshot:
+                snapshot["_append_only"] = True
             snapshot["user_id"] = user_id
             snapshot["_entity_id"] = entity_id
             snapshot["_entity_type"] = entity_type
