@@ -11,6 +11,8 @@ import { useAppTheme } from '../../engine/colors';
 import { SPACE, RADIUS } from '../../src/design/tokens/spacing';
 import { Home, Lightbulb, Thermometer, Music, Wifi, Power, Sparkles, Brain, Clock } from 'lucide-react-native';
 
+interface SmartHomeDevice { entity_id: string; name: string; domain: string; state: string; area_id?: string; }
+
 interface SmartHomeSession {
   id: string;
   title: string;
@@ -38,6 +40,10 @@ export default function SmartHomeCapability() {
   const [lastCommand, setLastCommand] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastResponse, setLastResponse] = useState('');
+  const [devices, setDevices] = useState<SmartHomeDevice[]>([]);
+  const [deviceConnection, setDeviceConnection] = useState<any>(null);
+  const [pendingDeviceApproval, setPendingDeviceApproval] = useState<{ id: string; summary: string; entity_id: string; service: string } | null>(null);
+  const [deviceActionBusy, setDeviceActionBusy] = useState(false);
 
   useEffect(() => {
     const unsub1 = EventBus.on('CAPABILITY_ACTIVATED', (payload: any) => { if (payload?.capability === 'smart_home') { setActive(true); loadHomeContext(); } });
@@ -54,6 +60,98 @@ export default function SmartHomeCapability() {
         setLastCommand((saved[0].expressed_text || saved[0].content || '').substring(0, 80));
       }
     } catch (e) {}
+    if (!userId) return;
+    try {
+      const response: any = await apiGet('/api/smart-home/devices');
+      const data = response?.data ?? response;
+      setDevices(Array.isArray(data?.devices) ? data.devices : []);
+      setDeviceConnection(data?.connection || null);
+    } catch (e: any) {
+      setDevices([]);
+      setDeviceConnection({ connected: false, mode: e?.message || 'not_authorized' });
+    }
+  };
+
+  const getDeviceActions = (domain: string) => {
+    const actions: Record<string, { service: string; label_ar: string; label_en: string }[]> = {
+      light: [{ service: 'light.turn_on', label_ar: 'تشغيل', label_en: 'On' }, { service: 'light.turn_off', label_ar: 'إيقاف', label_en: 'Off' }],
+      switch: [{ service: 'switch.turn_on', label_ar: 'تشغيل', label_en: 'On' }, { service: 'switch.turn_off', label_ar: 'إيقاف', label_en: 'Off' }],
+      fan: [{ service: 'fan.turn_on', label_ar: 'تشغيل', label_en: 'On' }, { service: 'fan.turn_off', label_ar: 'إيقاف', label_en: 'Off' }],
+      climate: [{ service: 'climate.turn_on', label_ar: 'تشغيل', label_en: 'On' }, { service: 'climate.turn_off', label_ar: 'إيقاف', label_en: 'Off' }],
+      cover: [{ service: 'cover.open_cover', label_ar: 'فتح', label_en: 'Open' }, { service: 'cover.close_cover', label_ar: 'إغلاق', label_en: 'Close' }],
+      lock: [{ service: 'lock.lock', label_ar: 'قفل', label_en: 'Lock' }, { service: 'lock.unlock', label_ar: 'فتح القفل', label_en: 'Unlock' }],
+      media_player: [{ service: 'media_player.media_play', label_ar: 'تشغيل', label_en: 'Play' }, { service: 'media_player.media_pause', label_ar: 'إيقاف مؤقت', label_en: 'Pause' }],
+    };
+    return actions[domain] || [];
+  };
+
+  const requestDeviceAction = async (device: SmartHomeDevice, service: string) => {
+    if (!userId || deviceActionBusy || pendingDeviceApproval) return;
+    setDeviceActionBusy(true);
+    try {
+      const response: any = await apiPost('/api/smart-home/device-action', {
+        entity_id: device.entity_id,
+        service,
+        data: {},
+      }, 30000);
+      const data = response?.data ?? response;
+      if (data?.status !== 'approval_required' || !data?.approval_id) {
+        throw new Error(data?.reason || 'DEVICE_ACTION_NOT_QUEUED');
+      }
+      setPendingDeviceApproval({
+        id: data.approval_id,
+        summary: data.summary || service,
+        entity_id: device.entity_id,
+        service,
+      });
+      setLastResponse(rtl.isRTL
+        ? 'تم تجهيز طلب التحكم. لم يتم تنفيذ أي أمر بعد؛ يلزم اعتمادك الصريح.'
+        : 'The device action is queued. Nothing has been executed; your explicit approval is required.');
+    } catch (error: any) {
+      setLastResponse(error?.message || (rtl.isRTL ? 'تعذر تجهيز طلب التحكم.' : 'Could not queue device action.'));
+    } finally {
+      setDeviceActionBusy(false);
+    }
+  };
+
+  const approveDeviceAction = async () => {
+    if (!pendingDeviceApproval || deviceActionBusy) return;
+    setDeviceActionBusy(true);
+    try {
+      const response: any = await apiPost(
+        '/api/agent/approvals/' + encodeURIComponent(pendingDeviceApproval.id) + '/approve',
+        {},
+        30000,
+      );
+      const data = response?.data ?? response;
+      if (data?.status !== 'executed' || data?.result?.status !== 'verified') {
+        throw new Error(data?.reason || data?.status || 'DEVICE_ACTION_NOT_VERIFIED');
+      }
+      setLastResponse(rtl.isRTL
+        ? 'تم تنفيذ الأمر والتحقق من حالة الجهاز: ' + data.result.state
+        : 'Action executed and device state verified: ' + data.result.state);
+      setPendingDeviceApproval(null);
+      await loadHomeContext();
+    } catch (error: any) {
+      setLastResponse(error?.message || (rtl.isRTL ? 'فشل التنفيذ أو التحقق من الجهاز.' : 'Device execution or state verification failed.'));
+      setPendingDeviceApproval(null);
+    } finally {
+      setDeviceActionBusy(false);
+    }
+  };
+
+  const denyDeviceAction = async () => {
+    if (!pendingDeviceApproval || deviceActionBusy) return;
+    setDeviceActionBusy(true);
+    try {
+      await apiPost('/api/agent/approvals/' + encodeURIComponent(pendingDeviceApproval.id) + '/deny', {}, 15000);
+      setLastResponse(rtl.isRTL ? 'تم رفض طلب التحكم. لم يتم تنفيذ الأمر.' : 'Action denied. No device command was executed.');
+    } catch (error: any) {
+      setLastResponse(error?.message || 'Could not deny approval.');
+    } finally {
+      setPendingDeviceApproval(null);
+      setDeviceActionBusy(false);
+    }
   };
 
   const handleQuickAction = async (actionType: string) => {
@@ -189,7 +287,62 @@ export default function SmartHomeCapability() {
         </View>
 
         {sessions.length > 0 && (
-          <View style={styles.sessionsSection}>
+          <View style={[styles.canvasCard, { backgroundColor: colors.card, borderColor: colors.border, marginTop: SPACE.md }]}>
+          <View style={styles.canvasHeader}>
+            <Home size={16} stroke={colors.success} />
+            <Text style={[styles.canvasLabel, { color: colors.text }]}>
+              {rtl.isRTL ? 'الأجهزة المنزلية' : 'Home devices'}
+            </Text>
+            <TouchableOpacity onPress={loadHomeContext} disabled={deviceActionBusy}>
+              <Text style={{ color: colors.success, fontSize: 12 }}>{rtl.isRTL ? 'تحديث' : 'Refresh'}</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={[styles.sessionTime, { color: colors.textSecondary }]}>
+            {deviceConnection?.connected
+              ? (rtl.isRTL ? 'Home Assistant متصل' : 'Home Assistant connected')
+              : (rtl.isRTL ? 'التحكم المادي غير مهيأ' : 'Physical control is not configured')}
+          </Text>
+          {devices.map(device => (
+            <View key={device.entity_id} style={[styles.deviceCard, { borderColor: colors.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.sessionTitle, { color: colors.text }]}>{device.name}</Text>
+                <Text style={[styles.sessionTime, { color: colors.textSecondary }]}>{device.entity_id} · {device.state}</Text>
+              </View>
+              <View style={styles.deviceActions}>
+                {getDeviceActions(device.domain).map(action => (
+                  <TouchableOpacity
+                    key={action.service}
+                    style={[styles.deviceActionBtn, { borderColor: colors.success + '70' }]}
+                    onPress={() => requestDeviceAction(device, action.service)}
+                    disabled={deviceActionBusy || !!pendingDeviceApproval}
+                  >
+                    <Text style={[styles.deviceActionText, { color: colors.success }]}>
+                      {rtl.isRTL ? action.label_ar : action.label_en}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ))}
+          {pendingDeviceApproval && (
+            <View style={[styles.approvalCard, { borderColor: colors.warning || colors.success, backgroundColor: colors.inputBg }]}>
+              <Text style={[styles.sessionTitle, { color: colors.text }]}>
+                {rtl.isRTL ? 'موافقتك مطلوبة' : 'Your approval is required'}
+              </Text>
+              <Text style={[styles.responseText, { color: colors.text }]}>{pendingDeviceApproval.summary}</Text>
+              <View style={styles.deviceActions}>
+                <TouchableOpacity style={[styles.deviceActionBtn, { backgroundColor: colors.success }]} onPress={approveDeviceAction} disabled={deviceActionBusy}>
+                  <Text style={styles.approveText}>{rtl.isRTL ? 'موافقة وتنفيذ' : 'Approve & execute'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.deviceActionBtn, { borderColor: colors.border }]} onPress={denyDeviceAction} disabled={deviceActionBusy}>
+                  <Text style={[styles.deviceActionText, { color: colors.textSecondary }]}>{rtl.isRTL ? 'رفض' : 'Deny'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.sessionsSection}>
             <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{rtl.isRTL ? 'أوامر سابقة' : 'Previous Commands'}</Text>
             {sessions.slice(0, 5).map(session => (
               <View key={session.id} style={[styles.sessionItem, { backgroundColor: colors.card }]}>
@@ -238,4 +391,10 @@ const styles = StyleSheet.create({
   sessionInfo: { flex: 1 },
   sessionTitle: { fontSize: 13, fontWeight: '500' },
   sessionTime: { fontSize: 10 },
+  deviceCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderRadius: RADIUS.sm, padding: SPACE.sm, marginTop: SPACE.sm, gap: SPACE.sm },
+  deviceActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
+  deviceActionBtn: { borderWidth: 1, borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 7 },
+  deviceActionText: { fontSize: 12, fontWeight: '600' },
+  approveText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  approvalCard: { borderWidth: 1, borderRadius: RADIUS.sm, padding: SPACE.md, marginTop: SPACE.md },
 });
