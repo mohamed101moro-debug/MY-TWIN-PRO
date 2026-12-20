@@ -51,7 +51,9 @@ class SmartHomeOrchestrator(BasePlugin):
         await self._inject_dependencies()
 
     async def _inject_dependencies(self):
-        ai = self.ai.route if hasattr(self, 'ai') and self.ai else None
+        if self._ai_gateway is None or self._memory_client is None:
+            raise RuntimeError("smart_home_plugin_not_initialized")
+        ai = self._ai_gateway.route
         mem = self._memory_client
         self.decision.ai_route = ai
         self.automation.ai_route = ai
