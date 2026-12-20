@@ -15,7 +15,7 @@ TABLE_NODES = "memory_graph_nodes"
 async def ensure_node(memory_id: str, memory_type: str, user_id: str, content_summary: Optional[str] = None) -> str:
     db = get_db()
     try:
-        existing = db.table(TABLE_NODES).select("id").eq("memory_id", memory_id).eq("memory_type", memory_type).execute()
+        existing = db.table(TABLE_NODES).select("id").eq("user_id", user_id).eq("memory_id", memory_id).eq("memory_type", memory_type).execute()
         if existing.data: return existing.data[0]["id"]
         payload = {"memory_id": memory_id, "memory_type": memory_type, "user_id": user_id, "content_summary": content_summary or f"{memory_type}:{memory_id[:8]}", "created_at": datetime.now(timezone.utc).isoformat()}
         res = db.table(TABLE_NODES).insert(payload).execute()
@@ -105,7 +105,7 @@ async def get_memory_cluster(user_id, center_memory_id, radius=2):
         node_ids.add(e["source_id"]); node_ids.add(e["target_id"])
     nodes = []
     for nid in node_ids:
-        node = db.table(TABLE_NODES).select("*").eq("memory_id", nid).single().execute()
+        node = db.table(TABLE_NODES).select("*").eq("user_id", user_id).eq("memory_id", nid).single().execute()
         if node.data: nodes.append(node.data)
     nodes.sort(key=lambda x: x.get("created_at", ""))
     return {"center": center_memory_id, "nodes": nodes, "edges": edges, "total_nodes": len(nodes), "total_edges": len(edges)}
