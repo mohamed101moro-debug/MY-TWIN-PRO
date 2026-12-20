@@ -30,7 +30,8 @@ def test_user_id(request, isolated_supabase_for_integration):
     """Create an isolated profile row so UUID-backed TCMA FKs are valid."""
     user_id = str(uuid.uuid4())
     if request.node.get_closest_marker("integration") is None:
-        return user_id
+        yield user_id
+        return
 
     from app.infrastructure.database.supabase_client import get_db
 
