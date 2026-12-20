@@ -4,10 +4,7 @@
 Emotional, Reflection, Identity, Memory Graph, PersonNode, Archive, Retrieval
 """
 import pytest
-import asyncio
-import uuid
 
-pytestmark = pytest.mark.integration
 
 class TestEmotionalMemory:
     """الطبقة 4: الذاكرة العاطفية"""
@@ -35,6 +32,7 @@ class TestEmotionalMemory:
         assert extract_trigger("أنا قلقان على فلوسي") == "money"
         assert extract_trigger("الشغل متعب جداً") == "work"
 
+    @pytest.mark.integration
     @pytest.mark.asyncio
     async def test_store_and_retrieve(self, test_user_id, test_message_ar, sample_emotion):
         """تخزين واسترجاع ذاكرة عاطفية"""
@@ -50,9 +48,11 @@ class TestEmotionalMemory:
         patterns = await get_emotional_patterns(test_user_id, days=1)
         assert "dominant_emotion" in patterns
 
+
 class TestReflectionEngine:
     """الطبقة 8: الاستنتاجات"""
 
+    @pytest.mark.integration
     @pytest.mark.asyncio
     async def test_store_reflection(self, test_user_id):
         """تخزين استنتاج"""
@@ -72,9 +72,11 @@ class TestReflectionEngine:
         assert result["insight"]
         assert "should_evolve" in result
 
+
 class TestIdentityModel:
     """الطبقة 9: نموذج الهوية"""
 
+    @pytest.mark.integration
     @pytest.mark.asyncio
     async def test_build_and_retrieve_identity(self, test_user_id):
         """بناء واسترجاع الهوية"""
@@ -90,9 +92,11 @@ class TestIdentityModel:
         assert identity is not None
         assert identity.get("self_view") == "طموح ومجتهد"
 
+
 class TestMemoryGraph:
     """الطبقة 11: الرسم البياني للذاكرة"""
 
+    @pytest.mark.integration
     @pytest.mark.asyncio
     async def test_create_edge(self, test_user_id):
         """إنشاء حافة بين ذكرَيين"""
@@ -108,6 +112,7 @@ class TestMemoryGraph:
         )
         assert edge_id is not None
 
+    @pytest.mark.integration
     @pytest.mark.asyncio
     async def test_get_connected(self, test_user_id):
         """استرجاع الذكريات المترابطة"""
@@ -115,9 +120,11 @@ class TestMemoryGraph:
         edges = await get_connected_memories(test_user_id, "mem_001", depth=1)
         assert isinstance(edges, list)
 
+
 class TestMemoryRetriever:
     """محرك الاسترجاع"""
 
+    @pytest.mark.integration
     @pytest.mark.asyncio
     async def test_retrieve_context(self, test_user_id):
         """استرجاع السياق من كل الطبقات"""
