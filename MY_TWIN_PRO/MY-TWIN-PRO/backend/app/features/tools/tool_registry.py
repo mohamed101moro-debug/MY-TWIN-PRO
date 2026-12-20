@@ -195,7 +195,11 @@ async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
 
     before_state = str(before.get("state") or "unknown")
     expected = None
-    if service.endswith(".turn_on"):
+    if service == "climate.turn_on":
+        expected = {"heat", "cool", "auto", "dry", "fan_only"}
+    elif service == "climate.turn_off":
+        expected = "off"
+    elif service.endswith(".turn_on"):
         expected = "on"
     elif service.endswith(".turn_off"):
         expected = "off"
@@ -210,15 +214,13 @@ async def tool_device_control(user_id: str, query: str = "") -> Dict[str, Any]:
     elif service == "cover.close_cover":
         expected = {"closed", "closing"}
     elif service == "cover.stop_cover":
-        expected = {"open", "closed", "unknown"}
+        expected = {"open", "closed"}
     elif service == "media_player.media_play":
         expected = "playing"
     elif service == "media_player.media_pause":
         expected = {"paused", "idle"}
     elif service == "climate.set_hvac_mode":
         expected = str(data.get("hvac_mode"))
-    elif service == "climate.turn_off":
-        expected = "off"
 
     for attempt in range(3):
         await asyncio.sleep(0.4)
