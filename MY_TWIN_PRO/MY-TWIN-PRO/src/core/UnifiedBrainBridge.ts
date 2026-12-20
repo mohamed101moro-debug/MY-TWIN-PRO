@@ -43,6 +43,7 @@ class UnifiedBrainBridge {
     deviceInfo: any = {},
     requestedCapability?: string,
     onChunk?: (text: string) => void,
+    signal?: AbortSignal,
   ): Promise<UnifiedResponse> {
     const payload = {
       message, lang: this.lang,
@@ -55,6 +56,8 @@ class UnifiedBrainBridge {
         onChunk,
         () => undefined,
         () => undefined,
+        120000,
+        signal,
       );
       return result as UnifiedResponse;
     }
