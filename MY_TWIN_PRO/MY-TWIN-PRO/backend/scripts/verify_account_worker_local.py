@@ -22,7 +22,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.api.routes import account
-from app.infrastructure.storage.file_storage import BUCKET
+from app.infrastructure.storage.file_storage import BUCKET, FileStorageError
 
 URL = os.environ.get("MYTWIN_TEST_SUPABASE_URL", "")
 KEY = os.environ.get("MYTWIN_TEST_SUPABASE_SERVICE_KEY", "")
@@ -62,7 +62,10 @@ def main() -> None:
     email = f"mytwin-worker-{uuid.uuid4().hex}@example.test"
     password = f"LocalOnly-{uuid.uuid4().hex}-A9!"
     user_id = None
+    other_user_id = None
     object_path = None
+    other_object_path = None
+    other_file_id = str(uuid.uuid4())
 
     try:
         created = db.auth.admin.create_user({
@@ -106,6 +109,40 @@ def main() -> None:
             "sha256": hashlib.sha256(content).hexdigest(),
         }).execute()
 
+        # A second active owner proves that export, signed URLs, deletion and
+        # the cleanup worker cannot cross account boundaries.
+        other_email = f"mytwin-owner-b-{uuid.uuid4().hex}@example.test"
+        other_created = db.auth.admin.create_user({
+            "email": other_email,
+            "password": f"LocalOnly-{uuid.uuid4().hex}-B8!",
+            "email_confirm": True,
+        })
+        other_user = getattr(other_created, "user", None)
+        other_user_id = getattr(other_user, "id", None)
+        if not other_user_id:
+            raise RuntimeError("local_test_second_auth_user_creation_not_confirmed")
+        db.table("profiles").upsert({
+            "id": other_user_id,
+            "email": other_email,
+            "status": "active",
+        }, on_conflict="id").execute()
+        other_object_path = f"{other_user_id}/{other_file_id}.pdf"
+        db.storage.from_(BUCKET).upload(
+            other_object_path,
+            content,
+            file_options={"content-type": "application/pdf", "upsert": "false"},
+        )
+        db.table("user_files").insert({
+            "id": other_file_id,
+            "user_id": other_user_id,
+            "bucket_id": BUCKET,
+            "object_path": other_object_path,
+            "file_name": "owner-b-private.pdf",
+            "mime_type": "application/pdf",
+            "size_bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }).execute()
+
         account.get_db = lambda: db
         account.file_storage._db = lambda: db
 
@@ -115,6 +152,21 @@ def main() -> None:
         assert len(exported["data"]["files"]) == 1
         assert exported["data"]["files"][0]["download_url"]
         assert exported["data"]["files"][0]["download_url_expires_at"]
+        assert all(row["id"] != other_file_id for row in exported["data"]["files"])
+
+        try:
+            account.file_storage.signed_download_url(user_id, other_file_id)
+        except FileStorageError as exc:
+            assert exc.code == "file_not_found"
+        else:
+            raise AssertionError("owner A received a signed URL for owner B's file")
+
+        try:
+            account.file_storage.delete(user_id, other_file_id)
+        except FileStorageError as exc:
+            assert exc.code == "file_not_found"
+        else:
+            raise AssertionError("owner A deleted owner B's file")
 
         restored = asyncio.run(account.restore_account(user_id))
         assert restored["status"] == "active"
@@ -145,8 +197,29 @@ def main() -> None:
 
         remaining_objects = db.storage.from_(BUCKET).list(user_id)
         assert not remaining_objects, f"storage objects remain: {len(remaining_objects)}"
-        print("PASS: local account export, restore, storage cleanup, row purge and Auth deletion")
+        assert db.table("profiles").select("id").eq("id", other_user_id).single().execute().data["id"] == other_user_id
+        assert db.table("user_files").select("id").eq("id", other_file_id).eq("user_id", other_user_id).single().execute().data["id"] == other_file_id
+        assert len(db.storage.from_(BUCKET).list(other_user_id)) == 1
+        print("PASS: export, restore, owner isolation, cross-owner URL/delete denial, and scoped purge")
     finally:
+        if other_user_id:
+            try:
+                if other_object_path:
+                    db.storage.from_(BUCKET).remove([other_object_path])
+            except Exception:
+                pass
+            try:
+                db.table("user_files").delete().eq("user_id", other_user_id).execute()
+            except Exception:
+                pass
+            try:
+                db.table("profiles").delete().eq("id", other_user_id).execute()
+            except Exception:
+                pass
+            try:
+                db.auth.admin.delete_user(other_user_id)
+            except Exception:
+                pass
         if user_id:
             try:
                 if object_path:
