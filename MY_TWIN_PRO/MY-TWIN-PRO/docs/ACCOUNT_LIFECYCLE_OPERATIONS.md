@@ -1,28 +1,89 @@
-# Account lifecycle operations — P0
+# MyTwin Account Lifecycle and Operations
 
-## Export contract
+**Operational baseline:** 2026-12-21  
+**Implementation status:** code and CI gates verified; production worker remains intentionally disabled.
 
-`GET /api/account/export` derives the account identity from the validated bearer token. Clients must not send a `user_id` query parameter. The API returns the complete JSON payload or an explicit error; it must never return a partial export as success. The current API cap is `EXPORT_MAX_RECORDS`; an HTTP 413 is an intentional, visible limit until a streaming/object-storage export workflow is implemented. The response includes `export_coverage.complete` and `pending_schema_verification`; because deletion-only tables have not yet been verified for export schema/order, this response must not be represented as a complete account-data export until that list is empty and staging proves it.
+## 1. Account state model
 
-The mobile UI writes the verified response to a temporary JSON file and opens the platform share sheet. A user chooses a destination; the app must not claim the file was saved to Downloads unless the operating system confirms that action.
+The application uses two persisted profile states for this lifecycle:
 
-## Scheduled deletion worker
+- `active`: normal authenticated API access.
+- `pending_deletion`: access to normal user APIs is denied; restoration is allowed only while the grace period is valid and the deletion worker has not claimed the account.
 
-Configure a **separate Railway Cron Job** using the same repository revision and the same required private environment variables as the API service (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY` or `SUPABASE_SERVICE_ROLE_KEY`, and any required runtime configuration).
+A deletion request sets `deleted_at` to 30 days in the future and leaves `deletion_started_at` null. The worker uses `deletion_started_at` as a 30-minute lease. The profile remains `pending_deletion` while the worker operates; the implementation does not invent separate `deletion_in_progress` or `deletion_failed` states.
 
-- Working directory: `backend`
-- Command: `python scripts/run_account_cleanup.py`
-- Schedule: every 15 minutes (`*/15 * * * *`)
-- Alert when a run exits non-zero; do not suppress failed runs.
+## 2. Authentication and restoration
 
-The worker is deliberately a one-shot process, not an in-process FastAPI background task. This avoids every API replica independently starting a permanent cleanup loop. The database state transition `pending_deletion`/`deletion_failed` → `deletion_in_progress` is conditional and precedes deletion. A failed purge is marked `deletion_failed` and is retried by the next run; a process crash leaves a 15-minute lease that later runs can reclaim. Restoration is only allowed from `pending_deletion`, so a partially purged account cannot be restored accidentally.
+- `POST /api/auth/signup` never falls back to password login when Supabase signup returns no session. Email confirmation remains owned by Supabase Auth.
+- `POST /api/auth/login` returns `restore_required` for a pending-deletion account and does not treat that account as active.
+- `GET /api/auth/pending-deletion` is protected by `get_pending_deletion_user_id`; it only exposes restoration status while the grace period is valid and no cleanup lease is held.
+- The Android session-restore screen offers an explicit restore action.
+- `POST /api/account/restore` clears the pending-deletion fields only if the account is still unclaimed. A worker/restore race fails closed.
 
-Do not enable the cron job against production until the deletion table inventory is reconciled against the deployed schema and the full workflow has passed on isolated staging data. The source code alone does not prove a cron service has been created or that Supabase permissions and table names are correct.
+All ordinary authenticated routes must use the shared current-user dependencies, which validate the Supabase token and require an active profile.
 
-## Release evidence required
+## 3. Account export
 
-1. The scheduled service exists and has a successful dry run.
-2. A due test account is purged; a not-yet-due account is unchanged.
-3. A concurrent restore/purge test has exactly one winning state transition.
-4. An injected table-delete failure leaves the account in `deletion_failed`, preserves remaining data, exits non-zero, and succeeds on retry after the fault is removed.
-5. Post-purge checks confirm the Auth identity and all in-scope personal rows are gone.
+`GET /api/account/export` is owner-scoped and fail-closed:
+
+- Includes the profile and all 45 inventoried user-owned tables.
+- Redacts credential-like values, push tokens, purchase tokens, and fingerprint secrets.
+- Uses deterministic ordering with primary-key tie-breakers and bounded range pagination.
+- Fails the whole export rather than returning a partial result when a table read fails or a per-table limit is exceeded.
+- File metadata includes owner-scoped signed download URLs, valid for one hour. The export refuses more than 1,000 file links in one response.
+
+The file URLs are temporary bearer links; the recipient must download the files before expiry.
+
+## 4. Deletion worker
+
+The worker is a one-shot process, not an application-startup task:
+
+```bash
+cd backend
+python -m scripts.run_account_cleanup
+```
+
+Before processing any account, it verifies the lifecycle columns, every owner column in the deletion inventory, the file-storage references, and the shared gift-code reference. It then:
+
+1. Claims a due account with a 30-minute lease.
+2. Validates every file belongs to the account namespace and the approved private bucket.
+3. Removes private storage objects in bounded batches.
+4. Deletes user-owned rows in foreign-key-safe order.
+5. Clears the account's shared gift-code redemption pointer.
+6. Deletes the Supabase Auth user.
+7. Deletes the profile last, only while holding the same lease.
+
+Failures are surfaced to the scheduler. A failed account remains pending with its lease; stale leases become eligible for retry after 30 minutes. The worker is not invoked by application startup.
+
+**Production status:** the worker has not been run against production and no Cron/scheduler has been deployed.
+
+## 5. Read-only schema verification
+
+The verifier is read-only and checks the live catalog contract for the account inventory:
+
+```bash
+SUPABASE_DB_URL='postgresql://…' python backend/scripts/verify_account_data_inventory.py
+```
+
+Do not put a production DSN in source control or CI logs. The verifier checks table existence, RLS, primary keys, owner columns, export-order columns, profile lifecycle fields, and client-role grants. Policy predicate review remains a separate security review.
+
+## 6. Clean database rebuild proof
+
+CI job **Full Supabase migration rebuild from an empty database**:
+
+- Starts a disposable local Supabase stack without auto-applying repository migrations.
+- Applies all 36 repository migrations to the empty database.
+- Verifies 47 public tables with RLS, the private file bucket, profile lifecycle columns, and catalog counts against the production snapshot: 138 indexes, 131 constraints, 13 public functions, 2 public triggers, 7 event triggers, and 0 public policies.
+- Runs `verify_account_data_inventory.py` against that rebuilt database.
+
+CI run **#968** completed successfully. This is proof of clean local rebuildability; it is not proof that production migrations were applied.
+
+## 7. Production drift and safeguards
+
+At the latest read-only comparison, the repository contained 36 migration files and the production ledger contained 33 applied versions. The repository-only versions are:
+
+- `20261022000000` — clean-install core schema baseline.
+- `20261220220000` — serialized twin task-run state transitions.
+- `20261221000000` — twin session statistics columns.
+
+**None of these migrations was applied to production in this work.** No deletion worker was run and no Cron was deployed. Review and explicit approval are required before any production migration or destructive worker activation.
