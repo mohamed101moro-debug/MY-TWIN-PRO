@@ -9,6 +9,7 @@ const KEYS = { USER: 'mytwin-user', LAST_SESSION: 'mytwin-last-session' };
 export interface AuthResult {
   token?: string; user_id: string; onboarded: boolean;
   twin_name?: string; isNewUser: boolean; requires_email_confirmation?: boolean;
+  requires_account_restore?: boolean; deletion_date?: string;
 }
 export interface SessionRestoreResult {
   canRestore: boolean; token?: string; user_id?: string; reason?: string;
