@@ -69,7 +69,7 @@ export class AuthService {
         resetAccountState();
       } catch (error) {
         await removeToken();
-        await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]).catch(() => {});
+        try { await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]); } catch {}
         throw error;
       }
       return {
