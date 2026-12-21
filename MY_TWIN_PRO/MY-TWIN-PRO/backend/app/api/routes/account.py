@@ -1,165 +1,361 @@
-"""
-Account Routes v3.0 – حذف مؤجل، تصدير TCMA، استعادة
-=========================================================
-- حذف مؤجل (30 يوم سماح) بدلاً من الحذف الفوري
-- تصدير جميع طبقات TCMA
-- استعادة الحساب قبل الحذف النهائي
+"""Account lifecycle routes and fail-closed deletion worker.
+
+Deletion is delayed for 30 days. The worker is intentionally not scheduled or
+invoked by application startup. It requires a live-schema preflight, an atomic
+lease claim, storage cleanup, complete owner-scoped row deletion, and Auth
+deletion before the profile is finally removed.
 """
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from collections import defaultdict
 from datetime import datetime, timezone, timedelta
-from app.api.dependencies.auth import get_current_user_id
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.api.dependencies.auth import get_current_user_id, get_pending_deletion_user_id
+from app.core.account_data_inventory import (
+    ACCOUNT_TABLES,
+    ACCOUNT_PROFILE_REQUIRED_COLUMNS,
+    DELETION_USER_TABLES,
+    EXPORT_TABLES,
+    EXPORT_PAGE_SIZE,
+    EXPORT_MAX_RECORDS,
+)
 from app.infrastructure.database.supabase_client import get_db
 
 logger = logging.getLogger("account_routes")
 router = APIRouter(prefix="/api/account", tags=["account"])
 
-# ============================================================
-# حذف مؤجل (30 يوم)
-# ============================================================
+GRACE_PERIOD_DAYS = 30
+LEASE_MINUTES = 30
+CLEANUP_BATCH_SIZE = 25
+STORAGE_REMOVE_BATCH_SIZE = 100
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _sanitize_export_value(value: Any) -> Any:
+    """Recursively remove credentials and provider tokens from exported objects."""
+    sensitive_fragments = (
+        "password", "secret", "authorization", "access_token", "refresh_token",
+        "service_role", "api_key", "push_token", "purchase_token", "token_hash",
+        "private_key", "client_secret",
+    )
+    if isinstance(value, dict):
+        safe = {}
+        for key, item in value.items():
+            normalized = str(key).lower()
+            if any(fragment in normalized for fragment in sensitive_fragments):
+                continue
+            safe[key] = _sanitize_export_value(item)
+        return safe
+    if isinstance(value, list):
+        return [_sanitize_export_value(item) for item in value]
+    return value
+
+
+def _ordered_query(query, order_columns: tuple[str, ...]):
+    for index, column in enumerate(order_columns):
+        query = query.order(column, desc=(index == 0))
+    return query
+
+
+def _fetch_export_table(db, table, user_id: str) -> list[dict]:
+    """Read all owner-scoped rows with deterministic keyset-compatible ordering.
+
+    Range pagination is bounded. The primary key is always the final ordering
+    suffix, so rows sharing the business timestamp cannot be skipped or repeated.
+    """
+    rows: dict[tuple, dict] = {}
+    owner_filter = table.owner_columns
+    if len(owner_filter) == 1:
+        owner_predicate = lambda query: query.eq(owner_filter[0], user_id)
+    else:
+        clauses = ",".join(f"{column}.eq.{user_id}" for column in owner_filter)
+        owner_predicate = lambda query: query.or_(clauses)
+
+    offset = 0
+    while True:
+        query = db.table(table.name).select("*")
+        query = owner_predicate(query)
+        query = _ordered_query(query, table.order_columns)
+        page = query.range(offset, offset + EXPORT_PAGE_SIZE - 1).execute().data or []
+        if not page:
+            break
+        for row in page:
+            key = tuple(row.get(column) for column in table.primary_key)
+            rows[key] = row
+            if len(rows) > EXPORT_MAX_RECORDS:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"EXPORT_LIMIT_EXCEEDED:{table.name}",
+                )
+        if len(page) < EXPORT_PAGE_SIZE:
+            break
+        offset += EXPORT_PAGE_SIZE
+    return [_sanitize_export_value(row) for row in rows.values()]
+
+
 @router.delete("/delete")
 async def delete_account(user_id: str = Depends(get_current_user_id)):
-    """
-    تعطيل الحساب بدلاً من حذفه فوراً.
-    يُحذف نهائياً بعد 30 يوماً إذا لم يستعد.
-    """
     db = get_db()
     try:
-        deletion_date = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-        db.table("profiles").update({
-            "deleted_at": deletion_date,
-            "status": "pending_deletion"
-        }).eq("id", user_id).execute()
-        
+        result = (
+            db.table("profiles")
+            .select("id,status,deleted_at,deletion_started_at")
+            .eq("id", user_id)
+            .limit(1)
+            .execute()
+        )
+        profile = (result.data or [None])[0]
+        if not profile:
+            raise HTTPException(status_code=404, detail="الحساب غير موجود")
+        if profile.get("status") == "pending_deletion" and profile.get("deleted_at"):
+            return {
+                "status": "pending_deletion",
+                "deletion_date": profile["deleted_at"],
+                "restore_possible": profile.get("deletion_started_at") is None,
+            }
+        if profile.get("status") != "active" or profile.get("deleted_at"):
+            raise HTTPException(status_code=409, detail="حالة الحساب لا تسمح بطلب الحذف")
+
+        deletion_date = _iso(_utc_now() + timedelta(days=GRACE_PERIOD_DAYS))
+        updated = (
+            db.table("profiles")
+            .update({"status": "pending_deletion", "deleted_at": deletion_date})
+            .eq("id", user_id)
+            .eq("status", "active")
+            .is_("deleted_at", "null")
+            .is_("deletion_started_at", "null")
+            .execute()
+        )
+        if not updated.data:
+            raise HTTPException(status_code=409, detail="تغيرت حالة الحساب؛ أعد تحميل الحالة")
         return {
-            "message": "تم تعطيل الحساب. سيتم حذفه نهائياً بعد 30 يوماً. سجل الدخول قبل انتهاء المدة لاستعادته.",
+            "status": "pending_deletion",
+            "message": "تم جدولة حذف الحساب. يمكنك استعادته قبل موعد الحذف النهائي.",
             "deletion_date": deletion_date,
-            "restore_possible": True
+            "restore_possible": True,
         }
-    except Exception as e:
-        raise HTTPException(500, str(e))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("account deletion request failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="تعذر جدولة حذف الحساب") from exc
+
 
 @router.post("/restore")
-async def restore_account(user_id: str = Depends(get_current_user_id)):
-    """استعادة الحساب قبل الحذف النهائي"""
+async def restore_account(user_id: str = Depends(get_pending_deletion_user_id)):
     db = get_db()
     try:
-        profile = db.table("profiles").select("deleted_at,status").eq("id", user_id).single().execute()
-        if not profile.data or profile.data.get("status") != "pending_deletion":
-            raise HTTPException(400, "الحساب ليس في حالة حذف")
-        
-        db.table("profiles").update({
-            "deleted_at": None,
-            "status": "active"
-        }).eq("id", user_id).execute()
-        
-        return {"message": "تم استعادة الحساب بنجاح. أهلاً بك من جديد!"}
-    except Exception as e:
-        raise HTTPException(500, str(e))
+        updated = (
+            db.table("profiles")
+            .update({
+                "status": "active",
+                "deleted_at": None,
+                "deletion_started_at": None,
+            })
+            .eq("id", user_id)
+            .eq("status", "pending_deletion")
+            .is_("deletion_started_at", "null")
+            .execute()
+        )
+        if not updated.data:
+            raise HTTPException(status_code=409, detail="تعذر استعادة الحساب؛ قد تكون المعالجة النهائية بدأت")
+        return {"status": "active", "message": "تمت استعادة الحساب"}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("account restore failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="تعذر استعادة الحساب") from exc
 
-# ============================================================
-# تصدير بيانات TCMA
-# ============================================================
+
 @router.get("/export")
 async def export_all_data(user_id: str = Depends(get_current_user_id)):
-    """تصدير جميع بيانات المستخدم من كل طبقات TCMA"""
-    db = get_db()
-    data = {}
-    
-    # 1. الملف الشخصي
-    try:
-        profile = db.table("profiles").select("*").eq("id", user_id).single().execute()
-        data["profile"] = profile.data
-    except: data["profile"] = None
-
-    # 2. الأرشيف الخام
-    try:
-        archive = db.table("raw_conversation_archive").select("*").eq("user_id", user_id).order("created_at", desc=True).limit(500).execute()
-        data["raw_conversations"] = archive.data or []
-    except: data["raw_conversations"] = []
-
-    # 3. الذاكرة العاطفية
-    try:
-        emotional = db.table("emotional_memory").select("*").eq("user_id", user_id).order("created_at", desc=True).limit(500).execute()
-        data["emotional_memory"] = emotional.data or []
-    except: data["emotional_memory"] = []
-
-    # 4. الاستنتاجات
-    try:
-        reflections = db.table("reflection_insights").select("*").eq("user_id", user_id).order("last_observed", desc=True).limit(200).execute()
-        data["reflections"] = reflections.data or []
-    except: data["reflections"] = []
-
-    # 5. شبكة الأشخاص
-    try:
-        people = db.table("person_nodes").select("*").eq("user_id", user_id).order("importance_score", desc=True).execute()
-        data["people_network"] = people.data or []
-    except: data["people_network"] = []
-
-    # 6. هوية التوأم
-    try:
-        identity = db.table("identity_model").select("*").eq("user_id", user_id).order("created_at", desc=True).limit(10).execute()
-        data["identity"] = identity.data or []
-    except: data["identity"] = []
-
-    # 7. الأهداف
-    try:
-        goals = db.table("goals").select("*").eq("user_id", user_id).execute()
-        data["goals"] = goals.data or []
-    except: data["goals"] = []
-
-    # 8. حالة المعرفة
-    try:
-        knowledge = db.table("user_knowledge_state").select("*").eq("user_id", user_id).execute()
-        data["knowledge_state"] = knowledge.data or []
-    except: data["knowledge_state"] = []
-
-    # 9. رسم الذاكرة البياني
-    try:
-        edges = db.table("memory_graph_edges").select("*").eq("user_id", user_id).limit(500).execute()
-        data["memory_graph_edges"] = edges.data or []
-    except: data["memory_graph_edges"] = []
-
-    return {
-        "user_id": user_id,
-        "exported_at": datetime.now(timezone.utc).isoformat(),
-        "total_records": sum(len(v) if isinstance(v, list) else 1 for v in data.values()),
-        "data": data
-    }
-
-# ============================================================
-# تنظيف دوري (يُستدعى آلياً)
-# ============================================================
-async def run_deletion_cleanup():
-    """حذف الحسابات التي تجاوزت 30 يوم سماح (تُستدعى يومياً)"""
+    """Export every inventoried user-owned table; any table failure aborts the export."""
     db = get_db()
     try:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
-        users = db.table("profiles").select("id").eq("status", "pending_deletion").lt("deleted_at", cutoff).execute()
-        
-        deleted_count = 0
-        for user in (users.data or []):
-            uid = user["id"]
-            # حذف جميع بيانات المستخدم
-            tables = [
-                "raw_conversation_archive", "emotional_memory", "reflection_insights",
-                "person_nodes", "person_emotion_links", "identity_model",
-                "goals", "tasks", "user_knowledge_state", "memory_graph_edges",
-                "memory_graph_nodes", "ai_metrics", "agent_metrics", "product_impressions",
-                "product_clicks", "referral_usage", "ad_views"
-            ]
-            for table in tables:
-                try: db.table(table).delete().eq("user_id", uid).execute()
-                except: pass
-            try: db.table("profiles").delete().eq("id", uid).execute()
-            except: pass
+        profile_result = (
+            db.table("profiles")
+            .select("*")
+            .eq("id", user_id)
+            .limit(1)
+            .execute()
+        )
+        profile = (profile_result.data or [None])[0]
+        if not profile:
+            raise HTTPException(status_code=404, detail="الحساب غير موجود")
+        exported = {"profile": _sanitize_export_value(profile)}
+        counts = {"profile": 1}
+        for export_key, table in EXPORT_TABLES.items():
+            exported[export_key] = _fetch_export_table(db, table, user_id)
+            counts[export_key] = len(exported[export_key])
+        total_records = sum(counts.values())
+        return {
+            "schema_version": "mytwin.account-export.v1",
+            "user_id": user_id,
+            "exported_at": _iso(_utc_now()),
+            "total_records": total_records,
+            "record_counts": counts,
+            "data": exported,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("account export failed (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="تعذر إكمال تصدير البيانات؛ لم يتم إرجاع تصدير جزئي.",
+        ) from exc
+
+
+def _preflight_account_schema(db) -> None:
+    """Validate every owner column and profile lifecycle field before deleting anyone."""
+    db.table("profiles").select(",".join(ACCOUNT_PROFILE_REQUIRED_COLUMNS)).limit(0).execute()
+    for table_name in DELETION_USER_TABLES:
+        table = ACCOUNT_TABLES[table_name]
+        db.table(table_name).select(",".join(table.owner_columns)).limit(0).execute()
+    db.table("user_files").select("bucket_id,object_path,user_id").limit(0).execute()
+    db.table("gift_codes").select("id,used_by").limit(0).execute()
+
+
+def _renew_lease(db, user_id: str, lease_value: str) -> str:
+    new_value = _iso(_utc_now())
+    result = (
+        db.table("profiles")
+        .update({"deletion_started_at": new_value})
+        .eq("id", user_id)
+        .eq("status", "pending_deletion")
+        .eq("deletion_started_at", lease_value)
+        .select("id")
+        .execute()
+    )
+    if not result.data:
+        raise RuntimeError("account_deletion_lease_lost")
+    return new_value
+
+
+def _claim_account(db, profile: dict, cutoff: str) -> str | None:
+    current_lease = profile.get("deletion_started_at")
+    now = _utc_now()
+    if current_lease:
+        parsed = current_lease
+        if isinstance(parsed, str):
+            parsed = datetime.fromisoformat(parsed.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        if parsed > now - timedelta(minutes=LEASE_MINUTES):
+            return None
+    lease = _iso(now)
+    query = (
+        db.table("profiles")
+        .update({"deletion_started_at": lease})
+        .eq("id", profile["id"])
+        .eq("status", "pending_deletion")
+        .lte("deleted_at", cutoff)
+    )
+    if current_lease is None:
+        query = query.is_("deletion_started_at", "null")
+    else:
+        query = query.eq("deletion_started_at", current_lease)
+    claimed = query.select("id").execute()
+    return lease if claimed.data else None
+
+
+def _remove_user_storage(db, user_id: str, lease: str) -> str:
+    lease = _renew_lease(db, user_id, lease)
+    result = (
+        db.table("user_files")
+        .select("bucket_id,object_path")
+        .eq("user_id", user_id)
+        .execute()
+    )
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for row in result.data or []:
+        bucket = row.get("bucket_id")
+        path = row.get("object_path")
+        if not bucket or not path:
+            raise RuntimeError("user_file_storage_reference_invalid")
+        grouped[str(bucket)].append(str(path))
+    for bucket, paths in grouped.items():
+        for start in range(0, len(paths), STORAGE_REMOVE_BATCH_SIZE):
+            lease = _renew_lease(db, user_id, lease)
+            db.storage.from_(bucket).remove(paths[start:start + STORAGE_REMOVE_BATCH_SIZE])
+    return lease
+
+
+def _delete_auth_user(db, user_id: str) -> None:
+    admin = db.auth.admin
+    try:
+        admin.get_user_by_id(user_id)
+    except Exception as exc:
+        status = getattr(exc, "status", None) or getattr(exc, "status_code", None)
+        code = str(getattr(exc, "code", "")).lower()
+        message = str(exc).lower()
+        if status == 404 or code == "user_not_found" or "user not found" in message:
+            return
+        raise
+    admin.delete_user(user_id)
+
+
+def _purge_account_rows(db, user_id: str, lease: str) -> str:
+    for table_name in DELETION_USER_TABLES:
+        lease = _renew_lease(db, user_id, lease)
+        table = ACCOUNT_TABLES[table_name]
+        for owner_column in table.owner_columns:
+            db.table(table_name).delete().eq(owner_column, user_id).execute()
+    # Gift codes are shared inventory. Preserve the code but remove the deleted
+    # account's identifying redemption pointer.
+    lease = _renew_lease(db, user_id, lease)
+    db.table("gift_codes").update({"used_by": None}).eq("used_by", user_id).execute()
+    return lease
+
+
+async def run_deletion_cleanup() -> int:
+    """Process due accounts once. Errors are surfaced so the scheduler can alert/retry."""
+    db = get_db()
+    _preflight_account_schema(db)
+    cutoff = _iso(_utc_now())
+    due = (
+        db.table("profiles")
+        .select("id,deleted_at,deletion_started_at")
+        .eq("status", "pending_deletion")
+        .lte("deleted_at", cutoff)
+        .order("deleted_at")
+        .limit(CLEANUP_BATCH_SIZE)
+        .execute()
+    )
+    deleted_count = 0
+    failures = []
+    for profile in due.data or []:
+        user_id = profile["id"]
+        lease = _claim_account(db, profile, cutoff)
+        if not lease:
+            continue
+        try:
+            lease = _remove_user_storage(db, user_id, lease)
+            lease = _purge_account_rows(db, user_id, lease)
+            lease = _renew_lease(db, user_id, lease)
+            _delete_auth_user(db, user_id)
+            # Auth deletion may cascade this row; the explicit delete is safe if
+            # it remains and keeps behavior correct for non-cascading installations.
+            db.table("profiles").delete().eq("id", user_id).eq(
+                "status", "pending_deletion"
+            ).execute()
             deleted_count += 1
-        
-        if deleted_count:
-            logger.info(f"🧹 Deleted {deleted_count} accounts (30-day grace period expired)")
-        return deleted_count
-    except Exception as e:
-        logger.error(f"Deletion cleanup failed: {e}")
-        return 0
+            logger.info("account deletion completed")
+        except Exception as exc:
+            failures.append(type(exc).__name__)
+            logger.error("account deletion failed; retry lease retained (%s)", type(exc).__name__)
+    if failures:
+        raise RuntimeError(f"account_cleanup_incomplete:{len(failures)}")
+    return deleted_count
 
-logger.info("✅ Account Routes v3.0 initialized (Graceful Deletion + TCMA Export)")
+
+logger.info("Account lifecycle routes initialized; cleanup worker is not auto-started")
