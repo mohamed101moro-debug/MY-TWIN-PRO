@@ -97,6 +97,13 @@ jobs:
         env:
           SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: python backend/scripts/verify_account_data_inventory.py
+      - name: Verify living-session duration and statistics triggers
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1)"
+          test -n "$DB_CONTAINER"
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/verify_session_stats_trigger.sql
       - name: Stop disposable local Supabase stack
         if: always()
         continue-on-error: true
