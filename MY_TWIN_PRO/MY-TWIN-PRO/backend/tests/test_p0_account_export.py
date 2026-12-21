@@ -1,9 +1,9 @@
 from app.api.routes.account import _sanitize_export_value
-from app.core.account_data_inventory import EXPORT_TABLES
+from app.core.account_data_inventory import ACCOUNT_TABLES, EXPORT_TABLES
 
 
 def test_export_inventory_covers_every_deletion_owned_table():
-    assert set(EXPORT_TABLES) == set(EXPORT_TABLES.keys())
+    assert set(EXPORT_TABLES) == set(ACCOUNT_TABLES)
     assert "referral_redemptions" in EXPORT_TABLES
     assert "user_files" in EXPORT_TABLES
     assert "purchase_token_claims" in EXPORT_TABLES
