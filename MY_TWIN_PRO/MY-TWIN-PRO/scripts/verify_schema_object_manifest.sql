@@ -1,4 +1,4 @@
--- Normalize whitespace outside single-quoted literals so formatting drift is not treated as schema drift.\nWITH idx AS (
+WITH idx AS (
   SELECT string_agg(indexname || chr(31) || indexdef, chr(10) ORDER BY indexname) v
   FROM pg_indexes WHERE schemaname='public'
 ), con AS (
