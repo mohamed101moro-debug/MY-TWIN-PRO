@@ -160,7 +160,7 @@ def test_signed_url_extraction_supports_nested_storage_sdk_response(monkeypatch)
     from types import SimpleNamespace
     from app.infrastructure.storage.file_storage import FileStorage
 
-    monkeypatch.setenv("MYTWIN_TEST_SUPABASE_URL", "http://127.0.0.1:54321")
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:54321")
     response = SimpleNamespace(data={"data": {
         "signedURL": "/object/sign/mytwin-private-files/owner-a/file.pdf?token=local-test"
     }})

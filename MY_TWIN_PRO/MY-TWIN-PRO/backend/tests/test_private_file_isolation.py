@@ -57,7 +57,12 @@ class FakeBucket:
 
     def create_signed_url(self, path, _ttl):
         self.signed_paths.append(path)
-        return SimpleNamespace(data={"signedURL": "https://storage.test/signed"})
+        return SimpleNamespace(data={
+            "signedURL": (
+                "https://storage.test/storage/v1/object/sign/"
+                f"mytwin-private-files/{path}?token=test"
+            )
+        })
 
     def remove(self, paths):
         self.removed_paths.extend(paths)
@@ -98,6 +103,7 @@ class FakeDB:
 
 @pytest.fixture
 def isolated_file_storage(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://storage.test")
     db = FakeDB()
     monkeypatch.setattr(FileStorage, "_db", lambda _self: db)
     return FileStorage(), db
