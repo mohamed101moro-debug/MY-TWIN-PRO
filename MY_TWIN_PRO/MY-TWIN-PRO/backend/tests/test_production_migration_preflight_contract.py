@@ -17,7 +17,7 @@ def test_production_migration_preflight_is_read_only():
 
 
 def test_preflight_covers_all_three_drift_versions_and_rpc_security():
-    for version in ("20261022000000", "20261220220000", "20261221000000"):
+    for version in ("20261022000000", "20261221142229", "20261221142238"):
         assert version in PREFLIGHT
     assert "locks_run_before_step_mutation" in PREFLIGHT
     assert "has_function_privilege" in PREFLIGHT
@@ -27,5 +27,5 @@ def test_preflight_covers_all_three_drift_versions_and_rpc_security():
 
 def test_reconciliation_excludes_bootstrap_from_existing_production():
     assert "Do not apply" in RECONCILIATION
-    assert "No migration was applied" in RECONCILIATION
-    assert "dedicated staging database" in RECONCILIATION
+    assert "Both required incremental migrations were applied" in RECONCILIATION
+    assert "clean-install bootstrap" in RECONCILIATION

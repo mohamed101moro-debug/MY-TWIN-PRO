@@ -27,6 +27,6 @@ def test_bootstrap_migration_is_non_destructive_on_existing_production_schema():
 
 
 def test_session_stats_columns_match_existing_trigger_contract():
-    migration = (ROOT / "supabase/migrations/20261221000000_twin_session_stats_columns.sql").read_text()
+    migration = (ROOT / "supabase/migrations/20261221142238_twin_session_stats_columns.sql").read_text()
     assert "total_sessions bigint NOT NULL DEFAULT 0" in migration
     assert "total_session_time bigint NOT NULL DEFAULT 0" in migration

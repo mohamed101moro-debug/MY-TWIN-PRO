@@ -5,8 +5,8 @@
 WITH expected_migrations(version, migration_kind, production_action) AS (
     VALUES
         ('20261022000000', 'bootstrap_only', 'DO_NOT_APPLY_TO_EXISTING_PRODUCTION'),
-        ('20261220220000', 'task_runtime_serialization', 'STAGING_THEN_APPROVED_PRODUCTION_CHANGE'),
-        ('20261221000000', 'session_stats_columns', 'STAGING_THEN_APPROVED_PRODUCTION_CHANGE')
+        ('20261221142229', 'task_runtime_serialization', 'APPLIED_TO_PRODUCTION'),
+        ('20261221142238', 'session_stats_columns', 'APPLIED_TO_PRODUCTION')
 ),
 migration_state AS (
     SELECT e.version, e.migration_kind, e.production_action,

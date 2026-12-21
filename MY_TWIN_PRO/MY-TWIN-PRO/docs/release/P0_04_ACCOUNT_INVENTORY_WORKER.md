@@ -25,19 +25,18 @@ Latest full CI run: **#968 — success**.
 
 ## Explicitly not done
 
-- No production migration was applied.
+- The two approved incremental production migrations were applied; the clean-install bootstrap was not.
 - No account-deletion worker was run against production.
 - No Cron or scheduler was deployed.
 - No production account was deleted or modified.
 
-Production currently records 33 migration versions while the repository has 36. The pending versions are `20261022000000`, `20261220220000`, and `20261221000000`. They must be reviewed before any production application.
+Production now records 35 migration versions. The two required incremental migrations were applied and reconciled to the repository filenames. The only intentionally unapplied version is `20261022000000`, the clean-install core schema bootstrap; do not apply it to the existing production database.
 
 ## Remaining operational gates
 
-1. Review the three pending migrations and obtain explicit approval before applying them to production.
-2. Run the read-only inventory verifier against the production DSN through a secure operator environment.
-3. Perform a controlled staging lifecycle test with a dedicated test account and private test file.
-4. Only after those checks, separately approve deployment of the one-shot worker and its scheduler.
-5. Supabase Leaked Password Protection is not included in the Free plan; do not upgrade or incur cost without approval.
+1. Keep the clean-install bootstrap excluded from existing production.
+2. Perform a controlled staging lifecycle test with a dedicated test account and private test file.
+3. Only after those checks, separately approve deployment of the one-shot worker and its scheduler.
+4. Supabase Leaked Password Protection is not included in the Free plan; do not upgrade or incur cost without approval.
 
 The code/CI gate is not the same as production activation. Keep the worker and scheduler disabled until the operational gates above are approved.

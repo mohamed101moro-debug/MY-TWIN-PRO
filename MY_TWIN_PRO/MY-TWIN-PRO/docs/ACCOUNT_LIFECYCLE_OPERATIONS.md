@@ -78,12 +78,12 @@ CI job **Full Supabase migration rebuild from an empty database**:
 
 CI run **#968** completed successfully. This is proof of clean local rebuildability; it is not proof that production migrations were applied.
 
-## 7. Production drift and safeguards
+## 7. Production migration reconciliation
 
-At the latest read-only comparison, the repository contained 36 migration files and the production ledger contained 33 applied versions. The repository-only versions are:
+The repository contains 36 migration files. Production now records 35 applied migration versions, matching every incremental migration in the repository. The only intentionally unapplied file is `20261022000000`, the clean-install core schema baseline. It is retained for rebuilding an empty database and must not be replayed into an existing production database.
 
-- `20261022000000` — clean-install core schema baseline.
-- `20261220220000` — serialized twin task-run state transitions.
-- `20261221000000` — twin session statistics columns.
+The task-runtime serialization migration and living-session statistics migration were applied to production and their repository filenames were aligned with the versions recorded in Supabase. A read-only preflight confirmed the four RPC lock/security contracts, both statistics columns, and both enabled living-session triggers.
 
-**None of these migrations was applied to production in this work.** No deletion worker was run and no Cron was deployed. Review and explicit approval are required before any production migration or destructive worker activation.
+The clean-install baseline remains part of CI's empty-database rebuild. Production migration completion is separate from CI rebuild proof.
+
+The account deletion worker remains disabled. No Cron/scheduler was deployed and no production account was deleted. Staging lifecycle testing is still required before worker activation.
