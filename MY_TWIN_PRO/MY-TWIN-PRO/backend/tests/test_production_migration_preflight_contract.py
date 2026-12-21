@@ -27,5 +27,5 @@ def test_preflight_covers_all_three_drift_versions_and_rpc_security():
 
 def test_reconciliation_excludes_bootstrap_from_existing_production():
     assert "Do not apply" in RECONCILIATION
-    assert "Both required incremental migrations were applied" in RECONCILIATION
+    assert "The two required incremental migrations were applied successfully" in RECONCILIATION
     assert "clean-install bootstrap" in RECONCILIATION
