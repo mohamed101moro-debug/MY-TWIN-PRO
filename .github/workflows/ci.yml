@@ -88,6 +88,15 @@ jobs:
         run: npx --yes supabase@latest db reset --local --debug
       - name: Verify migration ledger and rebuilt production schema contract
         run: bash scripts/verify_full_migration_rebuild.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install read-only account schema verifier dependency
+        run: pip install -q asyncpg
+      - name: Verify account ownership, export keys, RLS and grants on rebuilt database
+        env:
+          SUPABASE_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: python backend/scripts/verify_account_data_inventory.py
       - name: Stop disposable local Supabase stack
         if: always()
         continue-on-error: true
