@@ -7,11 +7,12 @@ def test_full_migration_rebuild_gate_is_present_and_fail_closed():
     workflow = (ROOT.parents[1] / ".github/workflows/ci.yml").read_text()
     script = (ROOT / "scripts/verify_full_migration_rebuild.sh").read_text()
     assert "migration-rebuild:" in workflow
-    assert "supabase db reset --local" in workflow
+    assert "db reset --local" in workflow
     assert "backend/scripts/verify_account_data_inventory.py" in workflow
     assert "diff -u" in script
     assert "Missing public tables after clean rebuild" in script
     assert "RLS is not enabled after clean rebuild" in script
+    assert "138|131|13|2|7|0" in script
 
 
 def test_bootstrap_migration_is_non_destructive_on_existing_production_schema():

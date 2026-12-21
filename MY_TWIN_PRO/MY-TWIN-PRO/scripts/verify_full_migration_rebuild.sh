@@ -60,6 +60,20 @@ PROFILE_COLUMNS="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At 
   -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='profiles' AND column_name IN ('status','deleted_at','deletion_started_at')")"
 test "$PROFILE_COLUMNS" = "3"
 
+METADATA_COUNTS="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -F '|' -v ON_ERROR_STOP=1 \
+  -c "SELECT
+    (SELECT count(*) FROM pg_indexes WHERE schemaname='public'),
+    (SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public'),
+    (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f'),
+    (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal),
+    (SELECT count(*) FROM pg_event_trigger),
+    (SELECT count(*) FROM pg_policies WHERE schemaname='public')")"
+EXPECTED_METADATA_COUNTS="138|131|13|2|7|0"
+if [ "$METADATA_COUNTS" != "$EXPECTED_METADATA_COUNTS" ]; then
+  echo "Schema object counts differ from the live production catalog: expected $EXPECTED_METADATA_COUNTS, got $METADATA_COUNTS" >&2
+  exit 1
+fi
+
 BUCKET_PUBLIC="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 \
   -c "SELECT public::text FROM storage.buckets WHERE id='mytwin-private-files'")"
 test "$BUCKET_PUBLIC" = "false"
