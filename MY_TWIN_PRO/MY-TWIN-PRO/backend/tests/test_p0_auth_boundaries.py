@@ -35,6 +35,14 @@ def test_restore_dependency_is_separate_and_checks_live_pending_state():
     assert "get_user(token)" in dependency
 
 
+def test_pending_deletion_status_route_is_restore_scoped():
+    source = (ROOT / "backend/app/api/routes/auth.py").read_text()
+    assert 'router.get("/pending-deletion")' in source
+    route = _function_source(source, "pending_deletion_status")
+    assert "get_pending_deletion_user_id" in route
+    assert '"restore_possible": True' in route
+
+
 def test_normal_dependency_rejects_pending_or_leased_accounts():
     active_check = _function_source(AUTH_DEP, "_require_active_profile")
     assert 'row.get("status") != "active"' in active_check

@@ -84,7 +84,11 @@ export default function Genesis() {
   const handleEmailAuth = async () => {
     if (!email.trim() || !password.trim()) return;
     setAuthLoading(true); setAuthError('');
-    try { const d = await authService.login(email.trim(), password); enter(d.user_id); }
+    try {
+      const d = await authService.login(email.trim(), password);
+      if (d.requires_account_restore) { router.replace('/session-restore'); return; }
+      enter(d.user_id);
+    }
     catch (e: any) { setAuthError(errMsg(e)); } finally { setAuthLoading(false); }
   };
   const handleSignup = async () => {

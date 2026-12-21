@@ -27,11 +27,11 @@ const mockResetRelationship = jest.fn();
 const mockResetAwareness = jest.fn();
 
 jest.mock('../../store/useTwinStore', () => ({
-  useTwinCoreStore: { getState: () => ({ userId: 'user-a', mockReset, setAuth: jest.fn(), mockSetTier }) },
-  useCreditsStore: { getState: () => ({ mockSetTier, mockResetDaily }) },
-  useConversationStore: { getState: () => ({ mockClearHistory }) },
-  useRelationshipStore: { getState: () => ({ mockReset: mockResetRelationship }) },
-  useAwarenessStore: { getState: () => ({ mockReset: mockResetAwareness }) },
+  useTwinCoreStore: { getState: () => ({ userId: 'user-a', reset: mockReset, setAuth: jest.fn(), setTier: mockSetTier }) },
+  useCreditsStore: { getState: () => ({ setTier: mockSetTier, resetDaily: mockResetDaily }) },
+  useConversationStore: { getState: () => ({ clearHistory: mockClearHistory }) },
+  useRelationshipStore: { getState: () => ({ reset: mockResetRelationship }) },
+  useAwarenessStore: { getState: () => ({ reset: mockResetAwareness }) },
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -59,6 +59,54 @@ describe('session restoration under transient infrastructure failures', () => {
 
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
     expect(removeToken).toHaveBeenCalled();
+  });
+
+  it('stores a pending-deletion login only for the explicit restore flow', async () => {
+    (apiPost as jest.Mock).mockResolvedValue({
+      token: 'pending-access-token',
+      refresh_token: 'pending-refresh-token',
+      user_id: 'user-a',
+      restore_required: true,
+      deletion_date: '2027-01-20T00:00:00Z',
+    });
+
+    const result = await authService.login('user@example.com', 'password');
+
+    expect(result.requires_account_restore).toBe(true);
+    expect(setToken).toHaveBeenCalledWith('pending-access-token');
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('mytwin-user', 'user-a');
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pending-deletion session available for explicit restoration', async () => {
+    const forbidden = new Error('account is pending deletion') as Error & { status: number };
+    forbidden.status = 403;
+    (apiGet as jest.Mock)
+      .mockRejectedValueOnce(forbidden)
+      .mockResolvedValueOnce({
+        pending: true,
+        restore_possible: true,
+        user_id: 'user-a',
+        deletion_date: '2027-01-20T00:00:00Z',
+      });
+
+    await expect(authService.checkSessionRestore()).resolves.toEqual({
+      canRestore: false,
+      reason: 'pending_deletion',
+      user_id: 'user-a',
+      deletion_date: '2027-01-20T00:00:00Z',
+    });
+    expect(removeToken).not.toHaveBeenCalled();
+    expect(AsyncStorage.multiRemove).not.toHaveBeenCalled();
+  });
+
+  it('restores a pending account before hydrating its active state', async () => {
+    (apiPost as jest.Mock).mockResolvedValue({ status: 'active' });
+    (apiGet as jest.Mock).mockResolvedValue({ tier: 'free' });
+
+    await expect(authService.restorePendingAccount()).resolves.toBe('user-a');
+    expect(apiPost).toHaveBeenCalledWith('/api/account/restore', {});
+    expect(mockSetTier).toHaveBeenCalledWith('free');
   });
 
   it.each([408, 425, 429, 500, 502, 503, 504])(

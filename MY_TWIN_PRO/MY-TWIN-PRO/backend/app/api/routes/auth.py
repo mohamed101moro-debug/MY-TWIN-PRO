@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends, Response
 from pydantic import BaseModel
 
-from app.api.dependencies.auth import get_current_user_id
+from app.api.dependencies.auth import get_current_user_id, get_pending_deletion_user_id
 from app.infrastructure.database.supabase_client import get_db, get_service_role_db
 
 logger = logging.getLogger("auth")
@@ -211,6 +211,7 @@ async def login(body: LoginBody):
         "onboarded": bool(row.get("onboarded", False)),
         "account_status": account_status,
         "restore_required": account_status == "pending_deletion",
+        "deletion_date": row.get("deleted_at") if account_status == "pending_deletion" else None,
     }
 
 
@@ -235,6 +236,23 @@ async def refresh_session(body: RefreshBody):
     except Exception as exc:
         logger.info("Session refresh rejected (%s)", type(exc).__name__)
         raise HTTPException(status_code=401, detail="SESSION_REFRESH_FAILED") from exc
+
+
+@router.get("/pending-deletion")
+async def pending_deletion_status(
+    user_id: str = Depends(get_pending_deletion_user_id),
+):
+    row = _get_profile_state(get_service_role_db(), user_id)
+    if not row:
+        raise HTTPException(status_code=503, detail="تعذر التحقق من حالة الحساب")
+    if row.get("status") != "pending_deletion" or row.get("deletion_started_at"):
+        raise HTTPException(status_code=409, detail="استعادة الحساب لم تعد متاحة")
+    return {
+        "pending": True,
+        "restore_possible": True,
+        "user_id": user_id,
+        "deletion_date": row.get("deleted_at"),
+    }
 
 
 @router.post("/forgot-password")

@@ -12,6 +12,7 @@ export interface AuthResult {
 }
 export interface SessionRestoreResult {
   canRestore: boolean; token?: string; user_id?: string; reason?: string;
+  deletion_date?: string;
 }
 
 function resetAccountState(): void {
@@ -58,6 +59,27 @@ async function persistSession(token: string, userId: string, refreshToken?: stri
 export class AuthService {
   async login(email: string, password: string): Promise<AuthResult> {
     const data = await apiPost('/api/auth/login', { email: email.trim(), password });
+    if (data?.restore_required && data?.token && data?.user_id) {
+      try {
+        await removeToken();
+        await setToken(data.token);
+        if (data.refresh_token) await setRefreshToken(data.refresh_token);
+        await AsyncStorage.setItem(KEYS.USER, data.user_id);
+        resetAccountState();
+      } catch (error) {
+        await removeToken();
+        await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]).catch(() => {});
+        throw error;
+      }
+      return {
+        token: data.token,
+        user_id: data.user_id,
+        onboarded: false,
+        isNewUser: false,
+        requires_account_restore: true,
+        deletion_date: data.deletion_date,
+      };
+    }
     if (data?.token && data?.user_id) {
       await persistSession(data.token, data.user_id, data.refresh_token);
       return { token: data.token, user_id: data.user_id, onboarded: !!data.onboarded, isNewUser: !data.onboarded };
@@ -144,11 +166,44 @@ export class AuthService {
       ) {
         return { canRestore: false, reason: 'temporarily_unavailable' };
       }
+      if (status === 403) {
+        try {
+          const pending = await apiGet('/api/auth/pending-deletion');
+          if (pending?.pending === true && pending?.restore_possible === true) {
+            return {
+              canRestore: false,
+              reason: 'pending_deletion',
+              user_id: pending.user_id || userId,
+              deletion_date: pending.deletion_date,
+            };
+          }
+        } catch (pendingError: any) {
+          const pendingStatus = Number(pendingError?.status);
+          const pendingMessage = String(pendingError?.message || pendingError).toLowerCase();
+          if (
+            (pendingStatus >= 500 && pendingStatus <= 599) ||
+            pendingStatus === 408 || pendingStatus === 425 || pendingStatus === 429 ||
+            pendingMessage.includes('network') || pendingMessage.includes('timeout') ||
+            pendingMessage.includes('fetch failed')
+          ) {
+            return { canRestore: false, reason: 'temporarily_unavailable' };
+          }
+        }
+      }
     }
     await removeToken();
     await AsyncStorage.multiRemove([KEYS.USER, KEYS.LAST_SESSION]).catch(() => {});
     resetAccountState();
     return { canRestore: false, reason: 'invalid_session' };
+  }
+
+  async restorePendingAccount(): Promise<string> {
+    const token = await this.getToken();
+    const userId = await AsyncStorage.getItem(KEYS.USER);
+    if (!token || !userId) throw new Error('PENDING_RESTORE_SESSION_MISSING');
+    await apiPost('/api/account/restore', {});
+    await hydrateAccountState(userId);
+    return userId;
   }
 
   async saveLastSession(sessionId: string): Promise<void> {
