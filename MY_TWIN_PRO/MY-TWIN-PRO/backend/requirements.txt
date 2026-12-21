@@ -29,6 +29,7 @@ Pillow>=10.0.0
 # ── تحليل البيانات ──
 numpy>=1.24.0
 # ── المصادقة الخارجية ──
+PyJWT>=2.8.0,<3.0.0
 google-auth>=2.0.0
 google-api-python-client>=2.0.0
 slowapi>=0.1.9
