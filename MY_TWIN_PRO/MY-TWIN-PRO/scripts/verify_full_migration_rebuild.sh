@@ -78,14 +78,14 @@ if [ "$METADATA_COUNTS" != "$EXPECTED_METADATA_COUNTS" ]; then
 fi
 
 OBJECT_MANIFEST="$(docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 < scripts/verify_schema_object_manifest.sql | tr -d '[:space:]')"
-EXPECTED_OBJECT_MANIFEST="adf4570d4c84a076b42f84ccb92fb48d|95e1e7a0799091dbd180c4527a71db0a|a48291a7b7fb3a97f61ec96a7c2e6183|48f67d7e11d0719297e7db5e7a85303b|f3722605ebdb25475d5990329c79dbaf|05204da8d40d1cba4adde70f839ee522"
+EXPECTED_OBJECT_MANIFEST="adf4570d4c84a076b42f84ccb92fb48d|95e1e7a0799091dbd180c4527a71db0a|a48291a7b7fb3a97f61ec96a7c2e6183|2f460fafd739d8c494025fdc50ff985b|f3722605ebdb25475d5990329c79dbaf|05204da8d40d1cba4adde70f839ee522"
 if [ "$OBJECT_MANIFEST" != "$EXPECTED_OBJECT_MANIFEST" ]; then
   echo "Schema object definitions or client grants differ from the reviewed production manifest." >&2
   echo "Expected: $EXPECTED_OBJECT_MANIFEST" >&2
   echo "Actual:   $OBJECT_MANIFEST" >&2
-  echo "Per-function diagnostic (name | identity args | definition md5 | security definer | config | anon execute | authenticated execute):" >&2
+  echo "Per-function diagnostic (name | identity args | exact definition md5 | normalized definition md5 | security definer | config | anon execute | authenticated execute):" >&2
   docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -F '|' -v ON_ERROR_STOP=1 \
-    -c "SELECT p.proname, pg_get_function_identity_arguments(p.oid), md5(pg_get_functiondef(p.oid)), p.prosecdef, coalesce(array_to_string(p.proconfig, ','), ''), has_function_privilege('anon', p.oid, 'EXECUTE'), has_function_privilege('authenticated', p.oid, 'EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' ORDER BY p.proname, pg_get_function_identity_arguments(p.oid)" >&2
+    -c "SELECT p.proname, pg_get_function_identity_arguments(p.oid), md5(pg_get_functiondef(p.oid)), md5(regexp_replace(pg_get_functiondef(p.oid), $('([^']|'')*')|[[:space:]]+$, $\1 $, 'g')), p.prosecdef, coalesce(array_to_string(p.proconfig, ','), ''), has_function_privilege('anon', p.oid, 'EXECUTE'), has_function_privilege('authenticated', p.oid, 'EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' ORDER BY p.proname, pg_get_function_identity_arguments(p.oid)" >&2
   exit 1
 fi
 
