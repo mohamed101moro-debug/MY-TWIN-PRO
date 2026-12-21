@@ -16,8 +16,8 @@ WITH idx AS (
           WHEN m.parts[3] IS NOT NULL THEN m.parts[3]
           ELSE regexp_replace(
             lower(regexp_replace(m.parts[5], '[[:space:]]+', ' ', 'g')),
-            $[[:space:]]*([,()=;.])[[:space:]]*$,
-            $\1$,
+            $$[[:space:]]*([,()=;.])[[:space:]]*$$,
+            $$\1$$,
             'g'
           )
         END,
@@ -25,7 +25,7 @@ WITH idx AS (
       )
       FROM regexp_matches(
         pg_get_functiondef(p.oid),
-        $('([^']|'')*')|("([^"]|"")*")|([^'"]+)$,
+        $$('([^']|'')*')|("([^"]|"")*")|([^'"]+)$$,
         'g'
       ) WITH ORDINALITY AS m(parts, ord)
     ),
