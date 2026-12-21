@@ -35,6 +35,18 @@ def require_local_target() -> None:
         raise RuntimeError("refusing_non_local_supabase_target")
 
 
+def ensure_private_bucket(db) -> None:
+    """Create the app's private bucket in the disposable local stack when absent."""
+    buckets = db.storage.list_buckets()
+    existing = {
+        item.get("id") or item.get("name")
+        for item in (getattr(buckets, "data", None) or [])
+        if isinstance(item, dict)
+    }
+    if BUCKET not in existing:
+        db.storage.create_bucket(BUCKET, options={"public": False})
+
+
 def response_rows(response) -> list[dict]:
     data = getattr(response, "data", None)
     if isinstance(data, list):
@@ -62,6 +74,8 @@ def main() -> None:
         user_id = getattr(user, "id", None)
         if not user_id:
             raise RuntimeError("local_test_auth_user_creation_not_confirmed")
+
+        ensure_private_bucket(db)
 
         profile = {
             "id": user_id,
