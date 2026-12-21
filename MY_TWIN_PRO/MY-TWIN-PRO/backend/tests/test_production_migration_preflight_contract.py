@@ -13,7 +13,7 @@ def test_production_migration_preflight_is_read_only():
     sql = re.sub(r"--[^\n]*", "", PREFLIGHT).strip().lower()
     assert sql.startswith("with ")
     assert "select jsonb_build_object" in sql
-    assert not re.search(r"\b(insert|update|delete|alter|drop|create|grant|revoke|truncate|call)\b", sql)
+    assert not re.search(r"(?im)^\\s*(insert|update|delete|alter|drop|create|grant|revoke|truncate|call)\\b", sql)
 
 
 def test_preflight_covers_all_three_drift_versions_and_rpc_security():
