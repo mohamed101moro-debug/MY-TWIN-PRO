@@ -177,17 +177,24 @@ class FileStorage:
         except Exception as exc:
             raise FileStorageError("file_list_failed", 503) from exc
 
-    def signed_download_url(self, user_id: str, file_id: str) -> Dict[str, Any]:
+    def signed_download_url(
+        self,
+        user_id: str,
+        file_id: str,
+        expires_in: int = SIGNED_URL_TTL_SECONDS,
+    ) -> Dict[str, Any]:
+        if isinstance(expires_in, bool) or not isinstance(expires_in, int) or not 60 <= expires_in <= 3600:
+            raise FileStorageError("invalid_signed_url_ttl", 422)
         record = self._get_owned_record(user_id, file_id)
         try:
             result = self._db().storage.from_(BUCKET).create_signed_url(
-                record["object_path"], SIGNED_URL_TTL_SECONDS
+                record["object_path"], expires_in
             )
             data = getattr(result, "data", None) or {}
             url = data.get("signedURL") or data.get("signedUrl") or data.get("signed_url")
             if not url:
                 raise RuntimeError("signed_url_missing")
-            return {"id": record["id"], "url": url, "expires_in": SIGNED_URL_TTL_SECONDS}
+            return {"id": record["id"], "url": url, "expires_in": expires_in}
         except Exception as exc:
             raise FileStorageError("file_download_url_failed", 503) from exc
 
@@ -211,7 +218,15 @@ class FileStorage:
             )
             if not rows:
                 raise FileStorageError("file_not_found", 404)
-            return rows[0]
+            record = rows[0]
+            object_path = str(record.get("object_path") or "")
+            if (
+                record.get("bucket_id") != BUCKET
+                or not object_path.startswith(f"{user_id}/")
+                or any(part in {"", ".", ".."} for part in object_path.split("/"))
+            ):
+                raise FileStorageError("file_storage_scope_violation", 403)
+            return record
         except FileStorageError:
             raise
         except Exception as exc:

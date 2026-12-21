@@ -22,6 +22,7 @@ from app.core.account_data_inventory import (
     EXPORT_MAX_RECORDS,
 )
 from app.infrastructure.database.supabase_client import get_db
+from app.infrastructure.storage.file_storage import BUCKET, FileStorageError, file_storage
 
 logger = logging.getLogger("account_routes")
 router = APIRouter(prefix="/api/account", tags=["account"])
@@ -30,6 +31,8 @@ GRACE_PERIOD_DAYS = 30
 LEASE_MINUTES = 30
 CLEANUP_BATCH_SIZE = 25
 STORAGE_REMOVE_BATCH_SIZE = 100
+EXPORT_MAX_FILE_LINKS = 1000
+EXPORT_FILE_URL_TTL_SECONDS = 3600
 
 
 def _utc_now() -> datetime:
@@ -194,8 +197,11 @@ async def export_all_data(user_id: str = Depends(get_current_user_id)):
         exported = {"profile": _sanitize_export_value(profile)}
         counts = {"profile": 1}
         for export_key, table in EXPORT_TABLES.items():
-            exported[export_key] = _fetch_export_table(db, table, user_id)
-            counts[export_key] = len(exported[export_key])
+            rows = _fetch_export_table(db, table, user_id)
+            if export_key == "files":
+                rows = _attach_export_file_urls(user_id, rows)
+            exported[export_key] = rows
+            counts[export_key] = len(rows)
         total_records = sum(counts.values())
         return {
             "schema_version": "mytwin.account-export.v1",
@@ -203,6 +209,11 @@ async def export_all_data(user_id: str = Depends(get_current_user_id)):
             "exported_at": _iso(_utc_now()),
             "total_records": total_records,
             "record_counts": counts,
+            "file_export": {
+                "mode": "temporary_signed_download_urls",
+                "expires_in_seconds": EXPORT_FILE_URL_TTL_SECONDS,
+                "max_files": EXPORT_MAX_FILE_LINKS,
+            },
             "data": exported,
         }
     except HTTPException:
@@ -213,6 +224,38 @@ async def export_all_data(user_id: str = Depends(get_current_user_id)):
             status_code=503,
             detail="تعذر إكمال تصدير البيانات؛ لم يتم إرجاع تصدير جزئي.",
         ) from exc
+
+
+def _attach_export_file_urls(user_id: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach owner-scoped, one-hour download URLs; never return a metadata-only file export."""
+    if len(rows) > EXPORT_MAX_FILE_LINKS:
+        raise HTTPException(
+            status_code=413,
+            detail="عدد الملفات يتجاوز الحد الآمن لإنشاء روابط التصدير دفعة واحدة.",
+        )
+    for row in rows:
+        file_id = row.get("id")
+        if not file_id:
+            raise HTTPException(status_code=503, detail="تعذر التحقق من أحد ملفات التصدير")
+        try:
+            signed = file_storage.signed_download_url(
+                user_id,
+                str(file_id),
+                expires_in=EXPORT_FILE_URL_TTL_SECONDS,
+            )
+        except FileStorageError as exc:
+            logger.warning("account export file URL failed (%s)", exc.code)
+            raise HTTPException(
+                status_code=503,
+                detail="تعذر تجهيز روابط تنزيل ملفات التصدير.",
+            ) from exc
+        url = signed.get("url")
+        ttl = signed.get("expires_in")
+        if not url or ttl != EXPORT_FILE_URL_TTL_SECONDS:
+            raise HTTPException(status_code=503, detail="تعذر تجهيز روابط تنزيل ملفات التصدير")
+        row["download_url"] = url
+        row["download_url_expires_at"] = _iso(_utc_now() + timedelta(seconds=ttl))
+    return rows
 
 
 def _preflight_account_schema(db) -> None:
@@ -280,9 +323,14 @@ def _remove_user_storage(db, user_id: str, lease: str) -> str:
     for row in result.data or []:
         bucket = row.get("bucket_id")
         path = row.get("object_path")
-        if not bucket or not path:
-            raise RuntimeError("user_file_storage_reference_invalid")
-        grouped[str(bucket)].append(str(path))
+        if (
+            bucket != BUCKET
+            or not path
+            or not str(path).startswith(f"{user_id}/")
+            or any(part in {"", ".", ".."} for part in str(path).split("/"))
+        ):
+            raise RuntimeError("user_file_storage_scope_violation")
+        grouped[BUCKET].append(str(path))
     for bucket, paths in grouped.items():
         for start in range(0, len(paths), STORAGE_REMOVE_BATCH_SIZE):
             lease = _renew_lease(db, user_id, lease)

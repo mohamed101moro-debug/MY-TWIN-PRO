@@ -20,6 +20,9 @@ def test_cleanup_uses_leases_storage_cleanup_and_auth_last():
     assert "deletion_started_at.is.null" in source
     assert "_renew_lease(db, user_id, lease)" in source
     assert "except Exception" in source
+    storage_source = inspect.getsource(account._remove_user_storage)
+    assert "bucket != BUCKET" in storage_source
+    assert 'not str(path).startswith(f"{user_id}/")' in storage_source
 
 
 def test_cleanup_inventory_order_handles_restrictive_foreign_keys():

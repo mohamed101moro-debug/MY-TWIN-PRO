@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from app.infrastructure.storage.file_storage import (
+    BUCKET,
     FileStorageError,
     MAX_FILE_SIZE_BYTES,
     detect_and_validate_content,
@@ -100,3 +101,56 @@ def test_file_download_and_delete_resolve_metadata_by_owner_before_storage(monke
     assert filters.count(("id", "file-owned-by-b")) == 2
     assert filters.count(("user_id", "owner-a")) == 2
     assert storage_calls == []
+
+
+
+def test_rejects_storage_object_path_outside_owner_namespace(monkeypatch):
+    from types import SimpleNamespace
+    from app.infrastructure.storage.file_storage import FileStorage
+
+    storage_calls = []
+
+    class Query:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, _value):
+            return self
+
+        def execute(self):
+            return SimpleNamespace(data=[{
+                "id": "file-1",
+                "user_id": "owner-a",
+                "bucket_id": BUCKET,
+                "object_path": "owner-b/secret.png",
+            }])
+
+    class Storage:
+        def from_(self, bucket):
+            storage_calls.append(bucket)
+            raise AssertionError("storage must not be accessed for an out-of-scope path")
+
+    class Database:
+        storage = Storage()
+
+        def table(self, name):
+            assert name == "user_files"
+            return Query()
+
+    monkeypatch.setattr(FileStorage, "_db", staticmethod(lambda: Database()))
+    with pytest.raises(FileStorageError) as error:
+        FileStorage().signed_download_url("owner-a", "file-1")
+    assert error.value.status_code == 403
+    assert error.value.code == "file_storage_scope_violation"
+    assert storage_calls == []
+
+
+def test_signed_download_url_ttl_is_bounded():
+    from app.infrastructure.storage.file_storage import FileStorage
+
+    with pytest.raises(FileStorageError) as error:
+        FileStorage().signed_download_url("owner-a", "file-1", expires_in=86400)
+    assert error.value.code == "invalid_signed_url_ttl"
