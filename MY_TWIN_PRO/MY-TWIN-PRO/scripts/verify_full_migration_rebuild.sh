@@ -84,7 +84,7 @@ if [ "$OBJECT_MANIFEST" != "$EXPECTED_OBJECT_MANIFEST" ]; then
   echo "Expected: $EXPECTED_OBJECT_MANIFEST" >&2
   echo "Actual:   $OBJECT_MANIFEST" >&2
   echo "Per-function diagnostic (name | identity args | definition md5 | security definer | config | anon execute | authenticated execute):" >&2
-  docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -F '|' -v ON_ERROR_STOP=1 \\
+  docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -F '|' -v ON_ERROR_STOP=1 \
     -c "SELECT p.proname, pg_get_function_identity_arguments(p.oid), md5(pg_get_functiondef(p.oid)), p.prosecdef, coalesce(array_to_string(p.proconfig, ','), ''), has_function_privilege('anon', p.oid, 'EXECUTE'), has_function_privilege('authenticated', p.oid, 'EXECUTE') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f' ORDER BY p.proname, pg_get_function_identity_arguments(p.oid)" >&2
   exit 1
 fi
