@@ -1,3 +1,5 @@
+import pytest
+
 from app.api.routes.account import _sanitize_export_value
 from app.core.account_data_inventory import ACCOUNT_TABLES, EXPORT_TABLES
 
