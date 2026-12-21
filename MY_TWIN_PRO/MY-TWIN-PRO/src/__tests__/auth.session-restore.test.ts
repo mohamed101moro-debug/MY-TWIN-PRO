@@ -41,6 +41,7 @@ import { authService } from '../services/authService';
 describe('session restoration under transient infrastructure failures', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (setToken as jest.Mock).mockResolvedValue(undefined);
     (getStoredToken as jest.Mock).mockResolvedValue('valid-access-token');
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue('user-a');
     (AsyncStorage.multiRemove as jest.Mock).mockResolvedValue(undefined);

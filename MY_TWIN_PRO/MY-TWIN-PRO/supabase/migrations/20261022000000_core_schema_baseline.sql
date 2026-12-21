@@ -263,6 +263,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON public.living_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_weather ON public.living_sessions(session_weather);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON public.proactive_notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_profiles_email ON public.profiles(email);
+CREATE INDEX IF NOT EXISTS idx_purchase_history_user ON public.purchase_history(user_id);
 CREATE INDEX IF NOT EXISTS idx_profiles_status_deleted_at ON public.profiles(status, deleted_at)
   WHERE status <> 'active' OR deleted_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_profiles_trial_expiry ON public.profiles(trial_expires_at)
