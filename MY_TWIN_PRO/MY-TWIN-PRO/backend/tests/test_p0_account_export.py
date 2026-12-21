@@ -3,7 +3,7 @@ from app.core.account_data_inventory import ACCOUNT_TABLES, EXPORT_TABLES
 
 
 def test_export_inventory_covers_every_deletion_owned_table():
-    assert set(EXPORT_TABLES) == set(ACCOUNT_TABLES)
+    assert {table.name for table in EXPORT_TABLES.values()} == set(ACCOUNT_TABLES)
     assert "referral_redemptions" in EXPORT_TABLES
     assert "user_files" in EXPORT_TABLES
     assert "purchase_token_claims" in EXPORT_TABLES

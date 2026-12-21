@@ -23,7 +23,7 @@ def test_account_inventory_covers_current_user_owned_schema():
     }
     assert set(ACCOUNT_TABLES) == expected
     assert set(DELETION_USER_TABLES) == expected
-    assert set(EXPORT_TABLES) == expected
+    assert {table.name for table in EXPORT_TABLES.values()} == expected
 
 
 def test_every_account_table_has_owner_and_deterministic_primary_key_order():
