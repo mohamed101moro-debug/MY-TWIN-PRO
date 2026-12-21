@@ -112,10 +112,18 @@ jobs:
           eval "$(npx --yes supabase@latest status -o env)"
           test -n "${API_URL:-}"
           test -n "${SERVICE_ROLE_KEY:-}"
+          test -n "${ANON_KEY:-}"
+          test -n "${JWT_SECRET:-}"
           {
             printf 'MYTWIN_TEST_SUPABASE_URL=%s\n' "$API_URL"
             printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\n' "$SERVICE_ROLE_KEY"
+            printf 'MYTWIN_TEST_SUPABASE_ANON_KEY=%s\n' "$ANON_KEY"
+            printf 'MYTWIN_TEST_SUPABASE_JWT_SECRET=%s\n' "$JWT_SECRET"
           } >> "$GITHUB_ENV"
+      - name: Exercise authenticated account and project HTTP/JWT flows on disposable local Supabase
+        env:
+          PYTHONPATH: backend
+        run: python backend/scripts/verify_account_http_jwt_local.py
       - name: Exercise account export, restore and deletion worker on disposable local Supabase
         env:
           PYTHONPATH: backend
