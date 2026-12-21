@@ -7,7 +7,7 @@
   WHERE n.nspname='public'
 ), fn AS (
   SELECT string_agg(p.proname || chr(31) || pg_get_function_identity_arguments(p.oid) || chr(31) || p.prosecdef::text || chr(31) || coalesce(array_to_string(p.proconfig,','),'') || chr(31) ||
-    regexp_replace(pg_get_functiondef(p.oid), $('([^']|'')*')|[[:space:]]+$, $\1 $, 'g'), chr(10) ORDER BY p.proname,pg_get_function_identity_arguments(p.oid)) v
+    regexp_replace(pg_get_functiondef(p.oid), $$('([^']|'')*')|[[:space:]]+$$, $$\1 $$, 'g'), chr(10) ORDER BY p.proname,pg_get_function_identity_arguments(p.oid)) v
   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f'
 ), tbl AS (
   SELECT string_agg(c.relname || chr(31) || c.relrowsecurity::text || chr(31) || c.relforcerowsecurity::text, chr(10) ORDER BY c.relname) v
