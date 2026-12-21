@@ -154,3 +154,45 @@ def test_signed_download_url_ttl_is_bounded():
     with pytest.raises(FileStorageError) as error:
         FileStorage().signed_download_url("owner-a", "file-1", expires_in=86400)
     assert error.value.code == "invalid_signed_url_ttl"
+
+
+def test_signed_url_extraction_supports_nested_storage_sdk_response(monkeypatch):
+    from types import SimpleNamespace
+    from app.infrastructure.storage.file_storage import FileStorage
+
+    monkeypatch.setenv("MYTWIN_TEST_SUPABASE_URL", "http://127.0.0.1:54321")
+    response = SimpleNamespace(data={"data": {
+        "signedURL": "/object/sign/mytwin-private-files/owner-a/file.pdf?token=local-test"
+    }})
+    candidate = FileStorage._extract_signed_url(response)
+    assert candidate == "/object/sign/mytwin-private-files/owner-a/file.pdf?token=local-test"
+    assert FileStorage._resolve_signed_url(candidate) == (
+        "http://127.0.0.1:54321/storage/v1/object/sign/"
+        "mytwin-private-files/owner-a/file.pdf?token=local-test"
+    )
+
+
+def test_signed_url_extraction_supports_snake_case_and_checks_origin(monkeypatch):
+    from app.infrastructure.storage.file_storage import FileStorage
+
+    monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
+    candidate = FileStorage._extract_signed_url({
+        "data": {"signed_url": "https://project.supabase.co/storage/v1/object/sign/"
+                               "mytwin-private-files/owner-a/file.pdf?token=local-test"}
+    })
+    assert candidate is not None
+    assert FileStorage._resolve_signed_url(candidate) == candidate
+
+    with pytest.raises(RuntimeError, match="signed_url_origin_mismatch"):
+        FileStorage._resolve_signed_url(
+            "https://attacker.example/storage/v1/object/sign/"
+            "mytwin-private-files/owner-a/file.pdf?token=bad"
+        )
+
+
+def test_signed_url_rejects_unexpected_storage_path(monkeypatch):
+    from app.infrastructure.storage.file_storage import FileStorage
+
+    monkeypatch.setenv("MYTWIN_TEST_SUPABASE_URL", "http://127.0.0.1:54321")
+    with pytest.raises(RuntimeError, match="signed_url_path_invalid"):
+        FileStorage._resolve_signed_url("/object/sign/another-bucket/owner-a/file.pdf?token=x")

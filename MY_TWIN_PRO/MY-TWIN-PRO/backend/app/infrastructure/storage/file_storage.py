@@ -9,10 +9,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import uuid
+from collections.abc import Mapping
 from pathlib import PurePosixPath
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 logger = logging.getLogger("mytwin.file_storage")
 BUCKET = "mytwin-private-files"
@@ -177,6 +180,102 @@ class FileStorage:
         except Exception as exc:
             raise FileStorageError("file_list_failed", 503) from exc
 
+
+    @staticmethod
+    def _extract_signed_url(response: Any) -> Optional[str]:
+        """Read signed URL fields across supported Supabase Storage SDK shapes."""
+        preferred_keys = {"signedurl", "signeddownloadurl", "url"}
+        visited: set[int] = set()
+
+        def visit(value: Any, depth: int = 0) -> Optional[str]:
+            if value is None or depth > 6:
+                return None
+            if isinstance(value, str):
+                candidate = value.strip()
+                if candidate.startswith(("http://", "https://", "/", "storage/v1/", "object/")):
+                    return candidate
+                return None
+            if isinstance(value, Mapping):
+                marker = id(value)
+                if marker in visited:
+                    return None
+                visited.add(marker)
+                for key, nested in value.items():
+                    normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
+                    if normalized in preferred_keys:
+                        found = visit(nested, depth + 1)
+                        if found:
+                            return found
+                for nested in value.values():
+                    found = visit(nested, depth + 1)
+                    if found:
+                        return found
+                return None
+            if isinstance(value, (list, tuple)):
+                for nested in value:
+                    found = visit(nested, depth + 1)
+                    if found:
+                        return found
+                return None
+
+            for method_name in ("model_dump", "dict"):
+                method = getattr(value, method_name, None)
+                if callable(method):
+                    try:
+                        mapped = method()
+                    except Exception:
+                        continue
+                    if isinstance(mapped, Mapping):
+                        found = visit(mapped, depth + 1)
+                        if found:
+                            return found
+
+            for attribute in ("signedURL", "signedUrl", "signed_url", "signed_download_url", "url", "data"):
+                try:
+                    nested = getattr(value, attribute, None)
+                except Exception:
+                    continue
+                if nested is not None:
+                    found = visit(nested, depth + 1)
+                    if found:
+                        return found
+            return None
+
+        return visit(response)
+
+    @staticmethod
+    def _resolve_signed_url(candidate: str) -> str:
+        """Resolve SDK-relative URLs and reject URLs outside the configured Supabase origin."""
+        base = (
+            os.environ.get("SUPABASE_URL")
+            or os.environ.get("MYTWIN_TEST_SUPABASE_URL")
+            or ""
+        ).strip().rstrip("/")
+        base_parts = urlparse(base)
+        if base_parts.scheme not in {"http", "https"} or not base_parts.netloc:
+            raise RuntimeError("supabase_url_missing_or_invalid")
+
+        parsed = urlparse(candidate.strip())
+        if parsed.scheme:
+            if parsed.scheme not in {"http", "https"} or parsed.netloc != base_parts.netloc:
+                raise RuntimeError("signed_url_origin_mismatch")
+            path = parsed.path
+        else:
+            path = parsed.path
+            if path.startswith("/object/sign/"):
+                path = "/storage/v1" + path
+            elif path.startswith("object/sign/"):
+                path = "/storage/v1/" + path
+            elif path.startswith("storage/v1/object/sign/"):
+                path = "/" + path
+
+        expected_prefix = f"/storage/v1/object/sign/{BUCKET}/"
+        if not path.startswith(expected_prefix):
+            raise RuntimeError("signed_url_path_invalid")
+
+        origin = f"{base_parts.scheme}://{base_parts.netloc}"
+        return origin + path + (f"?{parsed.query}" if parsed.query else "")
+
     def signed_download_url(
         self,
         user_id: str,
@@ -190,10 +289,18 @@ class FileStorage:
             result = self._db().storage.from_(BUCKET).create_signed_url(
                 record["object_path"], expires_in
             )
-            data = getattr(result, "data", None) or {}
-            url = data.get("signedURL") or data.get("signedUrl") or data.get("signed_url")
-            if not url:
+            candidate = self._extract_signed_url(result)
+            if not candidate:
+                data = getattr(result, "data", None)
+                keys = sorted(str(key) for key in data.keys())[:20] if isinstance(data, Mapping) else []
+                logger.warning(
+                    "Supabase signed URL response missing URL (response_type=%s data_type=%s data_keys=%s)",
+                    type(result).__name__,
+                    type(data).__name__,
+                    keys,
+                )
                 raise RuntimeError("signed_url_missing")
+            url = self._resolve_signed_url(candidate)
             return {"id": record["id"], "url": url, "expires_in": expires_in}
         except Exception as exc:
             raise FileStorageError("file_download_url_failed", 503) from exc
