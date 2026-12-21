@@ -61,6 +61,38 @@ jobs:
           GRADLE_OPTS: -Xmx4g -Dorg.gradle.daemon=false
         run: cd android && ./gradlew :app:compileDebugKotlin --no-daemon
 
+  migration-rebuild:
+    name: Full Supabase migration rebuild from an empty database
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: MY_TWIN_PRO/MY-TWIN-PRO
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Initialize disposable local Supabase configuration
+        run: npx --yes supabase@latest init --force
+      - name: Start local Supabase without auto-applying repository migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mv supabase/migrations "$RUNNER_TEMP/mytwin-rebuild-migrations"
+          mkdir -p supabase/migrations
+          npx --yes supabase@latest start
+          rmdir supabase/migrations
+          mv "$RUNNER_TEMP/mytwin-rebuild-migrations" supabase/migrations
+      - name: Apply every migration to the empty local database
+        run: npx --yes supabase@latest db reset --local --debug
+      - name: Verify migration ledger and rebuilt production schema contract
+        run: bash scripts/verify_full_migration_rebuild.sh
+      - name: Stop disposable local Supabase stack
+        if: always()
+        continue-on-error: true
+        run: npx --yes supabase@latest stop --no-backup
+
   backend:
     name: Backend compile, TCMA integration tests, and architecture gates
     runs-on: ubuntu-latest
