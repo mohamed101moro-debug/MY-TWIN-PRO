@@ -71,6 +71,9 @@ METADATA_COUNTS="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At 
 EXPECTED_METADATA_COUNTS="138|131|13|2|7|0"
 if [ "$METADATA_COUNTS" != "$EXPECTED_METADATA_COUNTS" ]; then
   echo "Schema object counts differ from the live production catalog: expected $EXPECTED_METADATA_COUNTS, got $METADATA_COUNTS" >&2
+  echo "Rebuilt public indexes:" >&2
+  docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 \
+    -c "SELECT indexname FROM pg_indexes WHERE schemaname='public' ORDER BY indexname" >&2
   exit 1
 fi
 

@@ -45,6 +45,7 @@ describe('session restoration under transient infrastructure failures', () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue('user-a');
     (AsyncStorage.multiRemove as jest.Mock).mockResolvedValue(undefined);
     (AsyncStorage.setItem as jest.Mock).mockResolvedValue(undefined);
+    (setToken as jest.Mock).mockResolvedValue(undefined);
   });
 
   it('does not persist a local user when secure token storage fails', async () => {
