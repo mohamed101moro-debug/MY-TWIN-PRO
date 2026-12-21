@@ -105,6 +105,21 @@ jobs:
           DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1)"
           test -n "$DB_CONTAINER"
           docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/verify_session_stats_trigger.sql
+      - name: Export disposable local Supabase credentials for account worker integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(npx --yes supabase@latest status -o env)"
+          test -n "${API_URL:-}"
+          test -n "${SERVICE_ROLE_KEY:-}"
+          {
+            printf 'MYTWIN_TEST_SUPABASE_URL=%s\\n' "$API_URL"
+            printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\\n' "$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Exercise account export, restore and deletion worker on disposable local Supabase
+        env:
+          PYTHONPATH: backend
+        run: python backend/scripts/verify_account_worker_local.py
       - name: Stop disposable local Supabase stack
         if: always()
         continue-on-error: true
