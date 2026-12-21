@@ -17,6 +17,8 @@ def test_cleanup_uses_leases_storage_cleanup_and_auth_last():
     assert "_remove_user_storage(db, user_id, lease)" in source
     assert "_purge_account_rows(db, user_id, lease)" in source
     assert "_delete_auth_user(db, user_id)" in source
+    assert "deletion_started_at.is.null" in source
+    assert "_renew_lease(db, user_id, lease)" in source
     assert "except Exception" in source
 
 

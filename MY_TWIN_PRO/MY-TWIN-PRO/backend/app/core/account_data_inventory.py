@@ -63,7 +63,7 @@ _ACCOUNT_TABLE_ROWS = (
     AccountTable("user_explorer_passes", ("user_id",), "user_explorer_passes", ("updated_at", "id"), ("id",)),
     AccountTable("user_files", ("user_id",), "files", ("created_at", "id"), ("id",)),
     AccountTable("user_fingerprints", ("user_id",), "user_fingerprints", ("created_at", "id"), ("id",), ("fingerprint_hash",)),
-    AccountTable("user_goals", ("user_id",), "user_goals", ("created_at", "id"), ("id",)),
+    AccountTable("user_goals", ("user_id",), "goals", ("created_at", "id"), ("id",)),
     AccountTable("user_knowledge", ("user_id",), "user_knowledge", ("updated_at", "user_id"), ("user_id",)),
     AccountTable("user_knowledge_state", ("user_id",), "knowledge_state", ("updated_at", "id"), ("id",)),
     AccountTable("working_memory", ("user_id",), "working_memory", ("created_at", "id"), ("id",)),

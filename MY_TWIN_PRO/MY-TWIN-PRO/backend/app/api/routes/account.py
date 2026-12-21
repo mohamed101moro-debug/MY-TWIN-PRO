@@ -45,7 +45,7 @@ def _sanitize_export_value(value: Any) -> Any:
     sensitive_fragments = (
         "password", "secret", "authorization", "access_token", "refresh_token",
         "service_role", "api_key", "push_token", "purchase_token", "token_hash",
-        "private_key", "client_secret",
+        "private_key", "client_secret", "fingerprint_hash",
     )
     if isinstance(value, dict):
         safe = {}
@@ -90,7 +90,7 @@ def _fetch_export_table(db, table, user_id: str) -> list[dict]:
             break
         for row in page:
             key = tuple(row.get(column) for column in table.primary_key)
-            rows[key] = row
+            rows[key] = {key: value for key, value in row.items() if key not in table.sensitive_columns}
             if len(rows) > EXPORT_MAX_RECORDS:
                 raise HTTPException(
                     status_code=413,
@@ -327,6 +327,7 @@ async def run_deletion_cleanup() -> int:
         .select("id,deleted_at,deletion_started_at")
         .eq("status", "pending_deletion")
         .lte("deleted_at", cutoff)
+        .or_(f"deletion_started_at.is.null,deletion_started_at.lt.{_iso(_utc_now() - timedelta(minutes=LEASE_MINUTES))}")
         .order("deleted_at")
         .limit(CLEANUP_BATCH_SIZE)
         .execute()
@@ -345,9 +346,22 @@ async def run_deletion_cleanup() -> int:
             _delete_auth_user(db, user_id)
             # Auth deletion may cascade this row; the explicit delete is safe if
             # it remains and keeps behavior correct for non-cascading installations.
-            db.table("profiles").delete().eq("id", user_id).eq(
-                "status", "pending_deletion"
-            ).execute()
+            remaining_profile = (
+                db.table("profiles").select("id").eq("id", user_id).limit(1).execute()
+            )
+            if remaining_profile.data:
+                lease = _renew_lease(db, user_id, lease)
+                removed_profile = (
+                    db.table("profiles")
+                    .delete()
+                    .eq("id", user_id)
+                    .eq("status", "pending_deletion")
+                    .eq("deletion_started_at", lease)
+                    .select("id")
+                    .execute()
+                )
+                if not removed_profile.data:
+                    raise RuntimeError("account_profile_delete_not_confirmed")
             deleted_count += 1
             logger.info("account deletion completed")
         except Exception as exc:
