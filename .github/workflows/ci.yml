@@ -113,8 +113,8 @@ jobs:
           test -n "${API_URL:-}"
           test -n "${SERVICE_ROLE_KEY:-}"
           {
-            printf 'MYTWIN_TEST_SUPABASE_URL=%s\\n' "$API_URL"
-            printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\\n' "$SERVICE_ROLE_KEY"
+            printf 'MYTWIN_TEST_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'MYTWIN_TEST_SUPABASE_SERVICE_KEY=%s\n' "$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
       - name: Exercise account export, restore and deletion worker on disposable local Supabase
         env:
