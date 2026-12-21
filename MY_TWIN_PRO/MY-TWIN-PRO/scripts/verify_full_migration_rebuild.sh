@@ -77,6 +77,15 @@ if [ "$METADATA_COUNTS" != "$EXPECTED_METADATA_COUNTS" ]; then
   exit 1
 fi
 
+OBJECT_MANIFEST="$(docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 < scripts/verify_schema_object_manifest.sql | tr -d '[:space:]')"
+EXPECTED_OBJECT_MANIFEST="adf4570d4c84a076b42f84ccb92fb48d|95e1e7a0799091dbd180c4527a71db0a|a48291a7b7fb3a97f61ec96a7c2e6183|48f67d7e11d0719297e7db5e7a85303b|f3722605ebdb25475d5990329c79dbaf|05204da8d40d1cba4adde70f839ee522"
+if [ "$OBJECT_MANIFEST" != "$EXPECTED_OBJECT_MANIFEST" ]; then
+  echo "Schema object definitions or client grants differ from the reviewed production manifest." >&2
+  echo "Expected: $EXPECTED_OBJECT_MANIFEST" >&2
+  echo "Actual:   $OBJECT_MANIFEST" >&2
+  exit 1
+fi
+
 BUCKET_PUBLIC="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 \
   -c "SELECT public::text FROM storage.buckets WHERE id='mytwin-private-files'")"
 test "$BUCKET_PUBLIC" = "false"
