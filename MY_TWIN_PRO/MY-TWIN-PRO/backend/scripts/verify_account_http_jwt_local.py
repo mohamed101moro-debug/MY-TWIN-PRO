@@ -135,7 +135,7 @@ def main() -> None:
                 },
             )
             require(
-                create_a.status_code == 200,
+                create_a.status_code == 201,
                 f"Owner A project create failed: {create_a.status_code} {create_a.text}",
             )
             project_a = create_a.json()["project"]
@@ -159,7 +159,7 @@ def main() -> None:
                 },
             )
             require(
-                create_b.status_code == 200,
+                create_b.status_code == 201,
                 f"Owner B project create failed: {create_b.status_code} {create_b.text}",
             )
             project_b = create_b.json()["project"]
