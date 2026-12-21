@@ -38,11 +38,15 @@ def require_local_target() -> None:
 def ensure_private_bucket(db) -> None:
     """Create the app's private bucket in the disposable local stack when absent."""
     buckets = db.storage.list_buckets()
-    existing = {
-        item.get("id") or item.get("name")
-        for item in (getattr(buckets, "data", None) or [])
-        if isinstance(item, dict)
-    }
+    bucket_items = getattr(buckets, "data", buckets)
+    existing = set()
+    for item in bucket_items or []:
+        if isinstance(item, dict):
+            bucket_id = item.get("id") or item.get("name")
+        else:
+            bucket_id = getattr(item, "id", None) or getattr(item, "name", None)
+        if bucket_id:
+            existing.add(bucket_id)
     if BUCKET not in existing:
         db.storage.create_bucket(BUCKET, options={"public": False})
 
