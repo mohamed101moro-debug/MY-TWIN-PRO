@@ -4,85 +4,89 @@ Alert Service v2.0 – نظام تنبيهات متكامل
 يدعم: Slack، Telegram، Discord، Email.
 يتكامل مع system_monitor لتحليل المقاييس.
 """
-import logging, os, httpx
-from typing import Dict, Any, Optional, List
+import asyncio
+import logging
+import os
+from typing import Dict, Any, Optional
 from datetime import datetime, timezone
+
+import httpx
 
 logger = logging.getLogger("alert_service")
 
-# الإعدادات
-SLACK_WEBHOOK = os.getenv("SLACK_WEBHOOK_URL", "")
-TELEGRAM_ALERT_CHAT = os.getenv("TELEGRAM_ALERT_CHAT_ID", "")
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-DISCORD_WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "")
-ALERT_EMAIL = os.getenv("ALERT_EMAIL", "")
 
-# ============================================================
-# إرسال التنبيهات
-# ============================================================
+async def _deliver(channel: str, url: str, payload: Dict[str, Any]) -> bool:
+    """Send one alert and report success only for a 2xx response.
+
+    Never log URLs, request bodies, bot tokens, or exception text because
+    provider exceptions can include credential-bearing request URLs.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.post(url, json=payload)
+            response.raise_for_status()
+        return 200 <= response.status_code < 300
+    except httpx.HTTPStatusError as exc:
+        logger.error("%s alert delivery returned HTTP %s", channel, exc.response.status_code)
+    except Exception as exc:
+        logger.error("%s alert delivery failed (%s)", channel, type(exc).__name__)
+    return False
+
+
 async def send_alert(
     message: str,
     severity: str = "warning",
     source: str = "system",
     metrics: Optional[Dict[str, Any]] = None
 ) -> bool:
-    """
-    إرسال تنبيه إلى جميع القنوات المكونة.
-    severity: info, warning, critical, emergency
+    """Deliver an alert to configured channels; no channel is required.
+
+    Configuration is read at call time so Railway variable changes do not
+    require a process restart to be observed by this module.
     """
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    emoji = {"info": "ℹ️", "warning": "⚠️", "critical": "🔴", "emergency": "🚨"}.get(severity, "⚠️")
-    
-    formatted_message = f"{emoji} [{severity.upper()}] {source}\n⏰ {timestamp}\n📋 {message}"
+    emoji = {
+        "info": "ℹ️",
+        "warning": "⚠️",
+        "critical": "🔴",
+        "emergency": "🚨",
+    }.get(severity, "⚠️")
+    formatted_message = (
+        f"{emoji} [{severity.upper()}] {source}\n"
+        f"⏰ {timestamp}\n📋 {message}"
+    )
     if metrics:
         formatted_message += f"\n📊 Metrics: {metrics}"
 
-    sent = False
+    deliveries = []
+    slack_webhook = os.getenv("SLACK_WEBHOOK_URL", "").strip()
+    telegram_chat = os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
+    telegram_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    discord_webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 
-    # 1. Slack
-    if SLACK_WEBHOOK:
-        try:
-            async with httpx.AsyncClient() as client:
-                await client.post(
-                    SLACK_WEBHOOK,
-                    json={"text": formatted_message},
-                    timeout=5.0
-                )
-                sent = True
-        except Exception as e:
-            logger.error(f"Slack alert failed: {e}")
+    if slack_webhook:
+        deliveries.append(_deliver("Slack", slack_webhook, {"text": formatted_message}))
+    if telegram_chat and telegram_token:
+        telegram_url = f"https://api.telegram.org/bot{telegram_token}/sendMessage"
+        deliveries.append(_deliver(
+            "Telegram",
+            telegram_url,
+            {"chat_id": telegram_chat, "text": formatted_message},
+        ))
+    if discord_webhook:
+        deliveries.append(_deliver(
+            "Discord",
+            discord_webhook,
+            {"content": formatted_message[:2000]},
+        ))
 
-    # 2. Telegram
-    if TELEGRAM_ALERT_CHAT and TELEGRAM_BOT_TOKEN:
-        try:
-            async with httpx.AsyncClient() as client:
-                await client.post(
-                    f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
-                    json={
-                        "chat_id": TELEGRAM_ALERT_CHAT,
-                        "text": formatted_message,
-                        "parse_mode": "HTML"
-                    },
-                    timeout=5.0
-                )
-                sent = True
-        except Exception as e:
-            logger.error(f"Telegram alert failed: {e}")
+    if not deliveries:
+        logger.warning("Alert not delivered: no alert destination is configured")
+        return False
 
-    # 3. Discord
-    if DISCORD_WEBHOOK:
-        try:
-            async with httpx.AsyncClient() as client:
-                await client.post(
-                    DISCORD_WEBHOOK,
-                    json={"content": formatted_message[:2000]},
-                    timeout=5.0
-                )
-                sent = True
-        except Exception as e:
-            logger.error(f"Discord alert failed: {e}")
+    results = await asyncio.gather(*deliveries)
+    return any(results)
 
-    return sent
 
 # ============================================================
 # فحوصات صحية
