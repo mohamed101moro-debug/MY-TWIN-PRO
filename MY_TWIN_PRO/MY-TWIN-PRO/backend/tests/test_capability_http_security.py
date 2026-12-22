@@ -62,7 +62,12 @@ def authenticated_owner_a(monkeypatch):
 def test_capability_post_rejects_spoofed_body_owner(authenticated_owner_a, path, payload):
     response = client.post(path, json=payload, headers=authenticated_owner_a)
     assert response.status_code == 403, (path, response.status_code, response.text)
-    assert response.json()["error"]["code"] == "IDENTITY_MISMATCH"
+    payload = response.json()
+    # Governed routers reject at middleware; creator uses the route-level scope guard.
+    assert (
+        payload.get("error", {}).get("code") == "IDENTITY_MISMATCH"
+        or payload.get("detail") == "user_scope_mismatch"
+    )
 
 
 @pytest.mark.parametrize("path", GET_CASES)
