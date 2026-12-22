@@ -1,13 +1,16 @@
 """HTTP-level owner-isolation checks for the remaining capability surfaces.
 
 These tests use a synthetic authenticated principal and never call AI providers
-or production services. They exercise the real FastAPI router/dependency stack.
+or production services. They exercise both the global governance middleware
+and the route-level owner-scope dependency.
 """
 import pytest
 from fastapi.testclient import TestClient
 
 from main import app
 from app.api.dependencies.auth import get_current_user_id
+from app.core import security
+from app.middleware import governance
 
 
 client = TestClient(app)
@@ -36,11 +39,18 @@ GET_CASES = [
 
 
 @pytest.fixture
-def authenticated_owner_a():
+def authenticated_owner_a(monkeypatch):
     previous = app.dependency_overrides.get(get_current_user_id)
     app.dependency_overrides[get_current_user_id] = lambda: "owner-a"
+    monkeypatch.setattr(security, "decode_access_token", lambda _token: {"sub": "owner-a"})
+    monkeypatch.setattr(security, "extract_user_id", lambda _payload: "owner-a")
+
+    async def paid_test_tier(_user_id, _payload=None):
+        return "yearly"
+
+    monkeypatch.setattr(governance, "_live_tier", paid_test_tier)
     try:
-        yield
+        yield {"Authorization": "Bearer synthetic-valid-test-token"}
     finally:
         if previous is None:
             app.dependency_overrides.pop(get_current_user_id, None)
@@ -50,14 +60,14 @@ def authenticated_owner_a():
 
 @pytest.mark.parametrize(("path", "payload"), POST_CASES)
 def test_capability_post_rejects_spoofed_body_owner(authenticated_owner_a, path, payload):
-    response = client.post(path, json=payload)
+    response = client.post(path, json=payload, headers=authenticated_owner_a)
     assert response.status_code == 403, (path, response.status_code, response.text)
-    assert response.json()["detail"] == "user_scope_mismatch"
+    assert response.json()["error"]["code"] == "IDENTITY_MISMATCH"
 
 
 @pytest.mark.parametrize("path", GET_CASES)
 def test_capability_get_rejects_spoofed_path_owner(authenticated_owner_a, path):
-    response = client.get(path)
+    response = client.get(path, headers=authenticated_owner_a)
     assert response.status_code == 403, (path, response.status_code, response.text)
     assert response.json()["detail"] == "user_scope_mismatch"
 
