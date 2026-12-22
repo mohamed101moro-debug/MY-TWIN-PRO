@@ -83,10 +83,10 @@ Critical state boundary: `authService` resets account-scoped core, credits, conv
 
 ## 7. Known non-closure items
 
-1. The 12 TCMA integration tests are skipped in GitHub Actions because `MYTWIN_TEST_SUPABASE_URL` and `MYTWIN_TEST_SUPABASE_SERVICE_KEY` are unset. Do not run these against production; provision an isolated test project.
-2. Authenticated live HTTP/JWT verification has not yet run. A manual workflow and read-only test harness are included in PR #15; it needs two dedicated E2E test users and one disposable project owned by user A.
+1. TCMA integration tests run against a dedicated disposable local Supabase schema in CI. This remains separate from the full empty-database migration rebuild and is never a production test target.
+2. Disposable-local authenticated HTTP/JWT verification has passed for account lifecycle, Projects CRUD, and two-owner isolation. Authenticated E2E against the live production API with dedicated test users has not been performed.
 3. The complete `screen → hook/store → service → route → dependency → DB table/RPC → test` graph is not yet proven for every action. This document is a source map, not a runtime certification.
-4. Google Play service-account configuration is absent from Railway; billing must remain fail-closed. RTDN intentionally returns 501 until Pub/Sub OIDC verification and authoritative purchase re-checking exist.
+4. Google Play service-account JSON and Pub/Sub OIDC audience/email are absent from Railway. Purchase verification and RTDN must remain fail-closed. The RTDN route returns 503 when OIDC configuration is missing and 401 for an invalid or mismatched identity; it does not return 501 in the current code.
 5. Smart Home has no physical-device executor; proposals are not device actions.
 6. Supabase leaked-password protection remains disabled.
 7. `main` branch protection and required status checks remain disabled.
@@ -104,3 +104,14 @@ Critical state boundary: `authService` resets account-scoped core, credits, conv
 - Local account-worker integration passed for export/restore, scoped purge, and cross-owner private-file signed-URL/delete denial.
 - Full database rebuild passed with 37 migrations and schema manifest checks covering 47 public tables, RLS, account lifecycle columns, and private Storage bucket.
 - Remaining runtime gaps: authenticated E2E for the remaining screen actions/capability routes and all failure/empty/offline/retry states; live production JWT proof; device-level visual/lifecycle QA; real Play purchase/RTDN; physical Smart Home execution.
+
+
+---
+
+## Execution update — telemetry and runtime gates (2026-12-22)
+
+- CI run #998 backend job passed on commit `3a9ba678cd15970f40612348c7ccb4508267c4dd`: **291 passed, 21 warnings**. The frontend job also passed; Android compile and full empty-database rebuild were still running at the time of this record.
+- OpenTelemetry bootstrap was moved after all FastAPI routes and middleware are registered, because the FastAPI instrumentor discovers route handlers when it is installed. The exact commit deployed to Railway is `3a9ba678cd15970f40612348c7ccb4508267c4dd`, deployment `f5721cdc-76a0-4ed9-8948-23145e4b37e9` (SUCCESS). Runtime logs confirm exporter initialization.
+- Application-owned trace coverage still shows HTTPX CLIENT spans only. A production query for SERVER spans and Railway HTTP request rows returned no rows in the observed hour; server instrumentation is therefore not certified until a real inbound request is observed after this deployment.
+- Railway production has no alert monitors or project webhooks. Current dashboard blocks are RailQL query blocks, not service-metric items that accept monitors. Railway monitor creation is Pro-workspace-only; no plan upgrade or paid resource was initiated.
+- The backend service is live and reports no Railway environment issues. No Cron service is deployed, no account-deletion worker was run against production, and production deletion remains disabled pending security approval.

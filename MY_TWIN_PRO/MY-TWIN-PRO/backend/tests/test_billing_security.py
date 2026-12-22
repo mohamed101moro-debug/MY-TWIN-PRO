@@ -359,3 +359,31 @@ async def test_expired_old_token_cannot_revoke_a_newer_profile_subscription(monk
         name == "profiles" and query.update_values is not None
         for name, query in db.queries
     )
+
+
+@pytest.mark.asyncio
+async def test_billing_health_reports_purchase_and_rtdn_readiness_separately(monkeypatch):
+    from app.api.routes import billing
+    from app.domain.billing import play_verifier
+
+    monkeypatch.setattr(play_verifier, "is_google_play_configured", lambda: True)
+    monkeypatch.setenv("ANDROID_PACKAGE_NAME", "com.soulsync.mytwin")
+    monkeypatch.delenv("GOOGLE_PUBSUB_OIDC_AUDIENCE", raising=False)
+    monkeypatch.delenv("GOOGLE_PUBSUB_OIDC_EMAIL", raising=False)
+
+    result = await billing.billing_health()
+
+    assert result["google_play_configured"] is True
+    assert result["package_configured"] is True
+    assert result["purchase_verification_ready"] is True
+    assert result["rtdn_oidc_configured"] is False
+    assert result["rtdn_ready"] is False
+
+
+
+def test_google_play_client_fails_closed_without_service_account(monkeypatch):
+    from app.domain.billing import play_verifier
+
+    monkeypatch.setattr(play_verifier, "_client", None)
+    monkeypatch.delenv("GOOGLE_SERVICE_ACCOUNT_JSON", raising=False)
+    assert play_verifier._get_client() is None

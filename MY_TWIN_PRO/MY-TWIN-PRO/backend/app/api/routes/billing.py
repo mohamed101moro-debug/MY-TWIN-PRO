@@ -341,5 +341,29 @@ async def get_costs(x_internal_key: Optional[str] = Header(None)):
 
 @router.get("/health")
 async def billing_health():
+    """Expose non-secret billing readiness without weakening fail-closed checks."""
     from app.domain.billing.play_verifier import is_google_play_configured
-    return {"status": "healthy", "google_play_configured": is_google_play_configured()}
+
+    package_configured = bool(os.getenv("ANDROID_PACKAGE_NAME", "").strip())
+    google_play_configured = is_google_play_configured()
+    pubsub_audience_configured = bool(
+        os.getenv("GOOGLE_PUBSUB_OIDC_AUDIENCE", "").strip()
+    )
+    pubsub_identity_configured = bool(
+        os.getenv("GOOGLE_PUBSUB_OIDC_EMAIL", "").strip()
+    )
+    rtdn_oidc_configured = (
+        pubsub_audience_configured and pubsub_identity_configured
+    )
+    return {
+        "status": "healthy",
+        "google_play_configured": google_play_configured,
+        "package_configured": package_configured,
+        "rtdn_oidc_configured": rtdn_oidc_configured,
+        "purchase_verification_ready": (
+            google_play_configured and package_configured
+        ),
+        "rtdn_ready": (
+            google_play_configured and package_configured and rtdn_oidc_configured
+        ),
+    }
