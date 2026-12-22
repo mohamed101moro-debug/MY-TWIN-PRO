@@ -104,12 +104,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="MyTwin API", version="23.0.0",
     docs_url="/docs" if config.DEBUG else None, redoc_url=None, lifespan=lifespan)
 
-# Export application-owned spans to Railway OTLP when tracing is enabled.
-try:
-    from app.core.observability import configure_telemetry
-    configure_telemetry(app)
-except Exception as telemetry_error:
-    logger.error("Telemetry bootstrap unavailable (%s)", type(telemetry_error).__name__)
 allowed = config.ALLOWED_ORIGINS
 app.add_middleware(CORSMiddleware, allow_origins=allowed,
     allow_credentials=("*" not in allowed), allow_methods=["*"], allow_headers=["*"])
@@ -224,3 +218,13 @@ async def semantic_interpretation_middleware(request, call_next):
     except Exception:
         pass
     return response
+
+# Instrument only after every router and middleware has been registered.
+# FastAPIInstrumentor discovers route handlers at instrumentation time; doing
+# this during initial app construction misses routes added later and can leave
+# outgoing HTTPX CLIENT spans as the only application-owned telemetry.
+try:
+    from app.core.observability import configure_telemetry
+    configure_telemetry(app)
+except Exception as telemetry_error:
+    logger.error("Telemetry bootstrap unavailable (%s)", type(telemetry_error).__name__)

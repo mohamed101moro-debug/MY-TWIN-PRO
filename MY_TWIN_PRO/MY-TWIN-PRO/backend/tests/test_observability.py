@@ -18,3 +18,14 @@ def test_explicit_otel_service_name_takes_precedence(monkeypatch):
     monkeypatch.setenv("RAILWAY_SERVICE_NAME", "MY-TWIN-PRO")
     monkeypatch.setenv("OTEL_SERVICE_NAME", "mytwin-custom")
     assert observability._service_name() == "mytwin-custom"
+
+
+def test_fastapi_telemetry_is_initialized_after_route_registration():
+    from pathlib import Path
+
+    backend_root = Path(__file__).resolve().parents[1]
+    source = (backend_root / "main.py").read_text(encoding="utf-8")
+    telemetry_position = source.rfind("configure_telemetry(app)")
+    assert telemetry_position > source.rfind("app.include_router(api_router)")
+    assert telemetry_position > source.rfind('@app.get("/health")')
+    assert telemetry_position > source.rfind('@app.middleware("http")')
