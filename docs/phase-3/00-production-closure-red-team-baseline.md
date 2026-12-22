@@ -141,3 +141,24 @@ This section supersedes the earlier point-in-time statements above where later e
 - The latest CI run for the current branch head is pending/in progress; only completed run results may be reported as passing.
 - The PR remains unmerged; the production Railway deployment still runs the baseline `main` commit.
 - No claim is made for physical-device testing, live Google Play purchases, live Pub/Sub delivery, or post-merge application spans.
+
+
+---
+
+## Follow-up execution record — 2026-12-22 (CI run #996)
+
+This record supersedes the earlier pending local HTTP/JWT and account-worker statements where noted.
+
+### Completed evidence on exact main commit
+- Commit: `1f66b6b49a3d46f20233df30e084bb2c3b8376d5`.
+- GitHub Actions run #996 completed with conclusion **success**; Android native compile, frontend typecheck/tests, backend/architecture gates, and full empty-database Supabase rebuild all passed.
+- Backend suite: **290 passed, 21 warnings**.
+- Empty-database rebuild: **37 migrations applied**; schema manifest verification passed for **47 public tables**, RLS, account lifecycle columns, and private Storage bucket.
+- Local HTTP/JWT integration against disposable Supabase passed: real Supabase Auth JWTs, anonymous and invalid-token rejection, account restore, export redaction, deletion scheduling, project CRUD, request-body owner spoofing resistance, and cross-owner read/update/delete isolation.
+- Local account worker test passed: export/restore lifecycle, owner isolation, cross-owner signed-URL and Storage-delete denial, and scoped purge. All fixtures are synthetic and disposable.
+- Frontend and Android jobs passed on the same commit. This is CI evidence, not a production mobile-device QA certificate.
+
+### Updated closure state
+- Closed for this CI round: clean database rebuild + schema manifest; local account export/restore/deletion scheduling; local deletion worker/purge; two-owner project HTTP/JWT isolation; private file ownership checks.
+- Still open: complete action-by-action E2E coverage for all 8 screens and 9 capability surfaces; live production authenticated E2E; production Cron deployment; any production account deletion; Google Play service-account and real purchase/RTDN delivery validation; application OpenTelemetry span verification; alert monitors; GitHub branch protection/required checks; Supabase leaked-password protection (not enabled on current free plan).
+- No production account deletion, worker invocation, Cron deployment, paid resource, or production schema migration was performed in this CI round.

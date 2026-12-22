@@ -92,3 +92,15 @@ Critical state boundary: `authService` resets account-scoped core, credits, conv
 7. `main` branch protection and required status checks remain disabled.
 
 **Closure rule:** do not mark the integration phase complete until every listed screen action has a matching mounted route or an explicit local-only boundary, every protected route has a verified token-derived owner, and positive/negative live tests pass for two isolated users.
+
+---
+
+## Execution evidence update — CI run #996 (2026-12-22)
+
+- Source inventory remains **8 Expo Router screens, 9 Living World capability surfaces, 8 hooks, 7 Zustand store files, and 17 service-directory modules** as listed above.
+- CI #996 passed on `main` commit `1f66b6b49a3d46f20233df30e084bb2c3b8376d5`.
+- The 8/9/17 inventory is a source-level traceability map, not a claim that every action in every surface has passed end-to-end.
+- New disposable-local HTTP/JWT coverage passed for account export/restore/deletion scheduling and Projects CRUD. It verifies anonymous/invalid JWT rejection, verified-principal ownership despite a spoofed `user_id` in the request body, two-owner read/update/delete isolation, export redaction, and restore behavior.
+- Local account-worker integration passed for export/restore, scoped purge, and cross-owner private-file signed-URL/delete denial.
+- Full database rebuild passed with 37 migrations and schema manifest checks covering 47 public tables, RLS, account lifecycle columns, and private Storage bucket.
+- Remaining runtime gaps: authenticated E2E for the remaining screen actions/capability routes and all failure/empty/offline/retry states; live production JWT proof; device-level visual/lifecycle QA; real Play purchase/RTDN; physical Smart Home execution.
