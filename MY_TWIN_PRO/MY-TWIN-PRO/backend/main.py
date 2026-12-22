@@ -14,6 +14,17 @@ logger = logging.getLogger("mytwin.api")
 from dotenv import load_dotenv
 load_dotenv(BASE_DIR / '.env')
 from app.core.config import config
+
+# Initialize Sentry before the FastAPI application is created so framework
+# integrations can observe the complete request lifecycle. Missing DSN keeps
+# monitoring optional and must never prevent the API from starting.
+try:
+    from app.infrastructure.monitoring.sentry_config import init_sentry
+    SENTRY_ENABLED = init_sentry()
+    logger.info("Sentry monitoring %s", "enabled" if SENTRY_ENABLED else "disabled (SENTRY_DSN missing)")
+except Exception as sentry_error:
+    SENTRY_ENABLED = False
+    logger.error("Sentry bootstrap unavailable (%s)", type(sentry_error).__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     preventive_scheduler_instance = None
