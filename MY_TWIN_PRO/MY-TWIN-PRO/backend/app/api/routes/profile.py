@@ -5,13 +5,15 @@ Profile & Mood Routes v3.0 – متكاملة مع TCMA
 - المزاج (من الذاكرة العاطفية)
 - تحديثات فورية للهوية والعلاقات
 """
+import hashlib
 import logging
+import secrets
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, timezone
 from app.api.dependencies.auth import get_current_user_id
-from app.infrastructure.database.supabase_client import get_db
+from app.infrastructure.database.supabase_client import get_db, get_service_role_db
 
 logger = logging.getLogger("profile_routes")
 router = APIRouter(prefix="/api/profile", tags=["profile"])
@@ -25,6 +27,62 @@ class UpdateProfileBody(BaseModel):
 
 class MoodBody(BaseModel):
     mood: str = Field(...)
+
+@router.post("/telegram/link-code")
+async def create_telegram_link_code(user_id: str = Depends(get_current_user_id)):
+    """Issue a short-lived, single-use code for linking the authenticated account to Telegram."""
+    code = secrets.token_urlsafe(24)
+    code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc)
+    expires_at = now + __import__("datetime").timedelta(minutes=10)
+    try:
+        db = get_service_role_db()
+        db.table("telegram_link_codes").delete().eq("user_id", user_id).is_("consumed_at", "null").execute()
+        result = (
+            db.table("telegram_link_codes")
+            .insert({
+                "user_id": user_id,
+                "code_hash": code_hash,
+                "expires_at": expires_at.isoformat(),
+            })
+            .select("id,expires_at")
+            .single()
+            .execute()
+        )
+        if not getattr(result, "data", None):
+            raise RuntimeError("telegram_link_code_not_persisted")
+        return {
+            "code": code,
+            "telegram_command": f"/link {code}",
+            "expires_at": result.data.get("expires_at") or expires_at.isoformat(),
+            "expires_in_seconds": 600,
+        }
+    except Exception as exc:
+        logger.error("Telegram link code creation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="تعذر إنشاء رمز الربط الآن") from exc
+
+
+@router.get("/telegram/link-status")
+async def get_telegram_link_status(user_id: str = Depends(get_current_user_id)):
+    """Return link state without disclosing the Telegram chat identifier."""
+    try:
+        result = (
+            get_service_role_db()
+            .table("profiles")
+            .select("telegram_chat_id")
+            .eq("id", user_id)
+            .limit(1)
+            .execute()
+        )
+        row = (result.data or [None])[0]
+        if row is None:
+            raise HTTPException(status_code=404, detail="الملف الشخصي غير موجود")
+        return {"linked": bool(row.get("telegram_chat_id"))}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Telegram link status lookup failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="تعذر التحقق من حالة الربط") from exc
 
 @router.get("/")
 async def get_profile(user_id: str = Depends(get_current_user_id)):
