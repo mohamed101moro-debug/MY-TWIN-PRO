@@ -52,6 +52,7 @@ _ACCOUNT_TABLE_ROWS = (
     AccountTable("session_journey", ("user_id",), "session_journey", ("entered_at", "id"), ("id",)),
     AccountTable("subscriptions", ("user_id",), "subscriptions", ("start_date", "id"), ("id",)),
     AccountTable("tasks", ("user_id",), "tasks", ("created_at", "id"), ("id",)),
+    AccountTable("telegram_link_codes", ("user_id",), "telegram_link_codes", ("created_at", "id"), ("id",), ("code_hash",)),
     AccountTable("twin_entity_identity", ("user_id",), "entity_identity", ("created_at", "entity_id"), ("entity_id",)),
     AccountTable("twin_events", ("user_id",), "twin_events", ("ts", "id"), ("id",)),
     AccountTable("twin_internal_states", ("user_id",), "twin_internal_states", ("updated_at", "id"), ("id",)),
@@ -95,9 +96,9 @@ EXPORT_NOT_COVERED_TABLES: tuple[str, ...] = ()
 EXPORT_PAGE_SIZE = 500
 EXPORT_MAX_RECORDS = 50_000
 ACCOUNT_PROFILE_REQUIRED_COLUMNS = (
-    "id", "status", "deleted_at", "deletion_started_at",
+    "id", "status", "deleted_at", "deletion_started_at", "telegram_chat_id",
 )
 # The live catalog was inspected when this contract was authored. Runtime and
 # CI verifiers must still validate it against each target database before P0
 # deletion is enabled there.
-ACCOUNT_SCHEMA_CONTRACT_VERSION = "2026-12-21.1"
+ACCOUNT_SCHEMA_CONTRACT_VERSION = "2026-12-23.1"
