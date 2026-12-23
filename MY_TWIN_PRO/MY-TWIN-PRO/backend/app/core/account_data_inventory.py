@@ -1,6 +1,6 @@
 """Canonical account-owned data contract.
 
-This inventory is aligned to the current public schema (47 tables) rather than
+This inventory is aligned to the current public schema (48 tables) rather than
 historical snapshots. Every user-owned table is explicitly scoped by one or more
 owner columns. Shared gift codes are not deleted; only their user reference is
 anonymized. Export ordering always includes the complete primary key as a
