@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -124,7 +125,9 @@ async def _find_user_by_telegram(chat_id: int) -> Optional[str]:
         db = get_db()
         profile = db.table("profiles").select("id").eq("telegram_chat_id", str(chat_id)).single().execute()
         return profile.data["id"] if profile.data else None
-    except: return None
+    except Exception as exc:
+        logger.warning("Telegram account lookup failed (%s)", type(exc).__name__)
+        return None
 
 # ========== Webhook الرئيسي ==========
 @router.post("/api/telegram/webhook")
@@ -148,6 +151,42 @@ async def telegram_webhook(request: Request):
         if not text or not chat_id:
             return JSONResponse({"status": "ok"})
 
+        # --- ربط الحساب برمز أحادي الاستخدام ---
+        if text.startswith("/link"):
+            parts = text.split(maxsplit=1)
+            if chat.get("type") != "private":
+                await send_telegram_message(chat_id, "أرسل رمز الربط في محادثة خاصة مع بوت MyTwin.")
+                return JSONResponse({"status": "ok"})
+            if len(parts) != 2 or not re.fullmatch(r"[A-Za-z0-9_-]{32}", parts[1].strip()):
+                await send_telegram_message(chat_id, "صيغة الربط: /link CODE. أنشئ الرمز من تطبيق MyTwin أولًا.")
+                return JSONResponse({"status": "ok"})
+            code_hash = hashlib.sha256(parts[1].strip().encode("utf-8")).hexdigest()
+            try:
+                from app.infrastructure.database.supabase_client import get_service_role_db
+                result = get_service_role_db().rpc(
+                    "consume_telegram_link_code",
+                    {"p_code_hash": code_hash, "p_chat_id": str(chat_id)},
+                ).execute()
+                linked_user_id = result.data
+                if isinstance(linked_user_id, dict):
+                    linked_user_id = linked_user_id.get("consume_telegram_link_code") or linked_user_id.get("user_id")
+                if isinstance(linked_user_id, list):
+                    linked_user_id = linked_user_id[0] if linked_user_id else None
+                if linked_user_id:
+                    await send_telegram_message(
+                        chat_id,
+                        "تم ربط حسابك بنجاح مع MyTwin 💜\nيمكنك الآن استخدام /tasks وبقية القدرات المرتبطة بحسابك.",
+                    )
+                else:
+                    await send_telegram_message(
+                        chat_id,
+                        "رمز الربط غير صالح أو منتهي أو مستخدم من قبل. أنشئ رمزًا جديدًا من التطبيق.",
+                    )
+            except Exception as exc:
+                logger.warning("Telegram account linking failed (%s)", type(exc).__name__)
+                await send_telegram_message(chat_id, "تعذر إتمام الربط الآن. حاول مرة أخرى بعد قليل.")
+            return JSONResponse({"status": "ok"})
+
         user_id = await _find_user_by_telegram(chat_id)
 
         # --- أمر البدء ---
@@ -162,7 +201,7 @@ async def telegram_webhook(request: Request):
 /study مفهوم - جلسة دراسة
 /dream حلمك - تفسير حلم
 /quote - اقتباس تحفيزي
-/help - مساعدة"""
+/help - مساعدة\n\n🔗 لربط حسابك: أنشئ رمزًا من تطبيق MyTwin ثم أرسل /link CODE"""
             await send_telegram_message(chat_id, welcome_msg)
             return JSONResponse({"status": "ok"})
 
