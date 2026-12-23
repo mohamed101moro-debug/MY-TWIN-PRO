@@ -68,7 +68,7 @@ METADATA_COUNTS="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At 
     (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal),
     (SELECT count(*) FROM pg_event_trigger),
     (SELECT count(*) FROM pg_policies WHERE schemaname='public')")"
-EXPECTED_METADATA_COUNTS="138|131|13|2|7|0"
+EXPECTED_METADATA_COUNTS="142|136|14|2|7|0"
 if [ "$METADATA_COUNTS" != "$EXPECTED_METADATA_COUNTS" ]; then
   echo "Schema object counts differ from the live production catalog: expected $EXPECTED_METADATA_COUNTS, got $METADATA_COUNTS" >&2
   echo "Rebuilt public indexes:" >&2
