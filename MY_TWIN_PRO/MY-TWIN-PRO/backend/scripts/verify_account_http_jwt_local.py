@@ -4,9 +4,11 @@ Runs only against the disposable Supabase stack started by CI.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -109,6 +111,53 @@ def main() -> None:
             )
 
             restored = client.post("/api/account/restore", headers=headers_a)
+
+            # Verify Telegram linking atomically against two real disposable Auth users.
+            telegram_code_a = secrets.token_urlsafe(24)
+            telegram_hash_a = hashlib.sha256(telegram_code_a.encode("utf-8")).hexdigest()
+            db.table("telegram_link_codes").insert({
+                "user_id": user_a,
+                "code_hash": telegram_hash_a,
+                "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+            }).execute()
+            linked_a = db.rpc(
+                "consume_telegram_link_code",
+                {"p_code_hash": telegram_hash_a, "p_chat_id": "701234567"},
+            ).execute().data
+            require(str(linked_a) == user_a, "Telegram code did not link to its owning account")
+            profile_a = db.table("profiles").select("telegram_chat_id").eq("id", user_a).single().execute().data
+            require(profile_a["telegram_chat_id"] == "701234567", "Telegram chat id was not persisted")
+            replay_a = db.rpc(
+                "consume_telegram_link_code",
+                {"p_code_hash": telegram_hash_a, "p_chat_id": "701234567"},
+            ).execute().data
+            require(replay_a is None, "Telegram link code was reusable")
+
+            telegram_code_b = secrets.token_urlsafe(24)
+            telegram_hash_b = hashlib.sha256(telegram_code_b.encode("utf-8")).hexdigest()
+            db.table("telegram_link_codes").insert({
+                "user_id": user_b,
+                "code_hash": telegram_hash_b,
+                "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+            }).execute()
+            cross_owner_link = db.rpc(
+                "consume_telegram_link_code",
+                {"p_code_hash": telegram_hash_b, "p_chat_id": "701234567"},
+            ).execute().data
+            require(cross_owner_link is None, "A second account claimed an already-linked Telegram chat")
+
+            expired_code = secrets.token_urlsafe(24)
+            expired_hash = hashlib.sha256(expired_code.encode("utf-8")).hexdigest()
+            db.table("telegram_link_codes").insert({
+                "user_id": user_b,
+                "code_hash": expired_hash,
+                "expires_at": (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(),
+            }).execute()
+            expired_result = db.rpc(
+                "consume_telegram_link_code",
+                {"p_code_hash": expired_hash, "p_chat_id": "701234568"},
+            ).execute().data
+            require(expired_result is None, "Expired Telegram link code was accepted")
             require(
                 restored.status_code == 200,
                 f"Account restore failed: {restored.status_code} {restored.text}",
@@ -254,6 +303,10 @@ def main() -> None:
         )
     finally:
         for user_id in created_ids:
+            try:
+                db.table("telegram_link_codes").delete().eq("user_id", user_id).execute()
+            except Exception:
+                pass
             try:
                 db.table("projects").delete().eq("user_id", user_id).execute()
             except Exception:
