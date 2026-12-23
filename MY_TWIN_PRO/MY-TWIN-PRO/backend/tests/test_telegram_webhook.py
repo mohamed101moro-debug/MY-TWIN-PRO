@@ -99,3 +99,10 @@ def test_telegram_router_is_in_central_api_registry():
 def test_unauthenticated_telegram_send_relay_is_not_exposed():
     paths = {getattr(route, "path", None) for route in telegram_webhook.router.routes}
     assert "/api/telegram/send" not in paths
+
+
+def test_http_transport_logs_cannot_expose_telegram_bot_api_urls():
+    import logging
+
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+    assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING

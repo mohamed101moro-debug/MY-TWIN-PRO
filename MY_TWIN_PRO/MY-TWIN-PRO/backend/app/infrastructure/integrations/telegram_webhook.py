@@ -16,6 +16,11 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+# httpx emits full request URLs at INFO level; Telegram bot API URLs contain
+# the bot token, so suppress transport request logging before the first call.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
 logger = logging.getLogger("telegram_webhook")
 router = APIRouter()
 
