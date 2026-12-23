@@ -12,7 +12,7 @@ def test_full_migration_rebuild_gate_is_present_and_fail_closed():
     assert "diff -u" in script
     assert "Missing public tables after clean rebuild" in script
     assert "RLS is not enabled after clean rebuild" in script
-    assert "138|131|13|2|7|0" in script
+    assert "142|135|14|2|7|0" in script
     baseline = (ROOT / "supabase/migrations/20261022000000_core_schema_baseline.sql").read_text()
     assert "idx_purchase_history_user ON public.purchase_history(user_id)" in baseline
 
