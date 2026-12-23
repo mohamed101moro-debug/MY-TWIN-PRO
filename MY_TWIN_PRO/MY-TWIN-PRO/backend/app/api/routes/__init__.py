@@ -27,13 +27,14 @@ from app.api.routes import image_lab_routes, smart_home_routes, task_manager_rou
 from app.api.routes import economy_routes, ads, billing, billing_routes, referral
 from app.api.routes import perception_snapshot, push, system_routes
 from app.api.routes import challenge_routes, twin_eye_ai, agent_approvals, consent_routes, agent_task_runs
+from app.infrastructure.integrations import telegram_webhook
 
 for _module in (
     auth, chat, memories, profile, goals, relationship, self_routes, twin_state_routes, awareness_routes, projects, stats, recommendations, vision_routes, stt_routes, tts_routes, study_routes, code_lab_routes, business_routes, billing_routes,
     creator_routes, dream_routes, life_coach_routes, image_lab_routes,
     smart_home_routes, task_manager_routes, economy_routes, ads, billing,
     referral, push, perception_snapshot, system_routes, challenge_routes,
-    twin_eye_ai, agent_approvals, consent_routes, agent_task_runs,
+    twin_eye_ai, agent_approvals, consent_routes, agent_task_runs, telegram_webhook,
 ):
     _include_router_once(_module.router)
 

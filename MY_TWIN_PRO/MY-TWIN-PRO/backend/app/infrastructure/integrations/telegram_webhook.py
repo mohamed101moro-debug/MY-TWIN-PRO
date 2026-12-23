@@ -1,53 +1,115 @@
+"""MyTwin Telegram webhook integration.
+
+The webhook is registered at application startup and authenticated with
+Telegram's secret-token header. The secret is derived from the bot token so
+no additional long-lived secret needs to be configured in Railway.
 """
-MyTwin – Telegram Webhook v4.0 (متكامل مع TCMA وجميع الميزات)
-=================================================================
-- أوامر ذكية: /study, /dream, /weather, /news, /tasks, /quote
-- تكامل مع TCMA (تسجيل المشاعر والتفاعلات)
-- إشعارات استباقية وربط تلقائي بالحسابات
-"""
-import os, logging, asyncio, httpx
+import asyncio
+import hashlib
+import hmac
+import logging
+import os
+from typing import Optional
+from urllib.parse import urlsplit
+
+import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from typing import Optional
 
 logger = logging.getLogger("telegram_webhook")
 router = APIRouter()
 
-TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_API_BASE = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}"
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_API_BASE = (
+    f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}"
+    if TELEGRAM_BOT_TOKEN else ""
+)
+TELEGRAM_WEBHOOK_PATH = "/api/telegram/webhook"
+TELEGRAM_SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
+
+
+def _api_base() -> str:
+    token = TELEGRAM_BOT_TOKEN.strip()
+    return f"https://api.telegram.org/bot{token}" if token else ""
+
+
+def _webhook_secret() -> str:
+    """Derive Telegram's allowed secret-token format without exposing the bot token."""
+    if not TELEGRAM_BOT_TOKEN:
+        return ""
+    return hashlib.sha256(
+        f"mytwin-telegram-webhook:{TELEGRAM_BOT_TOKEN}".encode("utf-8")
+    ).hexdigest()
+
+
+def _public_webhook_url() -> str:
+    raw = (
+        os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+        or os.getenv("EXPO_PUBLIC_API_URL", "").strip()
+    )
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = f"https://{raw}"
+    parsed = urlsplit(raw)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return ""
+    return f"https://{parsed.netloc}{TELEGRAM_WEBHOOK_PATH}"
+
 
 # ========== دوال الإرسال ==========
 async def send_telegram_message(chat_id: int, text: str) -> bool:
-    if not TELEGRAM_BOT_TOKEN: return False
-    try:
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(
-                f"{TELEGRAM_API_BASE}/sendMessage",
-                json={"chat_id": chat_id, "text": text[:4000], "parse_mode": "HTML"},
-                timeout=10.0,
-            )
-            return resp.status_code == 200
-    except Exception as e:
-        logger.warning(f"Telegram send failed: {e}")
+    api_base = _api_base()
+    if not api_base:
         return False
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{api_base}/sendMessage",
+                json={"chat_id": chat_id, "text": text[:4000]},
+            )
+            response.raise_for_status()
+            result = response.json()
+            return isinstance(result, dict) and result.get("ok") is True
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Telegram send rejected (HTTP %s)", exc.response.status_code)
+    except Exception as exc:
+        # Provider exceptions can contain the credential-bearing API URL.
+        logger.warning("Telegram send failed (%s)", type(exc).__name__)
+    return False
+
 
 async def send_proactive_telegram(user_id: str, message: str, telegram_chat_id: int) -> bool:
     """إرسال إشعار استباقي لمستخدم مرتبط"""
     return await send_telegram_message(telegram_chat_id, f"💜 {message}")
 
-async def setup_webhook():
-    """تفعيل Webhook تلقائياً عند بدء التشغيل"""
-    if not TELEGRAM_BOT_TOKEN: return
-    base_url = os.getenv("RAILWAY_PUBLIC_DOMAIN", os.getenv("EXPO_PUBLIC_API_URL", ""))
-    if not base_url: return
-    webhook_url = f"{base_url}/api/telegram/webhook"
+
+async def setup_webhook() -> bool:
+    """Register the public HTTPS webhook and its Telegram verification secret."""
+    api_base = _api_base()
+    webhook_url = _public_webhook_url()
+    secret = _webhook_secret()
+    if not api_base or not webhook_url or not secret:
+        logger.warning("Telegram webhook setup skipped (missing token or HTTPS public domain)")
+        return False
     try:
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(f"{TELEGRAM_API_BASE}/setWebhook", json={"url": webhook_url}, timeout=10.0)
-            if resp.status_code == 200:
-                logger.info(f"✅ Telegram webhook set to: {webhook_url}")
-    except Exception as e:
-        logger.error(f"Webhook setup error: {e}")
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                f"{api_base}/setWebhook",
+                json={"url": webhook_url, "secret_token": secret},
+            )
+            response.raise_for_status()
+            result = response.json()
+            if isinstance(result, dict) and result.get("ok") is True:
+                logger.info("Telegram webhook registered")
+                return True
+            logger.error("Telegram webhook registration rejected by provider")
+    except httpx.HTTPStatusError as exc:
+        logger.error("Telegram webhook registration returned HTTP %s", exc.response.status_code)
+    except Exception as exc:
+        logger.error("Telegram webhook setup failed (%s)", type(exc).__name__)
+    return False
+
 
 # ========== البحث عن المستخدم ==========
 async def _find_user_by_telegram(chat_id: int) -> Optional[str]:
@@ -63,7 +125,12 @@ async def _find_user_by_telegram(chat_id: int) -> Optional[str]:
 @router.post("/api/telegram/webhook")
 async def telegram_webhook(request: Request):
     if not TELEGRAM_BOT_TOKEN:
-        return JSONResponse({"status": "error"})
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+
+    expected_secret = _webhook_secret()
+    supplied_secret = request.headers.get(TELEGRAM_SECRET_HEADER, "")
+    if not supplied_secret or not hmac.compare_digest(supplied_secret, expected_secret):
+        return JSONResponse({"status": "forbidden"}, status_code=403)
 
     try:
         body = await request.json()
@@ -199,12 +266,7 @@ async def telegram_webhook(request: Request):
 
         return JSONResponse({"status": "ok"})
     except Exception as e:
-        logger.error(f"Telegram webhook error: {e}")
+        logger.error("Telegram webhook processing failed (%s)", type(e).__name__)
         return JSONResponse({"status": "error"})
-
-@router.post("/api/telegram/send")
-async def send_telegram_notification(chat_id: int, message: str):
-    success = await send_telegram_message(chat_id, message)
-    return {"success": success}
 
 logger.info("✅ Telegram Webhook v4.0 initialized")

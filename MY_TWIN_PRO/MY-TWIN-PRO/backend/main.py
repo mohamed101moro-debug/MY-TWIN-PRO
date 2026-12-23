@@ -31,6 +31,13 @@ async def lifespan(app: FastAPI):
     preventive_scheduler_task = None
     logger.info("🌟 Initializing systems...")
     try:
+        from app.infrastructure.integrations.telegram_webhook import setup_webhook
+        telegram_webhook_ready = await setup_webhook()
+        logger.info("Telegram webhook startup: %s", "ready" if telegram_webhook_ready else "not configured")
+    except Exception as telegram_error:
+        # Telegram is optional; its failure must not prevent API startup.
+        logger.warning("Telegram webhook startup failed (%s)", type(telegram_error).__name__)
+    try:
         from app.infrastructure.ai.ai_gateway import ai_gateway; logger.info("   ✅ AI Gateway")
     except Exception as e: logger.error(f"   ❌ AI Gateway: {e}")
     try:
