@@ -15,7 +15,7 @@ def test_account_inventory_covers_current_user_owned_schema():
         "purchase_token_claims", "raw_conversation_archive", "referral_codes",
         "referral_redemptions", "referral_rewards", "reflection_insights",
         "relationship_economy", "relationship_memory", "sacred_moments",
-        "session_emotional_arc", "session_journey", "subscriptions", "tasks",
+        "session_emotional_arc", "session_journey", "subscriptions", "tasks", "telegram_link_codes",
         "twin_entity_identity", "twin_events", "twin_internal_states",
         "twin_personalities", "twin_task_runs", "twin_task_steps", "user_consents",
         "user_devices", "user_explorer_passes", "user_files", "user_fingerprints",
