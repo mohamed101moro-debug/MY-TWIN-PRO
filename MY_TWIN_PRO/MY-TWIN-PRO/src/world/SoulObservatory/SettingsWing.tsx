@@ -5,7 +5,7 @@ import { useAppTheme } from '../../../engine/colors';
 import { useRTL } from '../../../lib/useRTL';
 import { SPACE, RADIUS } from '../../../src/design/tokens/spacing';
 import { apiGet, apiPost, apiPut } from '../../../lib/httpClient';
-import { Globe, Moon, Volume2, Database, Shield, Bell, MessageCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
+import { Globe, Moon, Volume2, Database, Shield, Bell, MessageCircle, RefreshCw } from 'lucide-react-native';
 
 export default function SettingsWing() {
   const rtl = useRTL();
@@ -236,7 +236,7 @@ export default function SettingsWing() {
             </Text>
             <TouchableOpacity onPress={openTelegramBot} style={[styles.langBtn, { backgroundColor: colors.bg }]} accessibilityRole="button">
               <Text style={[styles.langText, { color: colors.text }]}>{rtl.isRTL ? 'فتح بوت MyTwin' : 'Open MyTwin bot'}</Text>
-              <ExternalLink size={17} color={colors.accent} />
+              <Globe size={17} color={colors.accent} />
             </TouchableOpacity>
           </View>
         ) : null}
