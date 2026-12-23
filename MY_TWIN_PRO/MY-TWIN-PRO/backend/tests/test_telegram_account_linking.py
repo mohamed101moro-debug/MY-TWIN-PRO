@@ -124,3 +124,36 @@ def test_telegram_link_command_rejects_group_chats_without_consuming_code(monkey
     assert response.status_code == 200
     assert rpc_called is False
     assert "محادثة خاصة" in sender.await_args.args[1]
+
+
+def test_telegram_free_chat_uses_the_same_chat_route_as_mobile(monkeypatch):
+    from app.api.dependencies import auth as auth_dependencies
+    from app.api.routes import chat as chat_routes
+
+    monkeypatch.setattr(telegram_webhook, "TELEGRAM_BOT_TOKEN", "test-bot-token")
+    monkeypatch.setattr(
+        telegram_webhook,
+        "_find_user_by_telegram",
+        AsyncMock(return_value="owner-a"),
+    )
+    monkeypatch.setattr(auth_dependencies, "get_user_tier", AsyncMock(return_value="free"))
+    shared_chat = AsyncMock(return_value={"reply": "shared pipeline reply"})
+    monkeypatch.setattr(chat_routes, "chat", shared_chat)
+    sender = AsyncMock(return_value=True)
+    monkeypatch.setattr(telegram_webhook, "send_telegram_message", sender)
+
+    app = FastAPI()
+    app.include_router(telegram_webhook.router)
+    client = TestClient(app)
+    response = client.post(
+        telegram_webhook.TELEGRAM_WEBHOOK_PATH,
+        headers={telegram_webhook.TELEGRAM_SECRET_HEADER: telegram_webhook._webhook_secret()},
+        json={"message": {"text": "مرحبا", "chat": {"id": 123456, "type": "private"}}},
+    )
+
+    assert response.status_code == 200
+    assert shared_chat.await_count == 1
+    request = shared_chat.await_args.args[0]
+    assert request.message == "مرحبا"
+    assert shared_chat.await_args.kwargs == {"user_id": "owner-a", "tier": "free"}
+    assert "shared pipeline reply" in sender.await_args.args[1]
