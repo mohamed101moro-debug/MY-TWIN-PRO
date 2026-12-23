@@ -58,6 +58,15 @@ BEGIN
 
   v_user_id := v_code.user_id;
 
+  IF EXISTS (
+    SELECT 1
+      FROM public.profiles
+     WHERE telegram_chat_id = p_chat_id
+       AND id <> v_user_id
+  ) THEN
+    RETURN NULL;
+  END IF;
+
   UPDATE public.profiles
      SET telegram_chat_id = p_chat_id,
          updated_at = now()
