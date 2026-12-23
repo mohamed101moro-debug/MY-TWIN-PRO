@@ -21,6 +21,7 @@ export default function SettingsWing() {
   const [pushSettingsLoading, setPushSettingsLoading] = useState(true);
   const [pushSettingsSaving, setPushSettingsSaving] = useState(false);
   const [telegramLinked, setTelegramLinked] = useState(false);
+  const [telegramReady, setTelegramReady] = useState(false);
   const [telegramCode, setTelegramCode] = useState('');
   const [telegramBusy, setTelegramBusy] = useState(false);
 
@@ -53,13 +54,15 @@ export default function SettingsWing() {
       const response = await apiGet('/api/profile/telegram/link-status');
       const payload = response?.data || response;
       setTelegramLinked(payload?.linked === true);
+      setTelegramReady(true);
     } catch {
       setTelegramLinked(false);
+      setTelegramReady(false);
     }
   };
 
   const createTelegramLinkCode = async () => {
-    if (telegramBusy || telegramLinked) return;
+    if (telegramBusy || telegramLinked || !telegramReady) return;
     setTelegramBusy(true);
     setTelegramCode('');
     try {
@@ -211,7 +214,12 @@ export default function SettingsWing() {
             <RefreshCw size={17} color={colors.accent} />
           </TouchableOpacity>
         </View>
-        {!telegramLinked ? (
+        {!telegramReady ? (
+          <Text style={{ color: colors.textSecondary, fontSize: 12, paddingVertical: 8 }}>
+            {rtl.isRTL ? 'ربط Telegram غير متاح بعد؛ سيظهر هنا عند تفعيل خدمة الربط.' : 'Telegram linking is not enabled yet. This section will activate when the service is ready.'}
+          </Text>
+        ) : null}
+        {telegramReady && !telegramLinked ? (
           <TouchableOpacity
             onPress={createTelegramLinkCode}
             disabled={telegramBusy}
