@@ -37,7 +37,7 @@ EXPECTED_TABLES=(
   raw_conversation_archive referral_codes referral_redemptions referral_rewards
   reflection_insights relationship_economy relationship_memory sacred_moments
   session_emotional_arc session_journey subscriptions tasks twin_entity_identity
-  twin_events twin_internal_states twin_personalities twin_task_runs twin_task_steps
+  telegram_link_codes twin_events twin_internal_states twin_personalities twin_task_runs twin_task_steps
   user_consents user_devices user_explorer_passes user_files user_fingerprints
   user_goals user_knowledge user_knowledge_state working_memory
 )
@@ -57,8 +57,8 @@ if [ -n "$RLS_MISSING" ]; then
 fi
 
 PROFILE_COLUMNS="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 \
-  -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='profiles' AND column_name IN ('status','deleted_at','deletion_started_at')")"
-test "$PROFILE_COLUMNS" = "3"
+  -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='profiles' AND column_name IN ('status','deleted_at','deletion_started_at','telegram_chat_id')")"
+test "$PROFILE_COLUMNS" = "4"
 
 METADATA_COUNTS="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -At -F '|' -v ON_ERROR_STOP=1 \
   -c "SELECT
