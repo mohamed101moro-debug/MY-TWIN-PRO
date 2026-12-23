@@ -60,6 +60,17 @@ jobs:
         env:
           GRADLE_OPTS: -Xmx4g -Dorg.gradle.daemon=false
         run: cd android && ./gradlew :app:compileDebugKotlin --no-daemon
+      - name: Build installable Android debug APK
+        env:
+          GRADLE_OPTS: -Xmx4g -Dorg.gradle.daemon=false
+        run: cd android && ./gradlew :app:assembleDebug --no-daemon
+      - name: Publish APK for physical-device QA
+        uses: actions/upload-artifact@v4
+        with:
+          name: mytwin-android-debug-${{ github.sha }}
+          path: MY_TWIN_PRO/MY-TWIN-PRO/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
 
   migration-rebuild:
     needs: backend
