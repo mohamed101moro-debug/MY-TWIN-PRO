@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Switch, StyleSheet, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, Switch, StyleSheet, Alert, Linking } from 'react-native';
 import { useTwinCoreStore } from '../../../store/useTwinCoreStore';
 import { useAppTheme } from '../../../engine/colors';
 import { useRTL } from '../../../lib/useRTL';
 import { SPACE, RADIUS } from '../../../src/design/tokens/spacing';
-import { apiGet, apiPut } from '../../../lib/httpClient';
-import { Globe, Moon, Volume2, Database, Shield, Bell } from 'lucide-react-native';
+import { apiGet, apiPost, apiPut } from '../../../lib/httpClient';
+import { Globe, Moon, Volume2, Database, Shield, Bell, MessageCircle, ExternalLink, RefreshCw } from 'lucide-react-native';
 
 export default function SettingsWing() {
   const rtl = useRTL();
@@ -20,6 +20,9 @@ export default function SettingsWing() {
   const [pushTokenRegistered, setPushTokenRegistered] = useState(false);
   const [pushSettingsLoading, setPushSettingsLoading] = useState(true);
   const [pushSettingsSaving, setPushSettingsSaving] = useState(false);
+  const [telegramLinked, setTelegramLinked] = useState(false);
+  const [telegramCode, setTelegramCode] = useState('');
+  const [telegramBusy, setTelegramBusy] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -41,8 +44,48 @@ export default function SettingsWing() {
         if (mounted) setPushSettingsLoading(false);
       }
     })();
+    void refreshTelegramStatus();
     return () => { mounted = false; };
   }, [setNotificationsEnabled]);
+
+  const refreshTelegramStatus = async () => {
+    try {
+      const response = await apiGet('/api/profile/telegram/link-status');
+      const payload = response?.data || response;
+      setTelegramLinked(payload?.linked === true);
+    } catch {
+      setTelegramLinked(false);
+    }
+  };
+
+  const createTelegramLinkCode = async () => {
+    if (telegramBusy || telegramLinked) return;
+    setTelegramBusy(true);
+    setTelegramCode('');
+    try {
+      const response = await apiPost('/api/profile/telegram/link-code', {});
+      const payload = response?.data || response;
+      if (!payload?.code || typeof payload.code !== 'string') {
+        throw new Error('تعذر تأكيد إنشاء رمز الربط');
+      }
+      setTelegramCode(payload.code);
+    } catch (error: any) {
+      Alert.alert(
+        rtl.isRTL ? 'تعذر إنشاء رمز الربط' : 'Could not create link code',
+        String(error?.message || ''),
+      );
+    } finally {
+      setTelegramBusy(false);
+    }
+  };
+
+  const openTelegramBot = async () => {
+    try {
+      await Linking.openURL('https://t.me/MyTwin_entity_Bot');
+    } catch {
+      Alert.alert(rtl.isRTL ? 'تعذر فتح Telegram' : 'Could not open Telegram');
+    }
+  };
 
   const handleNotificationsChange = async (value: boolean) => {
     const previous = notificationsEnabled;
@@ -146,6 +189,57 @@ export default function SettingsWing() {
             thumbColor={proactiveEnabled ? colors.accent : colors.textSecondary}
           />
         </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.accent }]}>{rtl.isRTL ? 'ربط Telegram' : 'Telegram account'}</Text>
+        <View style={[styles.row, { backgroundColor: colors.card }]}>
+          <View style={styles.rowLeft}>
+            <MessageCircle size={18} stroke={colors.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>
+                {telegramLinked
+                  ? (rtl.isRTL ? 'حساب Telegram مرتبط' : 'Telegram account linked')
+                  : (rtl.isRTL ? 'الحساب غير مرتبط' : 'Account not linked')}
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
+                {rtl.isRTL ? 'رمز مؤقت صالح لمدة 10 دقائق، ويُستخدم مرة واحدة.' : 'One-time code, valid for 10 minutes.'}
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity onPress={refreshTelegramStatus} accessibilityRole="button" style={{ padding: 8 }}>
+            <RefreshCw size={17} color={colors.accent} />
+          </TouchableOpacity>
+        </View>
+        {!telegramLinked ? (
+          <TouchableOpacity
+            onPress={createTelegramLinkCode}
+            disabled={telegramBusy}
+            style={[styles.langBtn, { backgroundColor: colors.card, opacity: telegramBusy ? 0.55 : 1 }]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.langText, { color: colors.text }]}>
+              {telegramBusy
+                ? (rtl.isRTL ? 'جارٍ إنشاء الرمز...' : 'Creating code...')
+                : (rtl.isRTL ? 'إنشاء رمز الربط' : 'Generate link code')}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+        {telegramCode ? (
+          <View style={[styles.row, { backgroundColor: colors.card, flexDirection: 'column', alignItems: 'stretch' }]}>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{rtl.isRTL ? 'أرسل هذا الأمر إلى البوت:' : 'Send this command to the bot:'}</Text>
+            <Text selectable style={{ color: colors.accent, fontSize: 16, fontWeight: '700', textAlign: 'center', paddingVertical: 8 }}>
+              /link {telegramCode}
+            </Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
+              {rtl.isRTL ? 'ينتهي الرمز بعد 10 دقائق. لا تشاركه مع أي شخص.' : 'Expires in 10 minutes. Do not share it.'}
+            </Text>
+            <TouchableOpacity onPress={openTelegramBot} style={[styles.langBtn, { backgroundColor: colors.bg }]} accessibilityRole="button">
+              <Text style={[styles.langText, { color: colors.text }]}>{rtl.isRTL ? 'فتح بوت MyTwin' : 'Open MyTwin bot'}</Text>
+              <ExternalLink size={17} color={colors.accent} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.section}>
