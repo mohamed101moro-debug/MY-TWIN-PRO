@@ -11,7 +11,7 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from app.api.dependencies.auth import get_current_user_id
 from app.infrastructure.database.supabase_client import get_db, get_service_role_db
 
@@ -34,7 +34,7 @@ async def create_telegram_link_code(user_id: str = Depends(get_current_user_id))
     code = secrets.token_urlsafe(24)
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
     now = datetime.now(timezone.utc)
-    expires_at = now + __import__("datetime").timedelta(minutes=10)
+    expires_at = now + timedelta(minutes=10)
     try:
         db = get_service_role_db()
         db.table("telegram_link_codes").delete().eq("user_id", user_id).is_("consumed_at", "null").execute()
