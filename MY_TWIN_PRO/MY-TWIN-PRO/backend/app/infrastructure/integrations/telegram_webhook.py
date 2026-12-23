@@ -291,19 +291,21 @@ async def telegram_webhook(request: Request):
             await send_telegram_message(chat_id, random.choice(quotes))
             return JSONResponse({"status": "ok"})
 
-        # --- المحادثة العادية ---
+        # --- المحادثة العادية: نفس مسار /api/chat المستخدم في التطبيق ---
         if user_id:
             try:
-                from app.orchestration.twin_orchestrator import orchestrate
-                response = await orchestrate(user_id=user_id, message=text, lang="ar")
-                await send_telegram_message(chat_id, response[:2000])
-                
-                # تسجيل في TCMA
-                try:
-                    from app.memory.emotional.emotional_memory import store_emotional_memory
-                    await store_emotional_memory(user_id=user_id, expressed_text=text[:200], detected_emotion={"primary":"neutral","intensity":0.5,"valence":0.0}, trigger="telegram")
-                except: pass
-            except Exception as e:
+                from app.api.dependencies.auth import get_user_tier
+                from app.api.routes.chat import ChatRequest, chat as process_chat
+                tier = await get_user_tier(user_id)
+                result = await process_chat(
+                    ChatRequest(message=text, lang="ar"),
+                    user_id=user_id,
+                    tier=tier,
+                )
+                reply = str(result.get("reply") or "أنا هنا معك. حاول مرة أخرى.")
+                await send_telegram_message(chat_id, reply[:2000])
+            except Exception as exc:
+                logger.error("Telegram shared chat pipeline failed (%s)", type(exc).__name__)
                 await send_telegram_message(chat_id, "أواجه ضغطاً تقنياً 💜")
         else:
             await send_telegram_message(chat_id, "مرحباً! استخدم تطبيق MyTwin لربط حسابك، ثم يمكنك التحدث معي هنا 💜")
